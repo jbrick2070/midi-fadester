@@ -50,7 +50,7 @@ Fadester for OBS (in the Stream Deck app or OpenDeck) and Fadester Companion tel
 
 ```json
 { "vendorName": "midi-fadester", "requestType": "presence",
-  "requestData": { "app": "streamdeck", "version": "1.5.1", "ttlMs": 10000 } }
+  "requestData": { "app": "streamdeck", "version": "1.6.0", "ttlMs": 10000 } }
 ```
 
 - `app` (required): `"streamdeck"`, `"opendeck"` or `"companion"`, exactly.

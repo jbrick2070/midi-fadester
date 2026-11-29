@@ -4,15 +4,17 @@ Every release, newest first. [Back to the README](../README.md).
 
 Releases are built by GitHub Actions from a version tag as a draft, then published on the [Releases](https://github.com/jbrick2070/midi-fadester/releases) page with checksums.
 
-## Unreleased
+## 1.6.0 — 2026-11-29, the current release
 
-Midi Fadester for any controller, or none (Fadester onboarding design v2, decisions 3 and 6). Not yet through the hand tests in a live OBS.
+Midi Fadester 1.6.0: easier to start, easier to understand. Setup, the plugin and the help now walk you from install to your first fade, whatever controller you use — or none — with Help one click away in 13 languages, and every label matching what OBS shows.
+
+Every product of the Fadester suite moves to 1.6.0 together. Midi Fadester is now for any controller, or none (Fadester onboarding design v2, decisions 3 and 6). Not yet through the hand tests in a live OBS.
 
 - **Fadester Desk dock:** the top line shows the MIDI controller that is really open (*Akai MIDImix connected*), or a grey *No MIDI controller selected* when none was chosen or used before: no yellow, no **Reconnect**. A missing controller is a yellow warning with **Reconnect** only when it is expected: a port or a layout you chose, or a port that has been open before. Nothing says "APC40" any more unless it is about the APC40 (the pad grid is the APC40's: with another controller the dock says so in grey).
 - **Fadester Desk dock:** one quiet line under the status says which controller apps are connected to OBS: *Stream Deck connected*, *OpenDeck connected*, *Fadester Companion connected*. While one is connected, a controller only used before is no longer a yellow warning (one you chose still is).
 - **Controller window and settings:** the same rule, presence included, and they repaint when a controller app connects or its hello runs out. With no MIDI controller chosen or used before, the Strips tab, the Advanced tab and the controller window say *No MIDI controller selected* in grey, without **Reconnect** on either tab, instead of *No MIDI controller found. Plug one in.* The **Show Fadester Desk** tip no longer calls the dock "the APC40 on screen".
 - **Fadester Desk dock:** **?** opens the built-in guide, *What the pads do*, which works offline. **More help on the web** at its top opens Fadester Help's Fadester Desk page in the language OBS runs in (English if Fadester Help isn't in that language); if no browser opens, a box gives the address.
-- **For scripts and the suite's apps:** a new obs-websocket vendor request, `presence` (`app`, `version`, `ttlMs`): see [Presence](SCRIPTING.md#presence). Fadester for OBS and Fadester Companion send it from their next releases on (it is in their code already; their published 1.5.2 does not send it). `load_profile` now counts as a layout chosen (except `generic`, which clears the choice).
+- **For scripts and the suite's apps:** a new obs-websocket vendor request, `presence` (`app`, `version`, `ttlMs`): see [Presence](SCRIPTING.md#presence). Fadester for OBS and Fadester Companion send it from 1.6.0 on (their 1.5.2 and older do not send it). `load_profile` now counts as a layout chosen (except `generic`, which clears the choice).
 - The settings file keeps two more values: `last_device_name` (the last MIDI port that opened; **Import...** of a file from another computer leaves this computer's own) and `layout_chosen` (a layout picked by hand in a Layout list or with **Reset**, or by a script; a layout that follows an auto-detected controller does not count, and **Generic MIDI** names no controller, so picking it alone expects none).
 - A port that is there but busy (another program has it) or fails to open is said with Reconnect on every surface, also on a fresh install. It is a yellow warning when that controller is expected (chosen, its layout picked, or used before) or no controller app is connected; with a Stream Deck, OpenDeck or Fadester Companion connected and nothing chosen or used, an Auto-Detect port held by a DAW or loopMIDI is said in grey, as information. The dock's **Reconnect** now opens the port again as the settings window's does, so it also works after the other program closes.
 - A layout picked by hand stays chosen when the layout later follows a new port automatically (Change controller picks a port whose controller has its own layout): that controller is then expected too. Picking **Generic MIDI (Custom)** clears the choice.
@@ -22,7 +24,7 @@ Midi Fadester for any controller, or none (Fadester onboarding design v2, decisi
 - **Docs:** the README points at Fadester Help, says a MIDI controller is optional, removes the plugin through Windows' Installed apps, and names Fadester Companion's buttons as they are now (**Show**, **Use only Stream Deck, OpenDeck or MIDI ...**, **Start**).
 - Known and accepted: someone upgrading who uses Auto-Detect with the default APC40 layout and starts OBS with the APC40 unplugged sees the grey *No MIDI controller selected* until the APC40 has connected once with this version (older versions did not keep the last port).
 
-## 1.5.1 (November 2026), the current release
+## 1.5.1 (November 2026)
 
 A fix release: fixes from the full code review of 27 November 2026, and simpler documentation. None of it has been through the hand tests on real hardware or in a live OBS yet.
 

@@ -60,7 +60,7 @@ No internet connection, account or other software is needed. Only Fadester Help 
 
 ## Install
 
-> **Which version is this page about?** Version 1.5.1, the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest). See [Releases](#releases).
+> **Which version is this page about?** Version 1.6.0, the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest). See [Releases](#releases).
 
 Download one file from the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest):
 
@@ -204,7 +204,13 @@ These are planned phases 2 to 5 in [PLAN.md](PLAN.md).
 
 ## Releases
 
-**1.5.1** (November 2026) is the current release, a fix release. None of it has been through the hand tests on real hardware or in a live OBS yet.
+**1.6.0** (2026-11-29) is the current release: easier to start, easier to understand. Setup, the plugin and the help now walk you from install to your first fade, whatever controller you use — or none — with Help one click away in 13 languages, and every label matching what OBS shows. Every Fadester product moves to 1.6.0 together. None of it has been through the hand tests in a live OBS yet.
+
+- **Any controller, or none:** the Fadester Desk dock, the controller window and the settings show the MIDI controller that is really open, or a grey *No MIDI controller selected*; a missing controller is a yellow warning only when it is expected (you chose it, or it was open before). A quiet line says when Stream Deck, OpenDeck or Fadester Companion is connected (the new `presence` request).
+- **Help one click away:** a **Help** button in the settings opens Fadester Help in OBS's language; the dock's **?** opens its built-in guide, which works offline.
+- **OBS's own words** for OBS menus and windows in every language, and a Windows installer in the suite's Windows 11 look, in 13 languages, that never closes OBS.
+
+**1.5.1** (November 2026), a fix release.
 
 - **Fixes** from a full code review: resetting or clearing the strips, choosing another layout or **Import...** no longer leaves a faded-out layer invisible; a fader that follows the scene on air no longer leaves its old source faded out; Visual Sidechain hears stereo music at the right level when OBS's audio is set to 5.1 or 7.1; Flash Guard also limits an Audio Modulator aimed at a custom shader's brightness; three Tape Deck fixes, and stricter checks for scripts.
 - **Documentation:** a shorter README that opens with a three-step quick start, also in 12 more languages.
