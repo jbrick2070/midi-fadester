@@ -187,16 +187,87 @@ static int test_help_url(void)
 	REQUIRE(strcmp(mfd_help_lang("zh-CN"), "zh-CN") == 0);
 	REQUIRE(strcmp(mfd_help_lang("zh-TW"), "zh-TW") == 0);
 	REQUIRE(strcmp(mfd_help_lang("zh-HK"), "zh-TW") == 0);
-	REQUIRE(strcmp(mfd_help_lang("pl-PL"), "en") == 0); /* not one of the thirteen: English */
-	REQUIRE(strcmp(mfd_help_lang("deu"), "en") == 0);   /* "de" must be the whole language part */
-	mfd_help_desk_url("ja-JP", url, sizeof(url));
-	REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/ja/fadester-desk.html") == 0);
-	mfd_help_desk_url("en-US", url, sizeof(url));
-	REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html") == 0);
-	/* The help home's Fadester Desk page is not online yet: the dock opens its own guide until it is. When the page
-	 * is published, flip MFD_HELP_WEB_LIVE in src/core/help-url.h and this line with it (test-ui-dialog checks that
-	 * "?" opens the local guide while it is 0). */
-	REQUIRE(!mfd_help_desk_web_live());
+	REQUIRE(strcmp(mfd_help_lang("pl-PL"), "en") == 0);    /* not one of the thirteen: English */
+	REQUIRE(strcmp(mfd_help_lang("deu"), "en") == 0);      /* "de" must be the whole language part */
+	REQUIRE(strcmp(mfd_help_lang("pt_BR"), "pt-BR") == 0); /* "_" as some systems spell it */
+	REQUIRE(strcmp(mfd_help_lang("zh_CN"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh_TW"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("de_DE"), "de") == 0);
+	REQUIRE(strcmp(mfd_help_lang("pt-br"), "pt-BR") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-tw"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("uk-UA"), "en") == 0);
+	REQUIRE(strcmp(mfd_help_lang("kmr-TR"), "en") == 0); /* the country is not the language */
+	/* Traditional Chinese by a whole region or script subtag, never by part of one */
+	REQUIRE(strcmp(mfd_help_lang("zh-Hant"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh_Hant_TW"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-hk"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-MO"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-Hans-CN"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-SG"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-TWX"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-MOO"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-Hants"), "zh-CN") == 0);
+	/* the script decides before the region (as the help home's own language pick does) */
+	REQUIRE(strcmp(mfd_help_lang("zh-Hans-TW"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-Hans-HK"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-Hans-MO"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-Hant-CN"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-HANS-tw"), "zh-CN") == 0);
+	/* POSIX locales: the charset (".UTF-8") and the modifier ("@euro") are not part of the tag */
+	REQUIRE(strcmp(mfd_help_lang("zh_TW.UTF-8"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh_HK.UTF-8"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh_CN.UTF-8"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh.UTF-8"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh_CN.TW"), "zh-CN") == 0); /* "TW" after the "." is a charset, not a region */
+	REQUIRE(strcmp(mfd_help_lang("de_DE.UTF-8"), "de") == 0);
+	REQUIRE(strcmp(mfd_help_lang("de_DE@euro"), "de") == 0);
+	REQUIRE(strcmp(mfd_help_lang("de.UTF-8"), "de") == 0);
+	REQUIRE(strcmp(mfd_help_lang("de@euro"), "de") == 0);
+	REQUIRE(strcmp(mfd_help_lang("pt_BR.UTF-8"), "pt-BR") == 0);
+	REQUIRE(strcmp(mfd_help_lang("C.UTF-8"), "en") == 0);
+	/* ASCII case folding, whatever the C library's locale (a Turkish one would not fold 'I' to 'i') */
+	REQUIRE(strcmp(mfd_help_lang("IT-IT"), "it") == 0);
+	REQUIRE(strcmp(mfd_help_lang("TR-TR"), "tr") == 0);
+	REQUIRE(strcmp(mfd_help_lang("ZH-TW"), "zh-TW") == 0);
+
+	/* The help home's Fadester Desk page is online for all thirteen languages: the live URL for each of Midi
+	 * Fadester's (and OBS's) locale names, data/locale/<name>.ini */
+	static const char *const k_live[][2] = {
+		{"en-US", "en"}, {"de-DE", "de"},    {"es-ES", "es"},    {"fr-FR", "fr"},    {"it-IT", "it"},
+		{"ja-JP", "ja"}, {"ko-KR", "ko"},    {"nl-NL", "nl"},    {"pt-BR", "pt-BR"}, {"ru-RU", "ru"},
+		{"tr-TR", "tr"}, {"zh-CN", "zh-CN"}, {"zh-TW", "zh-TW"},
+	};
+	for (size_t i = 0U; i < sizeof(k_live) / sizeof(k_live[0]); ++i) {
+		char want[256];
+		snprintf(want, sizeof(want),
+			 "https://jbrick2070.github.io/streamdeck-fadester/help/%s/fadester-desk.html", k_live[i][1]);
+		strcpy(url, "stale"); /* each call must write the URL, not leave the last one */
+		mfd_help_desk_url(k_live[i][0], url, sizeof(url));
+		REQUIRE(strcmp(url, want) == 0);
+	}
+	/* any other language, and no locale at all: the English page */
+	static const char *const k_english[] = {"pl-PL", "sv-SE", "uk-UA", "", NULL};
+	for (size_t i = 0U; i < sizeof(k_english) / sizeof(k_english[0]); ++i) {
+		strcpy(url, "stale");
+		mfd_help_desk_url(k_english[i], url, sizeof(url));
+		REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html") ==
+			0);
+	}
+	/* a buffer too small is cut, never overrun */
+	char tiny[8];
+	mfd_help_desk_url("ja-JP", tiny, sizeof(tiny));
+	REQUIRE(strcmp(tiny, "https:/") == 0);
+	char one[1] = {'x'};
+	mfd_help_desk_url("ja-JP", one, sizeof(one)); /* room for the NUL only: the empty string */
+	REQUIRE(one[0] == '\0');
+	/* no buffer, or no room at all: nothing is written */
+	mfd_help_desk_url("ja-JP", NULL, 16U);
+	char keep = 'z';
+	mfd_help_desk_url("ja-JP", &keep, 0U);
+	REQUIRE(keep == 'z');
+	/* the page is live: the dock's "?" opens it (test-ui-dialog checks the URL and the fallback to the guide) */
+	REQUIRE(mfd_help_desk_web_live());
 	return 0;
 }
 

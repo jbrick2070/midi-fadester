@@ -67,7 +67,7 @@ A source's own blend is the one it had in the scene when it came onto its column
 
 On a new installation it opens by itself the first time an APC40 mkII is seen. After that it is under **Docks → Fadester Desk**, and **Show Fadester Desk** on the settings dialog's **Strips** tab opens it too (OBS remembers where you put it). An installation that already had settings is left as it is. From top to bottom:
 
-- the MIDI controller that is open (any controller, not only the APC40; *No MIDI controller selected* when there is none) and the version, with **?** (what the pads do) and a gear (the settings dialog), and below it the controller apps connected to OBS (*Stream Deck connected*);
+- the MIDI controller that is open (any controller, not only the APC40; *No MIDI controller selected* when there is none) and the version, with **?** (the Fadester Desk help page on the web, or *What the pads do* if no browser can be opened) and a gear (the settings dialog), and below it the controller apps connected to OBS (*Stream Deck connected*);
 - a red bar while Visual Sidechain is panicked (*Press Restore*) and a red bar while Program is black (*Press End blackout*), always at the top;
 - the reason something waits, with its button: **Reconnect** when a MIDI controller you chose or used before is gone, **Turn on** when the pads are switched off, **Turn on Studio Mode** when Studio Mode is off;
 - **ON AIR** and **PREVIEW** with the scene names, the largest text on the dock;

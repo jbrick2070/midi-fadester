@@ -27,6 +27,13 @@ bool mfd_desk_dock_show(void);
 /* What the dock's gear button opens: the settings dialog registers its opener here (nullptr takes it away). */
 void mfd_desk_dock_set_settings_opener(void (*open_settings)(void));
 
+#ifdef MFD_ENGINE_TEST_HOOKS /* defined for the test programs only (tests/CMakeLists.txt): never in the plugin */
+/* Tests: where the "?" button reads OBS's locale and how it opens the help page. locale: NULL for OBS's own
+ * (obs_get_locale while OBS's core runs); open_url: NULL for QDesktopServices::openUrl, else it is given the URL and
+ * returns whether a browser opened it (false: the dock shows its own guide). */
+void mfd_desk_dock_set_help_hooks_for_test(const char *(*locale)(void), bool (*open_url)(const char *url));
+#endif
+
 /* Takes the dock out again (idempotent; OBS_FRONTEND_EVENT_EXIT does it first when OBS quits). */
 void mfd_desk_dock_shutdown(void);
 

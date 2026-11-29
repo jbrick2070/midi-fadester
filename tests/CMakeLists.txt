@@ -140,7 +140,6 @@ add_executable(
   "${_core}/slot-messages.c"
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
-  "${_core}/help-url.c"
 )
 target_include_directories(test-vendor-api PRIVATE "${CMAKE_SOURCE_DIR}/src")
 # the engine's *_for_test hooks exist only in the test programs, never in the plugin
@@ -195,6 +194,8 @@ target_compile_definitions(
   test-ui-dialog
   PRIVATE QT_NO_KEYWORDS "MFD_TEST_LOCALE_FILE=\"${CMAKE_SOURCE_DIR}/data/locale/en-US.ini\""
 )
+# the dock's and the engine's *_for_test hooks (the "?" button's locale and browser), never in the plugin
+target_compile_definitions(test-ui-dialog PRIVATE MFD_ENGINE_TEST_HOOKS)
 target_include_directories(test-ui-dialog PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(
   test-ui-dialog
