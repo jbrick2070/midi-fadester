@@ -2528,6 +2528,7 @@ int main(int argc, char **argv)
 		const bool was_dismissed = eng.first_run_offer_dismissed;
 		const bool was_loaded = eng.frontend_finished_loading;
 		const bool was_apc40 = eng.apc40_controller_detected;
+		const enum mfd_controller_profile was_profile = mfd_engine_get_active_profile(&eng);
 		eng.first_run_offer_dismissed = false;
 		eng.frontend_finished_loading = true;
 		eng.apc40_controller_detected = true;
@@ -2593,6 +2594,7 @@ int main(int argc, char **argv)
 		eng.first_run_offer_dismissed = was_dismissed;
 		eng.frontend_finished_loading = was_loaded;
 		eng.apc40_controller_detected = was_apc40;
+		REQUIRE(mfd_engine_select_profile(&eng, was_profile, false));
 		for (const QString &b : bad_help) {
 			std::fprintf(stderr, "help button / first-run notice: %s\n", b.toUtf8().constData());
 		}
