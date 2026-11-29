@@ -8,6 +8,8 @@ The dialog says what is wrong in a sentence, next to the strip it concerns, and 
 |---|---|---|
 | *Another program has the APC40 mkII open. Close it, then press Reconnect.* | Windows lets one program use a MIDI port at a time. | Close the DAW, MIDI-OX, a browser tab using Web MIDI, or whatever else holds the desk, then **Reconnect**. |
 | *APC40 mkII not found. Plug it in, then press Reconnect.* / *No MIDI controller found. Plug one in.* | The port is gone or the desk is off. | Plug it in or power it on. The plugin notices when Windows reports the device again; **Reconnect** forces a rescan, and **Change controller** picks a different port. |
+| *No MIDI controller selected* (grey) | Not an error: no MIDI controller was chosen and none has been used yet. A Stream Deck, a TourBox or the mouse may be all you use. | Nothing. Plug in a MIDI controller and it is found by itself; **Change controller** picks one by name. |
+| *nanoKONTROL2 not connected* (title of the Fadester Desk dock) | A MIDI controller you chose, or used before, is not plugged in. It is yellow with **Reconnect** unless a Stream Deck, OpenDeck or Fadester Companion is connected and you never chose the controller by name. | Plug it in, then click **Reconnect** to the right of the message. |
 | *Could not open APC40 mkII. Unplug and replug it, then press Reconnect.* | Windows refused the port for another reason. | Do that. |
 | *Studio Mode is off.* | Switch scenes needs Studio Mode. | **Turn on Studio Mode** on the strip, or the **Studio Mode** button in OBS's Controls dock. |
 | *No fader assigned. Click Set up and move the fader.* | The strip has a job but no MIDI control. | Do that and move the fader, or press **Learn** on the Advanced tab. |

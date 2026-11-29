@@ -8,6 +8,7 @@
 #include "core/midi-parser.h"
 #include "core/mfd-text.h"
 #include "core/tbar-logic.h"
+#include "core/presence.h"
 #include <obs-module.h>
 #include <util/bmem.h>
 #include <util/darray.h>
@@ -1709,6 +1710,7 @@ void mfd_vendor_handle_load_profile(obs_data_t *request_data, obs_data_t *respon
 		return;
 	}
 	mfd_engine_load_profile_defaults(eng, def->id);
+	eng->layout_chosen = true; /* picked by a script on purpose: a missing desk of it is worth saying */
 	if (obs_initialized()) {
 		eng->pending_config_save = true;
 	}
@@ -1804,6 +1806,72 @@ void mfd_vendor_handle_reset_fx(obs_data_t *request_data, obs_data_t *response_d
 	mfd_engine_unlock(eng);
 }
 
+/* A controller app says it is connected to OBS (onboarding v2, decision 6): {"app": "streamdeck" | "opendeck" |
+ * "companion", "version": "...", "ttlMs": 3000..30000 (default 10000)}. Senders repeat it every ttlMs / 2 while they
+ * are connected; the app counts as present until ttlMs after the last one. The reply is {"ok": true, "app", "ttlMs"}
+ * (ttlMs as clamped), or an error with error_code invalid_app, invalid_version or invalid_parameter. */
+void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_data, void *priv_data)
+{
+	struct mfd_engine *eng = (struct mfd_engine *)priv_data;
+	if (!eng) {
+		eng = mfd_engine_get();
+	}
+	if (!response_data || !eng || os_atomic_load_bool(&g_vendor_shutting_down)) {
+		return;
+	}
+	struct mfd_presence_request_in in;
+	memset(&in, 0, sizeof(in));
+	if (request_data) {
+		obs_data_item_t *item = obs_data_item_byname(request_data, "app");
+		in.has_app = item != NULL;
+		in.app_is_string = item && obs_data_item_gettype(item) == OBS_DATA_STRING;
+		in.app = in.app_is_string ? obs_data_item_get_string(item) : NULL;
+		char app_copy[32] = "";
+		if (in.app) {
+			snprintf(app_copy, sizeof(app_copy), "%s", in.app);
+			in.app = app_copy;
+		}
+		obs_data_item_release(&item);
+
+		item = obs_data_item_byname(request_data, "version");
+		in.has_version = item != NULL;
+		in.version_is_string = item && obs_data_item_gettype(item) == OBS_DATA_STRING;
+		char version_copy[MFD_PRESENCE_VERSION_MAX * 4] = "";
+		if (in.version_is_string) {
+			snprintf(version_copy, sizeof(version_copy), "%s", obs_data_item_get_string(item));
+			in.version = version_copy;
+		}
+		obs_data_item_release(&item);
+
+		item = obs_data_item_byname(request_data, "ttlMs");
+		in.has_ttl = item != NULL;
+		in.ttl_is_number = item && obs_data_item_gettype(item) == OBS_DATA_NUMBER;
+		in.ttl_ms = in.ttl_is_number ? obs_data_item_get_double(item) : 0.0;
+		obs_data_item_release(&item);
+
+		struct mfd_presence_request req;
+		const enum mfd_presence_error err = mfd_presence_validate(&in, &req);
+		if (err == MFD_PRESENCE_OK) {
+			mfd_engine_note_presence(eng, &req);
+			obs_data_set_bool(response_data, "ok", true);
+			obs_data_set_string(response_data, "app", mfd_presence_app_id(req.app));
+			obs_data_set_int(response_data, "ttlMs", req.ttl_ms);
+			return;
+		}
+		obs_data_set_bool(response_data, "ok", false);
+		set_error_comment(response_data, mfd_presence_error_code(err),
+				  err == MFD_PRESENCE_ERR_APP
+					  ? "Parameter 'app' must be \"streamdeck\", \"opendeck\" or "
+					    "\"companion\"."
+				  : err == MFD_PRESENCE_ERR_VERSION ? "Parameter 'version' must be a string."
+								    : "Parameter 'ttlMs' must be a number.");
+		return;
+	}
+	obs_data_set_bool(response_data, "ok", false);
+	set_error_comment(response_data, mfd_presence_error_code(MFD_PRESENCE_ERR_APP),
+			  "Parameter 'app' must be \"streamdeck\", \"opendeck\" or \"companion\".");
+}
+
 /* Every reply leaves through obs-websocket, which writes it in strict UTF-8 mode with nothing to catch its error: each
  * handler's reply is made valid UTF-8 before it goes (C-01). The tests call the handlers themselves. */
 #define MFD_UTF8_SAFE_HANDLER(handler)                                                                   \
@@ -1822,6 +1890,7 @@ MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_load_profile)
 MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_get_catalog)
 MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_reset_fx)
 MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_fill_from_scene)
+MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_presence)
 #undef MFD_UTF8_SAFE_HANDLER
 
 bool mfd_vendor_api_register(struct mfd_engine *eng)
@@ -1866,11 +1935,13 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 	bool r8 = obs_websocket_vendor_register_request(g_vendor, "reset_fx", mfd_vendor_handle_reset_fx_utf8, eng);
 	bool r9 = obs_websocket_vendor_register_request(g_vendor, "fill_from_scene",
 							mfd_vendor_handle_fill_from_scene_utf8, eng);
+	bool r10 = obs_websocket_vendor_register_request(g_vendor, "presence", mfd_vendor_handle_presence_utf8, eng);
 
 	obs_log(LOG_INFO,
-		"Registered obs-websocket vendor '%s' requests (get_state=%d, set_fader_value=%d, nudge_fader=%d, auto_fade=%d, set_slot=%d, load_profile=%d, get_catalog=%d, reset_fx=%d, fill_from_scene=%d)",
-		MFD_VENDOR_NAME, (int)r1, (int)r2, (int)r3, (int)r4, (int)r5, (int)r6, (int)r7, (int)r8, (int)r9);
-	return r1 && r2 && r3 && r4 && r5 && r6 && r7 && r8 && r9 && mix_reply;
+		"Registered obs-websocket vendor '%s' requests (get_state=%d, set_fader_value=%d, nudge_fader=%d, auto_fade=%d, set_slot=%d, load_profile=%d, get_catalog=%d, reset_fx=%d, fill_from_scene=%d, presence=%d)",
+		MFD_VENDOR_NAME, (int)r1, (int)r2, (int)r3, (int)r4, (int)r5, (int)r6, (int)r7, (int)r8, (int)r9,
+		(int)r10);
+	return r1 && r2 && r3 && r4 && r5 && r6 && r7 && r8 && r9 && r10 && mix_reply;
 }
 
 void mfd_vendor_api_shutdown(struct mfd_engine *eng)
@@ -1888,6 +1959,7 @@ void mfd_vendor_api_shutdown(struct mfd_engine *eng)
 		obs_websocket_vendor_unregister_request(g_vendor, "get_catalog");
 		obs_websocket_vendor_unregister_request(g_vendor, "reset_fx");
 		obs_websocket_vendor_unregister_request(g_vendor, "fill_from_scene");
+		obs_websocket_vendor_unregister_request(g_vendor, "presence");
 	}
 	if (!eng) {
 		eng = mfd_engine_get();

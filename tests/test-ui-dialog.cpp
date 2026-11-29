@@ -2627,13 +2627,95 @@ int main(int argc, char **argv)
 				eng.desk_video_controls = was_video;
 			}
 
-			/* no APC40: the reason and Reconnect on top, the grid gone */
+			/* the chosen APC40 is missing: the reason and Reconnect on top, in yellow, the grid gone */
 			eng.midi_dev.is_open = false;
 			again();
 			auto *reconnect = sd->findChild<QPushButton *>(QStringLiteral("mfdDeskReconnect"));
-			REQUIRE(reconnect && reconnect->isVisible() && !grid->isVisible());
-			REQUIRE(status->text() == QStringLiteral("Connect the APC40 mkII to use the pads."));
+			auto *presence = sd->findChild<QLabel *>(QStringLiteral("mfdDeskPresence"));
+			auto *title = sd->findChild<QLabel *>(QStringLiteral("mfdDeskTitle"));
+			REQUIRE(reconnect && presence && title);
+			REQUIRE(reconnect->isVisible() && !grid->isVisible() && !presence->isVisible());
+			REQUIRE(title->text().startsWith(QStringLiteral("APC40 mkII not connected")));
+			REQUIRE(status->text() ==
+				QStringLiteral("Plug in the APC40 mkII, then click Reconnect on the right."));
+			REQUIRE(status->styleSheet().contains(QStringLiteral("#fde68a")));
 			REQUIRE(reconnect->mapTo(sd, QPoint(0, 0)).y() < fade->mapTo(sd, QPoint(0, 0)).y());
+
+			/* onboarding v2, decision 6: any controller, or none */
+			{
+				char was_cfg[sizeof(eng.configured_device_name)];
+				char was_last[sizeof(eng.last_device_name)];
+				std::memcpy(was_cfg, eng.configured_device_name, sizeof(was_cfg));
+				std::memcpy(was_last, eng.last_device_name, sizeof(was_last));
+				const bool was_chosen = eng.layout_chosen;
+				const struct mfd_presence was_presence = eng.presence;
+				eng.configured_device_name[0] = '\0';
+				eng.last_device_name[0] = '\0';
+				eng.layout_chosen = false;
+				mfd_presence_init(&eng.presence);
+				/* nothing chosen and nothing used before: neutral, no yellow, no Reconnect, no APC40 words */
+				again();
+				REQUIRE(title->text().startsWith(QStringLiteral("No MIDI controller selected")));
+				REQUIRE(!title->text().contains(QStringLiteral("APC40")));
+				REQUIRE(!reconnect->isVisible() && status->text().isEmpty() && !presence->isVisible());
+				/* a Stream Deck and Fadester Companion say hello: one quiet line under the status */
+				struct mfd_presence_request hello = {};
+				hello.app = MFD_PRESENCE_STREAMDECK;
+				hello.ttl_ms = 10000;
+				mfd_engine_note_presence(&eng, &hello);
+				hello.app = MFD_PRESENCE_COMPANION;
+				mfd_engine_note_presence(&eng, &hello);
+				again();
+				REQUIRE(presence->isVisible() &&
+					presence->text() == QString::fromUtf8("Stream Deck connected \xC2\xB7 Fadester "
+									      "Companion connected"));
+				REQUIRE(presence->mapTo(sd, QPoint(0, 0)).y() > status->mapTo(sd, QPoint(0, 0)).y());
+				/* a port used before, with a controller app present: said in grey, Reconnect without yellow */
+				std::snprintf(eng.last_device_name, sizeof(eng.last_device_name), "nanoKONTROL2");
+				again();
+				REQUIRE(title->text().startsWith(QStringLiteral("nanoKONTROL2 not connected")));
+				REQUIRE(reconnect->isVisible() && status->text().isEmpty());
+				REQUIRE(!status->styleSheet().contains(QStringLiteral("#fde68a")));
+				/* ... and without one: the yellow warning, as the device is expected */
+				mfd_presence_init(&eng.presence);
+				again();
+				REQUIRE(!presence->isVisible() && reconnect->isVisible());
+				REQUIRE(status->text() ==
+					QStringLiteral("Plug in the nanoKONTROL2, then click Reconnect on the right."));
+				/* a layout picked on purpose warns even with a controller app present */
+				eng.last_device_name[0] = '\0';
+				eng.layout_chosen = true;
+				mfd_engine_note_presence(&eng, &hello);
+				again();
+				REQUIRE(title->text().startsWith(QStringLiteral("APC40 mkII not connected")));
+				REQUIRE(status->styleSheet().contains(QStringLiteral("#fde68a")) &&
+					reconnect->isVisible());
+				/* another controller open: its own name, and the pads said to be the APC40's, in grey */
+				eng.midi_dev.is_open = true;
+				char was_open_name[sizeof(eng.midi_dev.opened_name)];
+				std::memcpy(was_open_name, eng.midi_dev.opened_name, sizeof(was_open_name));
+				std::snprintf(eng.midi_dev.opened_name, sizeof(eng.midi_dev.opened_name),
+					      "Launch Control XL");
+				again();
+				REQUIRE(title->text().startsWith(QStringLiteral("Launch Control XL connected")));
+				REQUIRE(!reconnect->isVisible() && !grid->isVisible());
+				REQUIRE(status->text().startsWith(
+					QStringLiteral("The pad grid is for the APC40 mkII.")));
+				REQUIRE(!status->styleSheet().contains(QStringLiteral("#fde68a")));
+				/* the APC40's pads switched off say so only with an APC40 there */
+				eng.vj_disabled = true;
+				again();
+				REQUIRE(status->text().startsWith(
+					QStringLiteral("The pad grid is for the APC40 mkII.")));
+				eng.vj_disabled = false;
+				std::memcpy(eng.midi_dev.opened_name, was_open_name, sizeof(was_open_name));
+				eng.midi_dev.is_open = false;
+				std::memcpy(eng.configured_device_name, was_cfg, sizeof(was_cfg));
+				std::memcpy(eng.last_device_name, was_last, sizeof(was_last));
+				eng.layout_chosen = was_chosen;
+				eng.presence = was_presence;
+				again();
+			}
 
 			/* U1-06 (c): without the APC40 the scene buttons still work from the mouse: a click puts the scene in
 			 * Preview. They stay lit while Learn runs too (pads_on is false then, and the grid must not flash) */
@@ -2654,7 +2736,8 @@ int main(int argc, char **argv)
 				mfd_engine_flush_pending_ui_work(&eng);
 				REQUIRE(g_dock_cmd_count == 1 && g_dock_cmds[0].kind == MFD_VJ_CMD_PREVIEW &&
 					std::strcmp(g_dock_cmds[0].scene, "Q&A") == 0);
-				REQUIRE(status->text() == QStringLiteral("Connect the APC40 mkII to use the pads."));
+				REQUIRE(status->text() ==
+					QStringLiteral("Plug in the APC40 mkII, then click Reconnect on the right."));
 				/* the scene on air: nothing is asked of OBS, and the status line says why */
 				g_dock_cmd_count = 0;
 				scene_air->click();

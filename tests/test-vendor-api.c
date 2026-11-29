@@ -4168,12 +4168,88 @@ static int test_b07_bulk_paths_release_layers(void)
 	return 0;
 }
 
+/* Vendor request "presence" (onboarding v2, decision 6): a controller app's hello, validated, then kept until its
+ * ttlMs runs out. */
+static int presence_call(struct mfd_engine *eng, const char *json, obs_data_t **out_response)
+{
+	obs_data_t *req = json ? obs_data_create_from_json(json) : NULL;
+	if (json && !req) {
+		return 1;
+	}
+	obs_data_t *resp = obs_data_create();
+	mfd_vendor_handle_presence(req, resp, eng);
+	obs_data_release(req);
+	*out_response = resp;
+	return 0;
+}
+
+static int test_presence_request(void)
+{
+	struct mfd_engine *eng = calloc(1U, sizeof(*eng));
+	REQUIRE(eng != NULL);
+	REQUIRE(mfd_engine_init_mutex(eng));
+	obs_data_t *r = NULL;
+
+	REQUIRE(mfd_engine_presence_mask(eng) == 0U);
+	REQUIRE(presence_call(eng, "{\"app\":\"streamdeck\",\"version\":\"1.5.1\",\"ttlMs\":8000}", &r) == 0);
+	REQUIRE(obs_data_get_bool(r, "ok") && !obs_data_has_user_value(r, "error"));
+	REQUIRE(strcmp(obs_data_get_string(r, "app"), "streamdeck") == 0 && obs_data_get_int(r, "ttlMs") == 8000);
+	obs_data_release(r);
+	REQUIRE(mfd_engine_presence_mask(eng) == (1U << MFD_PRESENCE_STREAMDECK));
+
+	/* ttlMs is clamped, and left out it is 10 s */
+	REQUIRE(presence_call(eng, "{\"app\":\"companion\",\"version\":\"1.5.0\",\"ttlMs\":1}", &r) == 0);
+	REQUIRE(obs_data_get_bool(r, "ok") && obs_data_get_int(r, "ttlMs") == 3000);
+	obs_data_release(r);
+	REQUIRE(presence_call(eng, "{\"app\":\"opendeck\",\"ttlMs\":999999}", &r) == 0);
+	REQUIRE(obs_data_get_bool(r, "ok") && obs_data_get_int(r, "ttlMs") == 30000);
+	obs_data_release(r);
+	REQUIRE(presence_call(eng, "{\"app\":\"opendeck\"}", &r) == 0);
+	REQUIRE(obs_data_get_bool(r, "ok") && obs_data_get_int(r, "ttlMs") == 10000);
+	obs_data_release(r);
+	REQUIRE(mfd_engine_presence_mask(eng) ==
+		((1U << MFD_PRESENCE_STREAMDECK) | (1U << MFD_PRESENCE_OPENDECK) | (1U << MFD_PRESENCE_COMPANION)));
+
+	/* refused, with a stable error_code, and nothing noted */
+	struct {
+		const char *json;
+		const char *code;
+	} bad[] = {
+		{"{}", "invalid_app"},
+		{"{\"app\":\"tourbox\"}", "invalid_app"},
+		{"{\"app\":7}", "invalid_app"},
+		{"{\"app\":\"Stream Deck\"}", "invalid_app"},
+		{"{\"app\":\"streamdeck\",\"version\":15}", "invalid_version"},
+		{"{\"app\":\"streamdeck\",\"ttlMs\":\"5000\"}", "invalid_parameter"},
+		{NULL, "invalid_app"},
+	};
+	for (size_t i = 0U; i < sizeof(bad) / sizeof(bad[0]); ++i) {
+		REQUIRE(presence_call(eng, bad[i].json, &r) == 0);
+		REQUIRE(!obs_data_get_bool(r, "ok"));
+		REQUIRE(strcmp(obs_data_get_string(r, "error_code"), bad[i].code) == 0);
+		REQUIRE(obs_data_get_string(r, "error")[0] != '\0');
+		obs_data_release(r);
+	}
+
+	/* expiry: worked out from the clock when read (no timers) */
+	eng->presence.apps[MFD_PRESENCE_STREAMDECK].last_seen_ns =
+		os_gettime_ns() - 9000000000ULL; /* 9 s ago, 8 s TTL */
+	eng->presence.apps[MFD_PRESENCE_COMPANION].last_seen_ns =
+		os_gettime_ns() - 2000000000ULL; /* 2 s ago, 3 s TTL */
+	REQUIRE(mfd_engine_presence_mask(eng) == ((1U << MFD_PRESENCE_OPENDECK) | (1U << MFD_PRESENCE_COMPANION)));
+
+	mfd_engine_destroy_mutex(eng);
+	free(eng);
+	return 0;
+}
+
 int main(void)
 {
 	obs_module_lookup = text_lookup_create(MFD_TEST_LOCALE_FILE);
 	REQUIRE(obs_module_lookup != NULL);
 	mfd_text_set_lookup(test_locale_text);
 	REQUIRE(strcmp(mfd_text("PluginDisplayName", "missing"), "Midi Fadester") == 0);
+	REQUIRE(test_presence_request() == 0);
 	REQUIRE(test_config_abort_and_movement_errors() == 0);
 	REQUIRE(test_vj_speed_events() == 0);
 	REQUIRE(test_vj_fill_follow_and_desk() == 0);

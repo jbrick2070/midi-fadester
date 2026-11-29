@@ -1521,18 +1521,19 @@ private:
 	void refresh_strips_tab()
 	{
 		struct mfd_ui_controller_presentation ctrl;
-		mfd_ui_format_controller_status(snap_.midi_connected, snap_.configured_device_name,
-						snap_.opened_device_name, snap_.midi_error_kind, &ctrl);
+		mfd_ui_controller_status_for_snapshot(snap_, &ctrl);
 
 		z1_name_label_->setText(mfdFill(mfdText("Dialog.Controller.Name", "Controller: %1"),
 						{QString::fromUtf8(ctrl.display_name)}));
 		const QString dot_css = ctrl.dot_green ? QStringLiteral("color: #22c55e; font-size: 14px;")
+					: ctrl.neutral ? QStringLiteral("color: #64748b; font-size: 14px;")
 						       : QStringLiteral("color: #ef4444; font-size: 14px;");
 		if (z1_dot_label_->styleSheet() != dot_css) { /* refreshed up to 30 Hz while the desk dock is shown */
 			z1_dot_label_->setStyleSheet(dot_css);
 		}
 		z1_status_label_->setText(QString::fromUtf8(ctrl.status_sentence));
 		const QString status_css = ctrl.dot_green ? QStringLiteral("color: #6ee7b7; font-weight: bold;")
+					   : ctrl.neutral ? QStringLiteral("color: #94a3b8;")
 							  : QStringLiteral("color: #fca5a5; font-weight: bold;");
 		if (z1_status_label_->styleSheet() != status_css) {
 			z1_status_label_->setStyleSheet(status_css);
@@ -2023,8 +2024,7 @@ private:
 		}
 
 		struct mfd_ui_controller_presentation ctrl;
-		mfd_ui_format_controller_status(snap_.midi_connected, snap_.configured_device_name,
-						snap_.opened_device_name, snap_.midi_error_kind, &ctrl);
+		mfd_ui_controller_status_for_snapshot(snap_, &ctrl);
 
 		if (ctrl.dot_green) {
 			set_label_text_and_style(
@@ -2033,6 +2033,18 @@ private:
 					{QString::fromUtf8(ctrl.display_name)}),
 				QStringLiteral("QLabel { background-color: #064e3b; color: #6ee7b7; padding: 4px 10px; "
 					       "border: 1px solid #10b981; border-radius: 4px; font-weight: bold; }"));
+			if (!adv_edit_error_.isEmpty()) {
+				banner_label_->setText(adv_edit_error_);
+				banner_label_->show();
+			} else {
+				banner_label_->hide();
+			}
+		} else if (ctrl.neutral) {
+			/* no MIDI controller chosen or used before: said plainly, not as a fault */
+			set_label_text_and_style(
+				conn_status_label_, QString::fromUtf8(ctrl.status_sentence),
+				QStringLiteral("QLabel { background-color: #1e293b; color: #cbd5e1; padding: 4px 10px; "
+					       "border: 1px solid #334155; border-radius: 4px; }"));
 			if (!adv_edit_error_.isEmpty()) {
 				banner_label_->setText(adv_edit_error_);
 				banner_label_->show();

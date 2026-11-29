@@ -96,6 +96,7 @@ midi_fadester_add_test(test-mixer-math test-mixer-math.c "${_core}/mixer-math.c"
 midi_fadester_add_test(test-apc40-profile test-apc40-profile.c "${_core}/apc40-profile.c" "${_core}/mfd-text.c")
 midi_fadester_add_test(test-tbar-logic test-tbar-logic.c "${_core}/tbar-logic.c")
 midi_fadester_add_test(test-vj-pads test-vj-pads.c "${_core}/vj-pads.c")
+midi_fadester_add_test(test-presence test-presence.c "${_core}/presence.c" "${_core}/help-url.c")
 target_compile_definitions(
   test-tbar-logic
   PRIVATE "MFD_TBAR_VECTORS_FILE=\"${CMAKE_SOURCE_DIR}/tests/vectors/tbar-safety.json\""
@@ -138,6 +139,8 @@ add_executable(
   "${_core}/ui-sentences.c"
   "${_core}/slot-messages.c"
   "${_core}/mfd-text.c"
+  "${_core}/presence.c"
+  "${_core}/help-url.c"
 )
 target_include_directories(test-vendor-api PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(test-vendor-api PRIVATE "MFD_TEST_LOCALE_FILE=\"${CMAKE_SOURCE_DIR}/data/locale/en-US.ini\"")
@@ -182,6 +185,8 @@ add_executable(
   "${_core}/ui-sentences.c"
   "${_core}/slot-messages.c"
   "${_core}/mfd-text.c"
+  "${_core}/presence.c"
+  "${_core}/help-url.c"
 )
 set_target_properties(test-ui-dialog PROPERTIES AUTOMOC ON)
 target_compile_definitions(

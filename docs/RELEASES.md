@@ -4,6 +4,17 @@ Every release, newest first. [Back to the README](../README.md).
 
 Releases are built by GitHub Actions from a version tag as a draft, then published on the [Releases](https://github.com/jbrick2070/midi-fadester/releases) page with checksums.
 
+## Unreleased
+
+Midi Fadester for any controller, or none (Fadester onboarding design v2, decisions 3 and 6). Not yet through the hand tests in a live OBS.
+
+- **Fadester Desk dock:** the top line shows the MIDI controller that is really open (*Akai MIDImix connected*), or a grey *No MIDI controller selected* when none was chosen or used before: no yellow, no **Reconnect**. A missing controller is a yellow warning with **Reconnect** only when it is expected: a port or a layout you chose, or a port that has been open before. Nothing says "APC40" any more unless it is about the APC40 (the pad grid is the APC40's: with another controller the dock says so in grey).
+- **Fadester Desk dock:** one quiet line under the status says which controller apps are connected to OBS: *Stream Deck connected*, *OpenDeck connected*, *Fadester Companion connected*. While one is connected, a controller only used before is no longer a yellow warning (one you chose still is).
+- **Controller window and settings:** the same rule. With no MIDI controller chosen or used before, the Strips tab and the Advanced tab say *No MIDI controller selected* in grey, without **Reconnect**, instead of *No MIDI controller found. Plug one in.*
+- **Fadester Desk dock, ? button:** it is ready to open the Fadester Desk page of the suite's new help home (`https://jbrick2070.github.io/streamdeck-fadester/help/<language>/fadester-desk.html`). **That web page is coming** (it is being built in the Stream Deck repository); until it is online, **?** keeps opening the dock's own guide, *What the pads do*.
+- **For scripts and the suite's apps:** a new obs-websocket vendor request, `presence` (`app`, `version`, `ttlMs`): see [Presence](SCRIPTING.md#presence). The Stream Deck plugin and Fadester Companion will send it in their next releases. `load_profile` now counts as a layout chosen.
+- The settings file keeps two more values: `last_device_name` (the last MIDI port that opened) and `layout_chosen`.
+
 ## 1.5.1 (November 2026), the current release
 
 A fix release: fixes from the full code review of 27 November 2026, and simpler documentation. None of it has been through the hand tests on real hardware or in a live OBS yet.
