@@ -248,6 +248,34 @@ static QMessageBox *find_help_box()
 	return nullptr;
 }
 
+/* The title a "no browser" box was given: QMessageBox ignores a window title on macOS (Apple's rule for alerts), so
+ * there the test reads the title the box was given (mfdTitle, as mfdConfirm) and elsewhere the one it shows. */
+static QString help_box_title(QMessageBox *box)
+{
+#ifdef __APPLE__
+	return box->property("mfdTitle").toString();
+#else
+	return box->windowTitle();
+#endif
+}
+
+/* Fadester Help's language folder for each of Midi Fadester's locale files, written out here rather than worked out by
+ * the code under test (mfd_help_lang): "" for a file not listed. */
+static QString help_folder_for(const QByteArray &locale_name)
+{
+	static const char *const k_help_folder[][2] = {
+		{"en-US", "en"}, {"de-DE", "de"},    {"es-ES", "es"},    {"fr-FR", "fr"},    {"it-IT", "it"},
+		{"ja-JP", "ja"}, {"ko-KR", "ko"},    {"nl-NL", "nl"},    {"pt-BR", "pt-BR"}, {"ru-RU", "ru"},
+		{"tr-TR", "tr"}, {"zh-CN", "zh-CN"}, {"zh-TW", "zh-TW"},
+	};
+	for (const auto &row : k_help_folder) {
+		if (locale_name == row[0]) {
+			return QString::fromUtf8(row[1]);
+		}
+	}
+	return QString();
+}
+
 /* Runs fn on the next "no browser" box once it is on screen (retried as answer_next_confirm, for macOS's late sheet);
  * fails when none shows. */
 static void on_next_help_box(std::function<void(QMessageBox *)> fn, int tries_left = 200)
@@ -282,7 +310,7 @@ static void close_next_help_box()
 	g_help_box_plain = false;
 	on_next_help_box([](QMessageBox *box) {
 		g_help_box_text = box->text();
-		g_help_box_title = box->windowTitle();
+		g_help_box_title = help_box_title(box);
 		g_help_box_parent = box->parentWidget();
 		g_help_box_selectable = (box->textInteractionFlags() & Qt::TextSelectableByMouse) != 0;
 		g_help_box_plain = box->textFormat() == Qt::PlainText;
@@ -2561,9 +2589,9 @@ int main(int argc, char **argv)
 			on_next_help_box([](QMessageBox *box) {
 				if (!marked_or_data(box->text(), box_allowed))
 					box_bad->append(QStringLiteral("mfdHelpNoBrowserBox: ") + box->text());
-				if (!marked_or_data(box->windowTitle(), box_allowed))
+				if (help_box_title(box).isEmpty() || !marked_or_data(help_box_title(box), box_allowed))
 					box_bad->append(QStringLiteral("mfdHelpNoBrowserBox title: ") +
-							box->windowTitle());
+							help_box_title(box));
 				box->accept();
 			});
 			must_find<QPushButton>(mguide, QStringLiteral("mfdDeskHelpWeb"))->click();
@@ -2658,9 +2686,12 @@ int main(int argc, char **argv)
 			hdlg->show();
 			pump_ui();
 			auto *help = must_find<QPushButton>(hdlg.get(), QStringLiteral("mfdBtnHelp"));
+			const QString folder = help_folder_for(help_tag);
+			if (folder.isEmpty())
+				bad_help << QStringLiteral("%1: no help folder written out").arg(file);
 			const QString want =
 				QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/%1/midi.html")
-					.arg(QString::fromUtf8(mfd_help_lang(help_tag.constData())));
+					.arg(folder);
 			if (help->property("destinationUrl").toString() != want)
 				bad_help << QStringLiteral("%1: %2").arg(file,
 									 help->property("destinationUrl").toString());
@@ -3189,13 +3220,6 @@ int main(int argc, char **argv)
 				 * language: each locale file's help folder is written out here, not worked out by the code
 				 * under test */
 				{
-					static const char *const k_help_folder[][2] = {
-						{"en-US", "en"},    {"de-DE", "de"}, {"es-ES", "es"},
-						{"fr-FR", "fr"},    {"it-IT", "it"}, {"ja-JP", "ja"},
-						{"ko-KR", "ko"},    {"nl-NL", "nl"}, {"pt-BR", "pt-BR"},
-						{"ru-RU", "ru"},    {"tr-TR", "tr"}, {"zh-CN", "zh-CN"},
-						{"zh-TW", "zh-TW"},
-					};
 					const QDir locale_dir =
 						QFileInfo(QString::fromUtf8(MFD_TEST_LOCALE_FILE)).dir();
 					const QStringList files = locale_dir.entryList({QStringLiteral("*.ini")},
@@ -3210,12 +3234,7 @@ int main(int argc, char **argv)
 						"Open the Fadester Desk page of Fadester Help in your web browser");
 					for (const QString &file : files) {
 						guide_tag = QFileInfo(file).completeBaseName().toUtf8();
-						QString folder;
-						for (const auto &row : k_help_folder) {
-							if (guide_tag == row[0]) {
-								folder = QString::fromUtf8(row[1]);
-							}
-						}
+						const QString folder = help_folder_for(guide_tag);
 						if (folder.isEmpty()) {
 							bad_guide << QStringLiteral("%1: no help folder written out")
 									     .arg(file);
@@ -3282,7 +3301,14 @@ int main(int argc, char **argv)
 										   .arg(lweb->width())
 										   .arg(lweb->geometry().right())
 										   .arg(lguide->width());
-							lweb->click();
+							/* opened from the keyboard: tabbed to, then Space */
+							lweb->setFocus();
+							QKeyEvent space_down(QEvent::KeyPress, Qt::Key_Space,
+									     Qt::NoModifier, QStringLiteral(" "));
+							QApplication::sendEvent(lweb, &space_down);
+							QKeyEvent space_up(QEvent::KeyRelease, Qt::Key_Space,
+									   Qt::NoModifier, QStringLiteral(" "));
+							QApplication::sendEvent(lweb, &space_up);
 							pump_ui();
 							const QString want = help_base + folder +
 									     QStringLiteral("/fadester-desk.html");

@@ -1747,12 +1747,14 @@ void mfd_help_open_page_qt(QWidget *parent, const char *url)
 	}
 	/* on the heap: its parent (the guide, the settings window) can be deleted while it is open (the dock or OBS
 	 * going away), and deletes it then; exec() returns and the QPointer is null */
+	const QString title = mfdWindowTitle(mfdText("Dialog.Help", "Help"));
 	QPointer<QMessageBox> box(
-		new QMessageBox(QMessageBox::Information, mfdWindowTitle(mfdText("Dialog.Help", "Help")),
+		new QMessageBox(QMessageBox::Information, title,
 				mfdFill(mfdText("Dialog.HelpNoBrowser", "No web browser opened. The help is at %1"),
 					{QString::fromUtf8(url)}),
 				QMessageBox::Ok, guard.data()));
 	box->setObjectName(QStringLiteral("mfdHelpNoBrowserBox"));
+	box->setProperty("mfdTitle", title); /* as mfdConfirm: Qt ignores the window title of a box on macOS */
 	box->setTextFormat(Qt::PlainText);
 	/* as mfdConfirm: Qt's own box on every system, and off screen when its window is (the UI test) */
 	box->setOption(QMessageBox::Option::DontUseNativeDialog, true);
