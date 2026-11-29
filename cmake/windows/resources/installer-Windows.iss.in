@@ -137,6 +137,20 @@ ru.ObsOpen=OBS Studio открыт. Закройте его в OBS через «
 tr.ObsOpen=OBS Studio açık. OBS'te Dosya > Çıkış ile kapatın, ardından Yeniden Dene'ye tıklayın. Kurulum, canlı yayını kesmemek için OBS'yi asla kendisi kapatmaz.
 zhcn.ObsOpen=OBS Studio 正在运行。请在 OBS 中用“文件”>“退出”关闭它，然后点击“重试”。安装程序绝不会替你关闭 OBS，以免中断正在进行的直播。
 zhtw.ObsOpen=OBS Studio 正在執行。請在 OBS 中以「檔案」>「離開」關閉它，然後按一下「重試」。安裝程式絕不會替您關閉 OBS，以免中斷進行中的直播。
+; After Cancel in that box: the Preparing page's text (no Retry there, so it says to run setup again)
+en.ObsStopped=OBS Studio is open, so setup stopped before changing anything. Close OBS with File > Exit, then run setup again.
+de.ObsStopped=OBS Studio ist geöffnet, daher hat Setup angehalten, bevor etwas geändert wurde. Schließen Sie OBS mit Datei > Beenden und führen Sie Setup dann erneut aus.
+es.ObsStopped=OBS Studio está abierto, así que el instalador se detuvo sin cambiar nada. Cierra OBS con Archivo > Salir y vuelve a ejecutar el instalador.
+fr.ObsStopped=OBS Studio est ouvert : l'installation s'est arrêtée sans rien modifier. Fermez OBS avec Fichier > Quitter, puis relancez l'installation.
+it.ObsStopped=OBS Studio è aperto, quindi l'installazione si è fermata senza modificare nulla. Chiudi OBS con Archivio > Esci, poi esegui di nuovo l'installazione.
+ja.ObsStopped=OBS Studio が開いているため、何も変更せずにセットアップを中止しました。OBS の「ファイル」>「終了」で閉じてから、セットアップをもう一度実行してください。
+ko.ObsStopped=OBS Studio가 열려 있어 아무것도 바꾸지 않고 설치를 중단했습니다. OBS에서 파일 > 끝내기로 닫은 다음 설치 프로그램을 다시 실행하세요.
+nl.ObsStopped=OBS Studio is geopend, dus Setup is gestopt zonder iets te wijzigen. Sluit OBS met Bestand > Afsluiten en voer Setup daarna opnieuw uit.
+ptbr.ObsStopped=O OBS Studio está aberto, então a instalação parou sem alterar nada. Feche o OBS em Arquivo > Encerrar OBS e execute a instalação novamente.
+ru.ObsStopped=OBS Studio открыт, поэтому установка остановлена, ничего не изменив. Закройте OBS через «Файл» > «Выход» и снова запустите установщик.
+tr.ObsStopped=OBS Studio açık olduğu için kurulum hiçbir şeyi değiştirmeden durdu. OBS'yi Dosya > Çıkış ile kapatın, ardından kurulumu yeniden çalıştırın.
+zhcn.ObsStopped=OBS Studio 正在运行，安装程序已停止，未做任何更改。请用“文件”>“退出”关闭 OBS，然后重新运行安装程序。
+zhtw.ObsStopped=OBS Studio 正在執行，安裝程式已停止，未做任何變更。請以「檔案」>「離開」關閉 OBS，然後重新執行安裝程式。
 en.ObsOpenUninst=OBS Studio is open. Close it with File > Exit in OBS, then click Retry to remove Midi Fadester. Nothing was removed yet.
 de.ObsOpenUninst=OBS Studio ist geöffnet. Schließen Sie es in OBS mit Datei > Beenden und klicken Sie dann auf Wiederholen, um Midi Fadester zu entfernen. Es wurde noch nichts entfernt.
 es.ObsOpenUninst=OBS Studio está abierto. Ciérralo con Archivo > Salir en OBS y haz clic en Reintentar para quitar Midi Fadester. Todavía no se ha quitado nada.
@@ -285,7 +299,7 @@ begin
   if not WaitForObsClosed(CustomMessage('ObsOpen')) then
   begin
     Log('OBS-RUNNING: setup stopped before changing anything.');
-    Result := CustomMessage('ObsOpen');
+    Result := CustomMessage('ObsStopped');
     Exit;
   end;
   if OldVsUninstaller(Cmd) then

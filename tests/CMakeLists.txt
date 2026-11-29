@@ -383,5 +383,14 @@ foreach(
   )
 endforeach()
 
+# the installer's Chinese page files hold every Inno Setup message its pages and boxes can show
+add_test(
+  NAME check-installer-zh
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_SOURCE_DIR}/cmake/windows/resources/installer-Windows.iss.in"
+    "-DLANG_DIR=${CMAKE_SOURCE_DIR}/cmake/windows/resources/installer/lang" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-installer-zh.cmake"
+)
+
 # Visual Sidechain's suite (part of Midi Fadester since 0.9.0)
 add_subdirectory(vs)
