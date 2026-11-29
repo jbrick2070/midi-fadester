@@ -84,7 +84,8 @@ void mfd_ui_format_midi_status(const struct mfd_ui_midi_expect_in *in, struct mf
 
 /* The controller bar of the settings window and the controller window, by the same rule as the dock: nothing
  * expected is neutral; a device only used before, while a controller app is connected, is said in grey with
- * Reconnect kept; an expected device missing, or a busy or failing port, is the usual warning. */
+ * Reconnect kept; an expected device missing is the usual warning. A busy or failing port is a warning when that
+ * device is expected or no controller app is connected, else its sentence is said in grey with Reconnect. */
 void mfd_ui_format_controller_for_midi(const struct mfd_ui_midi_expect_in *in,
 				       struct mfd_ui_controller_presentation *out);
 

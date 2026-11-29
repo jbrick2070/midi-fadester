@@ -679,6 +679,7 @@ void mfd_engine_report_scene_graph_change(struct mfd_engine *eng, enum mfd_graph
 size_t mfd_engine_process_scene_graph_changes(struct mfd_engine *eng);
 /* Drops every queued change (scene collection change, cleanup and exit). */
 void mfd_engine_discard_scene_graph_changes(struct mfd_engine *eng);
+#ifdef MFD_ENGINE_TEST_HOOKS /* defined for the test programs only (tests/CMakeLists.txt): never in the plugin */
 /* Tests: connect the libobs signal callbacks to a test signal handler, as they are connected to OBS's own. */
 void mfd_engine_connect_signal_callbacks_for_test(struct mfd_engine *eng, signal_handler_t *sh);
 /* Tests: run the frontend event callback (event is an enum obs_frontend_event). */
@@ -686,10 +687,11 @@ void mfd_engine_frontend_event_for_test(struct mfd_engine *eng, int event);
 /* Tests: write and read the strips as global.json and the scene collection keep them. */
 void mfd_engine_serialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root);
 void mfd_engine_deserialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root);
-/* Tests: the scene-collection save callback (saving true: write; false: read). */
-/* tests: a port opening (or failing to), as the reconnect paths store it */
+/* Tests: a port opening (or failing to), as the reconnect paths store it. */
 void mfd_engine_install_midi_device_for_test(struct mfd_engine *eng, const struct mfd_winmm_device *fresh);
+/* Tests: the scene-collection save callback (saving true: write; false: read). */
 void mfd_engine_collection_save_callback_for_test(struct mfd_engine *eng, obs_data_t *save_data, bool saving);
+#endif
 void mfd_engine_bump_slot_rev(struct mfd_engine *eng, int slot_index);
 
 void mfd_engine_set_ui_notify_fn(struct mfd_engine *eng, mfd_ui_notify_fn fn, void *user_data);
@@ -838,8 +840,9 @@ void mfd_engine_note_presence(struct mfd_engine *eng, const struct mfd_presence_
 void mfd_engine_note_presence_locked(struct mfd_engine *eng, const struct mfd_presence_request *req);
 /* Engine lock held: tells the UI when the set of apps present has changed (an arrival, or a hello's TTL ran out). */
 void mfd_engine_sync_presence_locked(struct mfd_engine *eng);
-/* The user picked a controller layout by hand (not a layout that followed an auto-detected desk). Takes the lock. */
-void mfd_engine_set_layout_chosen(struct mfd_engine *eng);
+/* A controller layout picked by hand (never one that followed an auto-detected desk): chosen is false for Generic
+ * MIDI, which names no desk, and clears an earlier choice. Takes the lock. */
+void mfd_engine_set_layout_chosen(struct mfd_engine *eng, bool chosen);
 /* Bit (1 << enum mfd_presence_app) for each controller app present now. Takes the engine lock. */
 unsigned mfd_engine_presence_mask(struct mfd_engine *eng);
 

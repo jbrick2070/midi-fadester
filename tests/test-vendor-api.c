@@ -4217,9 +4217,21 @@ static int test_midi_expectation_persistence(void)
 	/* a layout that follows a port is not a choice; a layout picked by hand, or by a script, is */
 	REQUIRE(mfd_engine_select_profile(eng, MFD_PROFILE_AKAI_MIDIMIX, false));
 	REQUIRE(!eng->layout_chosen);
-	mfd_engine_set_layout_chosen(eng);
+	mfd_engine_set_layout_chosen(eng, true);
 	REQUIRE(eng->layout_chosen);
-	eng->layout_chosen = false;
+	/* Generic MIDI names no desk: picking it clears the choice, so a layout that later follows an auto-detected
+	 * desk is not taken for one */
+	mfd_engine_set_layout_chosen(eng, false);
+	REQUIRE(!eng->layout_chosen);
+	eng->layout_chosen = true;
+	{
+		obs_data_t *greq = obs_data_create_from_json("{\"name\":\"generic\"}");
+		obs_data_t *gres = obs_data_create();
+		mfd_vendor_handle_load_profile(greq, gres, eng);
+		REQUIRE(!obs_data_has_user_value(gres, "error") && !eng->layout_chosen);
+		obs_data_release(greq);
+		obs_data_release(gres);
+	}
 	obs_data_t *req = obs_data_create_from_json("{\"name\":\"nanokontrol2\"}");
 	obs_data_t *res = obs_data_create();
 	mfd_vendor_handle_load_profile(req, res, eng);
@@ -4255,10 +4267,10 @@ static int test_midi_expectation_persistence(void)
 	remove(tmp);
 
 	/* settings from before these keys: a layout other than the default one counts as chosen */
-	for (int k = 0; k < 2; ++k) {
+	for (int k = 0; k < 3; ++k) {
 		obs_data_t *legacy = obs_data_create();
 		obs_data_set_string(legacy, "device_name", "");
-		obs_data_set_string(legacy, "active_profile", k == 0 ? "midimix" : "apc40mk2");
+		obs_data_set_string(legacy, "active_profile", k == 0 ? "midimix" : k == 1 ? "apc40mk2" : "generic");
 		REQUIRE(obs_data_save_json(legacy, tmp));
 		obs_data_release(legacy);
 		eng->layout_chosen = false;

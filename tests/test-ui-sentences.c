@@ -482,9 +482,21 @@ int main(void)
 		mi.controller_app_present = true;
 		mi.error_kind = MFD_WINMM_ERR_BUSY_ALLOCATED;
 		mi.error_device_name = "Launch Control XL";
+		/* ... with a controller app connected and nothing chosen or used: said quietly, Reconnect kept */
 		mfd_ui_format_midi_status(&mi, &ms);
-		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN && ms.port_trouble && ms.expected && ms.show_reconnect);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_NEUTRAL && ms.port_trouble && ms.expected && ms.show_reconnect);
 		REQUIRE(strcmp(ms.line, "Launch Control XL not connected") == 0);
+		/* ... with no controller app: the warning */
+		mi.controller_app_present = false;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN && ms.port_trouble && ms.show_reconnect);
+		/* ... and with that port used before, a warning even with an app connected */
+		mi.controller_app_present = true;
+		mi.last_name = "Launch Control XL";
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN);
+		mi.last_name = "";
+		mi.controller_app_present = false;
 		mi.error_kind = MFD_WINMM_ERR_OPEN_FAILED;
 		mi.error_device_name = "";
 		mfd_ui_format_midi_status(&mi, &ms);
@@ -521,13 +533,22 @@ int main(void)
 		mi.error_kind = MFD_WINMM_ERR_CONFIGURED_NOT_FOUND;
 		mfd_ui_format_controller_for_midi(&mi, &ctrl);
 		REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
-		/* a busy port with nothing expected: its own sentence */
+		/* a busy port with nothing expected and an app connected: its own sentence, in grey, Reconnect kept */
 		mi.configured_name = "";
 		mi.last_name = "";
 		mi.error_kind = MFD_WINMM_ERR_BUSY_ALLOCATED;
 		mi.error_device_name = "Launch Control XL";
 		mfd_ui_format_controller_for_midi(&mi, &ctrl);
+		REQUIRE(ctrl.neutral && ctrl.show_reconnect);
+		REQUIRE(strcmp(ctrl.status_sentence,
+			       "Another program has the Launch Control XL open. Close it, then press Reconnect.") == 0);
+		/* ... and without an app: the warning */
+		mi.controller_app_present = false;
+		mfd_ui_format_controller_for_midi(&mi, &ctrl);
 		REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
+		REQUIRE(strcmp(ctrl.status_sentence,
+			       "Another program has the Launch Control XL open. Close it, then press Reconnect.") == 0);
+		mi.controller_app_present = true;
 		/* connected */
 		mi.connected = true;
 		mi.opened_name = "Launch Control XL";

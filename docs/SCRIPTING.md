@@ -54,7 +54,7 @@ Fadester for OBS (in the Stream Deck app or OpenDeck) and Fadester Companion tel
 ```
 
 - `app` (required): `"streamdeck"`, `"opendeck"` or `"companion"`, exactly.
-- `version` (optional): the sender's version, a string; kept up to 31 bytes.
+- `version` (optional): the sender's version, a string (checked, not stored).
 - `ttlMs` (optional): how long this hello counts, in milliseconds. Clamped to 3000–30000; 10000 when left out.
 - The sender calls it **every `ttlMs / 2`** while it is connected to OBS (every 5 s with the default), starting right after it connects. Nothing is needed when it disconnects: the app counts as present until `ttlMs` after its last hello.
 - The reply is `{ "ok": true, "app": "...", "ttlMs": <as clamped> }`; the sender needs nothing from it. A bad request gets `"ok": false` with `error`, `comment` (the same sentence) and `error_code`: `invalid_app`, `invalid_version` or `invalid_parameter` (a `ttlMs` that is not a number).

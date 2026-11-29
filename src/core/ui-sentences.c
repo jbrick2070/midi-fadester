@@ -266,7 +266,12 @@ void mfd_ui_format_midi_status(const struct mfd_ui_midi_expect_in *in, struct mf
 		    NULL, NULL, NULL, NULL);
 	}
 	out->show_reconnect = true;
-	out->tone = (out->explicit_expected || out->port_trouble || !in->controller_app_present)
+	/* A warning when the device was chosen (port or layout) or no controller app drives the show. A device only
+	 * used before and now unplugged is quiet while an app is connected; one used before that is there but busy or
+	 * failing still warns (it is plugged in and wanted). An Auto-Detect port held by a DAW or loopMIDI, with an
+	 * app connected and nothing chosen or used, is said quietly. */
+	out->tone = (out->explicit_expected || !in->controller_app_present ||
+		     (out->port_trouble && has_text(in->last_name)))
 			    ? MFD_UI_MIDI_TONE_WARN
 			    : MFD_UI_MIDI_TONE_NEUTRAL;
 }
@@ -289,7 +294,9 @@ void mfd_ui_format_controller_for_midi(const struct mfd_ui_midi_expect_in *in,
 		/* used before, while a controller app drives the show: said quietly, Reconnect kept */
 		out->neutral = true;
 		out->show_reconnect = true;
-		snprintf(out->status_sentence, sizeof(out->status_sentence), "%s", midi.line);
+		if (!midi.port_trouble) {
+			snprintf(out->status_sentence, sizeof(out->status_sentence), "%s", midi.line);
+		} /* a busy or failing port keeps its own sentence, as information */
 	}
 }
 

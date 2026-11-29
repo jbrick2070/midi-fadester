@@ -7620,14 +7620,16 @@ void mfd_engine_note_presence(struct mfd_engine *eng, const struct mfd_presence_
 	mfd_engine_unlock(eng);
 }
 
-void mfd_engine_set_layout_chosen(struct mfd_engine *eng)
+void mfd_engine_set_layout_chosen(struct mfd_engine *eng, bool chosen)
 {
 	if (!eng) {
 		return;
 	}
 	mfd_engine_lock(eng);
-	if (!eng->layout_chosen) {
-		eng->layout_chosen = true; /* a missing desk of this layout is now worth saying */
+	if (eng->layout_chosen != chosen) {
+		/* true: a missing desk of this layout is worth saying. false (Generic): no desk is expected by it, so a
+		 * layout that later follows an auto-detected desk is not taken for a choice */
+		eng->layout_chosen = chosen;
 		mfd_engine_mark_ui_dirty(eng, false);
 	}
 	mfd_engine_unlock(eng);
@@ -9108,6 +9110,7 @@ static void on_obs_source_rename(void *data, calldata_t *cd)
 	}
 }
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_connect_signal_callbacks_for_test(struct mfd_engine *eng, signal_handler_t *sh)
 {
 	if (!eng || !sh) {
@@ -9146,6 +9149,7 @@ void mfd_engine_connect_signal_callbacks_for_test(struct mfd_engine *eng, signal
 	signal_handler_connect(sh, "enable", on_obs_filter_enable, eng);
 	signal_handler_connect(sh, "update", on_obs_filter_update, eng);
 }
+#endif
 
 static void connect_obs_signals(struct mfd_engine *eng)
 {
@@ -9348,27 +9352,33 @@ static void on_frontend_event(enum obs_frontend_event event, void *private_data)
 	}
 }
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_frontend_event_for_test(struct mfd_engine *eng, int event)
 {
 	on_frontend_event((enum obs_frontend_event)event, eng);
 }
+#endif
 
 static void serialize_slots(struct mfd_engine *eng, obs_data_t *root);
 static void deserialize_slots(struct mfd_engine *eng, obs_data_t *root, bool keep_user_midi);
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_serialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root)
 {
 	mfd_engine_lock(eng);
 	serialize_slots(eng, root);
 	mfd_engine_unlock(eng);
 }
+#endif
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_deserialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root)
 {
 	mfd_engine_lock(eng);
 	deserialize_slots(eng, root, false);
 	mfd_engine_unlock(eng);
 }
+#endif
 
 static void serialize_calibrations(const struct mfd_engine *eng, obs_data_t *root)
 {
@@ -9777,6 +9787,7 @@ static void on_save_callback(obs_data_t *save_data, bool saving, void *private_d
 	mfd_engine_unlock(eng);
 }
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_install_midi_device_for_test(struct mfd_engine *eng, const struct mfd_winmm_device *fresh)
 {
 	if (!eng || !fresh) {
@@ -9786,11 +9797,14 @@ void mfd_engine_install_midi_device_for_test(struct mfd_engine *eng, const struc
 	midi_install_device_locked(eng, fresh);
 	mfd_engine_unlock(eng);
 }
+#endif
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_collection_save_callback_for_test(struct mfd_engine *eng, obs_data_t *save_data, bool saving)
 {
 	on_save_callback(save_data, saving, eng);
 }
+#endif
 
 bool mfd_engine_export_config_file(struct mfd_engine *eng, const char *filepath)
 {
@@ -9879,8 +9893,10 @@ static bool import_config_file_impl(struct mfd_engine *eng, const char *filepath
 		if (!user_file || obs_data_get_bool(data, "layout_chosen")) {
 			eng->layout_chosen = obs_data_get_bool(data, "layout_chosen");
 		}
-	} else if (prof && prof[0] != '\0' && strcmp(prof, MFD_DEFAULT_PROFILE_NAME) != 0) {
-		/* settings from before this key: a layout other than the default one was picked by someone */
+	} else if (prof && prof[0] != '\0' && strcmp(prof, MFD_DEFAULT_PROFILE_NAME) != 0 &&
+		   strcmp(prof, "generic") != 0) {
+		/* settings from before this key: a layout for a desk other than the default one was picked by someone
+		 * (Generic names no desk) */
 		eng->layout_chosen = true;
 	}
 	if (obs_data_has_user_value(data, "smooth_tau_ms")) {

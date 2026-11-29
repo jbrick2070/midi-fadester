@@ -1710,7 +1710,8 @@ void mfd_vendor_handle_load_profile(obs_data_t *request_data, obs_data_t *respon
 		return;
 	}
 	mfd_engine_load_profile_defaults(eng, def->id);
-	eng->layout_chosen = true; /* picked by a script on purpose: a missing desk of it is worth saying */
+	/* picked by a script on purpose: a missing desk of it is worth saying (Generic names no desk) */
+	eng->layout_chosen = def->id != MFD_PROFILE_GENERIC;
 	if (obs_initialized()) {
 		eng->pending_config_save = true;
 	}

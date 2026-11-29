@@ -143,6 +143,8 @@ add_executable(
   "${_core}/help-url.c"
 )
 target_include_directories(test-vendor-api PRIVATE "${CMAKE_SOURCE_DIR}/src")
+# the engine's *_for_test hooks exist only in the test programs, never in the plugin
+target_compile_definitions(test-vendor-api PRIVATE MFD_ENGINE_TEST_HOOKS)
 target_compile_definitions(test-vendor-api PRIVATE "MFD_TEST_LOCALE_FILE=\"${CMAKE_SOURCE_DIR}/data/locale/en-US.ini\"")
 target_compile_definitions(
   test-vendor-api

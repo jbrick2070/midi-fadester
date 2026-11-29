@@ -1455,6 +1455,8 @@ int main(int argc, char **argv)
 		mfd_engine_note_presence(&eng, &hello);
 		pump_ui();
 		REQUIRE(z1_status->text() == QStringLiteral("nanoKONTROL2 not connected"));
+		/* the Strips tab's Reconnect is quiet too, as on the dock: never a red button beside a grey line */
+		REQUIRE(!z1_reconnect->styleSheet().contains(QStringLiteral("#b91c1c")));
 		REQUIRE(!z1_reconnect->isHidden() && !adv_reconnect->isHidden());
 		REQUIRE(adv_conn->text() == QStringLiteral("nanoKONTROL2 not connected"));
 		REQUIRE(!adv_conn->styleSheet().contains(QStringLiteral("#fcd34d")));
@@ -1468,6 +1470,7 @@ int main(int argc, char **argv)
 		REQUIRE(z1_status->text() ==
 			QStringLiteral("nanoKONTROL2 not found. Plug it in, then press Reconnect."));
 		REQUIRE(adv_conn->styleSheet().contains(QStringLiteral("#fcd34d")));
+		REQUIRE(z1_reconnect->styleSheet().contains(QStringLiteral("#b91c1c"))); /* red again: a warning */
 		/* connected: no Reconnect on either tab */
 		apply([](struct mfd_engine *e) {
 			e->midi_dev.is_open = true;

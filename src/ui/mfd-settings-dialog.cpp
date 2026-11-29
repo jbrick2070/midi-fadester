@@ -741,8 +741,12 @@ private:
 		z1_btn_reconnect_ = new QPushButton(mfdText("Dialog.Reconnect", "Reconnect"), zone1);
 		z1_btn_reconnect_->setObjectName(QStringLiteral("mfdBtnReconnect"));
 		z1_btn_reconnect_->setCursor(Qt::PointingHandCursor);
-		z1_btn_reconnect_->setStyleSheet(QStringLiteral(
-			"QPushButton { background-color: #b91c1c; color: #ffffff; font-weight: bold; border: 1px solid #ef4444; border-radius: 5px; padding: 5px 14px; }"));
+		z1_btn_alert_css_ = QStringLiteral(
+			"QPushButton { background-color: #b91c1c; color: #ffffff; font-weight: bold; border: 1px solid #ef4444; border-radius: 5px; padding: 5px 14px; }");
+		z1_btn_neutral_css_ = QStringLiteral(
+			"QPushButton { background-color: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 5px; padding: 5px 12px; font-weight: bold; } "
+			"QPushButton:hover { border-color: #93c5fd; color: #ffffff; }"); /* as Change controller beside it */
+		z1_btn_reconnect_->setStyleSheet(z1_btn_alert_css_);
 		z1_lay->addWidget(z1_btn_reconnect_);
 
 		z1_change_panel_ = new QWidget(zone1);
@@ -815,8 +819,6 @@ private:
 				static_cast<enum mfd_controller_profile>(zone1_profile_combo_->currentData().toInt());
 			z1_change_panel_->hide();
 			choose_layout(chosen_prof);
-			last_adv_topology_rev_ = ~0ULL;
-			refresh_from_engine();
 		});
 		connect(z1_btn_show_ctrl_, &QPushButton::clicked, this, [this]() { open_controller_svg_view(); });
 
@@ -1283,7 +1285,8 @@ private:
 					     : mfdText("Dialog.Reset.Yes", "Reset"))) {
 				return;
 			}
-			mfd_engine_set_layout_chosen(eng_); /* a layout picked by hand: its desk is expected */
+			/* a layout picked by hand: its desk is expected (Generic names none) */
+			mfd_engine_set_layout_chosen(eng_, chosen_prof != MFD_PROFILE_GENERIC);
 			mfd_engine_select_profile(eng_, chosen_prof, true);
 			last_adv_topology_rev_ = ~0ULL;
 			refresh_from_engine();
@@ -1362,7 +1365,7 @@ private:
 	 * decision 6), even when it is the layout already in use (that must not touch the strips). */
 	void choose_layout(enum mfd_controller_profile chosen_prof)
 	{
-		mfd_engine_set_layout_chosen(eng_);
+		mfd_engine_set_layout_chosen(eng_, chosen_prof != MFD_PROFILE_GENERIC);
 		if (chosen_prof == snap_.active_profile) {
 			mfd_engine_save_global_config(eng_);
 			refresh_from_engine();
@@ -1548,6 +1551,11 @@ private:
 			z1_status_label_->setStyleSheet(status_css);
 		}
 		z1_btn_reconnect_->setVisible(ctrl.show_reconnect);
+		/* red only for a warning; a controller said quietly (a controller app drives the show) gets a quiet button */
+		const QString reconnect_css = ctrl.neutral ? z1_btn_neutral_css_ : z1_btn_alert_css_;
+		if (z1_btn_reconnect_->styleSheet() != reconnect_css) {
+			z1_btn_reconnect_->setStyleSheet(reconnect_css);
+		}
 
 		const struct mfd_controller_profile_def *pdef = mfd_profile_get_def(snap_.active_profile);
 		if (zone1_profile_combo_ &&
@@ -2266,6 +2274,8 @@ private:
 	QLabel *z1_beta_badge_ = nullptr;
 	QPushButton *z1_btn_reconnect_ = nullptr;
 	QPushButton *adv_btn_reconnect_ = nullptr;
+	QString z1_btn_alert_css_;   /* the Strips tab's Reconnect as a warning */
+	QString z1_btn_neutral_css_; /* ... and said quietly */
 	QWidget *z1_change_panel_ = nullptr;
 	QComboBox *zone1_device_combo_ = nullptr;
 	QComboBox *zone1_profile_combo_ = nullptr;
