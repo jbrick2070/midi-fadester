@@ -4,11 +4,11 @@
 
 ## Midi Fadester
 
-Midi Fadester 把 MIDI 控制器上的推桿與旋鈕變成 OBS Studio 的即時控制：用真正的交叉推桿在場景之間淡變、混合兩個圖層、讓攝影機淡入淡出、調整音量、控制任何濾鏡設定。它專為 Akai APC40 mkII 打造，也能透過 MIDI Learn 搭配其他控制器使用。
+Midi Fadester 把 MIDI 控制器上的推桿與旋鈕變成 OBS Studio 的即時控制：用真正的交叉推桿在場景之間淡變、混合兩個圖層、讓攝影機淡入淡出、調整音量、控制任何濾鏡設定。它適用於任何 MIDI 控制器：Akai APC40 mkII 會自動設定，另外四款有現成配置，其他控制器可用「學習」。MIDI 控制器並非必要：Fadester Desk 停駐視窗、裝有 Fadester for OBS 的 Stream Deck 或 OpenDeck，以及 Fadester Companion 都能操作相同的控制項。逐步說明：[Fadester 說明](https://jbrick2070.github.io/streamdeck-fadester/help/zh-TW/midi.html)。
 
 ### 快速入門
 
-<img src="../../docs/quick-start.svg" alt="三步使用 Midi Fadester：1，執行最新版本中的安裝程式並啟動 OBS；2，接上控制器（APC40 mkII 會自動設定）；3，開啟工作室模式並推動交叉推桿：展示淡變為預覽。" width="900">
+<img src="../../docs/quick-start.svg" alt="三步使用 Midi Fadester：1，執行最新版本中的安裝程式並啟動 OBS；2，接上控制器（APC40 mkII 會自動設定）；3，開啟工作室模式並推動交叉推桿：預覽淡變至展示。" width="900">
 
 1. **安裝。** 從[最新版本](https://github.com/jbrick2070/midi-fadester/releases/latest)執行 `midi-fadester-<version>-windows-x64-Installer.exe`（Windows）或 `midi-fadester-<version>-macos-universal.pkg`（Mac），然後啟動 OBS Studio 33 或更新版本。其他檔案與注意事項：[Install](../../README.md#install)（英文）。
 2. **接上控制器。** APC40 mkII 會自動設定，並開啟 **Fadester Desk** 停駐視窗。其他控制器：開啟 **工具 → Midi Fadester**（OBS 上方的選單列），在 **控制條** 分頁上按一下 **變更控制器**。

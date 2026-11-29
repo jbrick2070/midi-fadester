@@ -32,7 +32,7 @@ DisableDirPage=yes
 ; No Start menu folder page: one help shortcut needs no question (as Fadester Suite Setup and the Companion installer)
 DisableProgramGroupPage=yes
 ; Setup never closes OBS (owner rule: a live show is never cut). Restart Manager stays off; OBS running is refused
-; instead, with Retry (NextButtonClick, PrepareToInstall and InitializeUninstall below).
+; instead, with a Try again button (NextButtonClick, PrepareToInstall and InitializeUninstall below).
 CloseApplications=no
 RestartApplications=no
 ; The suite's look: the Windows 11 style, following Windows' light or dark setting, with the three-fader pictures on a
@@ -122,22 +122,74 @@ tr.OldVsLeft=Eski Visual Sidechain eklentisi kaldırılamadı (artık Midi Fades
 zhcn.OldVsLeft=无法移除旧的 Visual Sidechain 插件（它现在是 Midi Fadester 的一部分）。请关闭 OBS，然后重新运行此安装程序。
 zhtw.OldVsLeft=無法移除舊的 Visual Sidechain 外掛（它現在是 Midi Fadester 的一部分）。請關閉 OBS，然後重新執行此安裝程式。
 
-; OBS running: setup and uninstall refuse until it is closed (Retry looks again). The Retry button is Windows' own,
-; named as Windows names it in each language.
-en.ObsOpen=OBS Studio is open. Close it with File > Exit in OBS, then click Retry. Setup never closes OBS for you, so a live show is never cut.
-de.ObsOpen=OBS Studio ist geöffnet. Schließen Sie es in OBS mit Datei > Beenden und klicken Sie dann auf Wiederholen. Setup schließt OBS nie selbst, damit keine laufende Sendung abbricht.
-es.ObsOpen=OBS Studio está abierto. Ciérralo con Archivo > Salir en OBS y haz clic en Reintentar. El instalador nunca cierra OBS por ti, para no cortar una emisión en directo.
-fr.ObsOpen=OBS Studio est ouvert. Fermez-le avec Fichier > Quitter dans OBS, puis cliquez sur Réessayer. Le programme d'installation ne ferme jamais OBS à votre place, pour ne jamais couper un direct.
-it.ObsOpen=OBS Studio è aperto. Chiudilo con Archivio > Esci in OBS, poi fai clic su Riprova. Il programma di installazione non chiude mai OBS al posto tuo, così una diretta non si interrompe.
-ja.ObsOpen=OBS Studio が開いています。OBS の「ファイル」>「終了」で閉じてから、「再試行」をクリックしてください。ライブ配信を止めないよう、セットアップが OBS を閉じることはありません。
-ko.ObsOpen=OBS Studio가 열려 있습니다. OBS에서 파일 > 끝내기로 닫은 다음 다시 시도를 클릭하세요. 진행 중인 방송이 끊기지 않도록 설치 프로그램은 OBS를 직접 닫지 않습니다.
-nl.ObsOpen=OBS Studio is geopend. Sluit het in OBS met Bestand > Afsluiten en klik daarna op Opnieuw. Setup sluit OBS nooit zelf, zodat een live-uitzending nooit wordt onderbroken.
-ptbr.ObsOpen=O OBS Studio está aberto. Feche-o em Arquivo > Encerrar OBS e clique em Repetir. A instalação nunca fecha o OBS por você, para não cortar uma transmissão ao vivo.
-ru.ObsOpen=OBS Studio открыт. Закройте его в OBS через «Файл» > «Выход», затем нажмите «Повтор». Установщик никогда не закрывает OBS сам, чтобы не прервать эфир.
-tr.ObsOpen=OBS Studio açık. OBS'te Dosya > Çıkış ile kapatın, ardından Yeniden Dene'ye tıklayın. Kurulum, canlı yayını kesmemek için OBS'yi asla kendisi kapatmaz.
-zhcn.ObsOpen=OBS Studio 正在运行。请在 OBS 中用“文件”>“退出”关闭它，然后点击“重试”。安装程序绝不会替你关闭 OBS，以免中断正在进行的直播。
-zhtw.ObsOpen=OBS Studio 正在執行。請在 OBS 中以「檔案」>「離開」關閉它，然後按一下「重試」。安裝程式絕不會替您關閉 OBS，以免中斷進行中的直播。
-; After Cancel in that box: the Preparing page's text (no Retry there, so it says to run setup again)
+; OBS running: setup and uninstall refuse until it is closed. The box's own buttons are BtnTryAgain and BtnCancel,
+; and the text names BtnTryAgain (%1), so it always says the button the box shows.
+en.ObsOpenTitle=OBS Studio is open
+de.ObsOpenTitle=OBS Studio ist geöffnet
+es.ObsOpenTitle=OBS Studio está abierto
+fr.ObsOpenTitle=OBS Studio est ouvert
+it.ObsOpenTitle=OBS Studio è aperto
+ja.ObsOpenTitle=OBS Studio が開いています
+ko.ObsOpenTitle=OBS Studio가 열려 있습니다
+nl.ObsOpenTitle=OBS Studio is geopend
+ptbr.ObsOpenTitle=O OBS Studio está aberto
+ru.ObsOpenTitle=OBS Studio открыт
+tr.ObsOpenTitle=OBS Studio açık
+zhcn.ObsOpenTitle=OBS Studio 正在运行
+zhtw.ObsOpenTitle=OBS Studio 正在執行
+en.BtnTryAgain=Try again
+de.BtnTryAgain=Erneut versuchen
+es.BtnTryAgain=Reintentar
+fr.BtnTryAgain=Réessayer
+it.BtnTryAgain=Riprova
+ja.BtnTryAgain=再試行
+ko.BtnTryAgain=다시 시도
+nl.BtnTryAgain=Opnieuw proberen
+ptbr.BtnTryAgain=Tentar novamente
+ru.BtnTryAgain=Повторить
+tr.BtnTryAgain=Yeniden dene
+zhcn.BtnTryAgain=重试
+zhtw.BtnTryAgain=重試
+en.BtnCancel=Cancel
+de.BtnCancel=Abbrechen
+es.BtnCancel=Cancelar
+fr.BtnCancel=Annuler
+it.BtnCancel=Annulla
+ja.BtnCancel=キャンセル
+ko.BtnCancel=취소
+nl.BtnCancel=Annuleren
+ptbr.BtnCancel=Cancelar
+ru.BtnCancel=Отмена
+tr.BtnCancel=İptal
+zhcn.BtnCancel=取消
+zhtw.BtnCancel=取消
+en.ObsOpen=Close OBS with File > Exit, then click %1. Setup never closes OBS for you, so a live show is never cut.
+de.ObsOpen=Schließen Sie OBS mit Datei > Beenden und klicken Sie dann auf „%1“. Setup schließt OBS nie selbst, damit keine laufende Sendung abbricht.
+es.ObsOpen=Cierra OBS con Archivo > Salir y haz clic en «%1». El instalador nunca cierra OBS por ti, para no cortar una emisión en directo.
+fr.ObsOpen=Fermez OBS avec Fichier > Quitter, puis cliquez sur « %1 ». Le programme d'installation ne ferme jamais OBS à votre place, pour ne jamais couper un direct.
+it.ObsOpen=Chiudi OBS con Archivio > Esci, poi fai clic su «%1». Il programma di installazione non chiude mai OBS al posto tuo, così una diretta non si interrompe.
+ja.ObsOpen=OBS の「ファイル」>「終了」で OBS を閉じてから、「%1」をクリックしてください。ライブ配信を止めないよう、セットアップが OBS を閉じることはありません。
+ko.ObsOpen=OBS에서 파일 > 끝내기로 OBS를 닫은 다음 '%1'을(를) 클릭하세요. 진행 중인 방송이 끊기지 않도록 설치 프로그램은 OBS를 직접 닫지 않습니다.
+nl.ObsOpen=Sluit OBS met Bestand > Afsluiten en klik daarna op %1. Setup sluit OBS nooit zelf, zodat een live-uitzending nooit wordt onderbroken.
+ptbr.ObsOpen=Feche o OBS em Arquivo > Encerrar OBS e clique em %1. A instalação nunca fecha o OBS por você, para não cortar uma transmissão ao vivo.
+ru.ObsOpen=Закройте OBS через «Файл» > «Выход», затем нажмите «%1». Установщик никогда не закрывает OBS сам, чтобы не прервать эфир.
+tr.ObsOpen=OBS'yi Dosya > Çıkış ile kapatın, ardından '%1' düğmesine tıklayın. Kurulum, canlı yayını kesmemek için OBS'yi asla kendisi kapatmaz.
+zhcn.ObsOpen=请用“文件”>“退出”关闭 OBS，然后点击“%1”。安装程序绝不会替你关闭 OBS，以免中断正在进行的直播。
+zhtw.ObsOpen=請以「檔案」>「離開」關閉 OBS，然後按一下「%1」。安裝程式絕不會替您關閉 OBS，以免中斷進行中的直播。
+en.ObsOpenUninst=Close OBS with File > Exit, then click %1 to remove Midi Fadester. Nothing has been removed yet.
+de.ObsOpenUninst=Schließen Sie OBS mit Datei > Beenden und klicken Sie dann auf „%1“, um Midi Fadester zu entfernen. Es wurde noch nichts entfernt.
+es.ObsOpenUninst=Cierra OBS con Archivo > Salir y haz clic en «%1» para quitar Midi Fadester. Todavía no se ha quitado nada.
+fr.ObsOpenUninst=Fermez OBS avec Fichier > Quitter, puis cliquez sur « %1 » pour supprimer Midi Fadester. Rien n'a encore été supprimé.
+it.ObsOpenUninst=Chiudi OBS con Archivio > Esci, poi fai clic su «%1» per rimuovere Midi Fadester. Non è ancora stato rimosso nulla.
+ja.ObsOpenUninst=OBS の「ファイル」>「終了」で OBS を閉じてから、「%1」をクリックすると Midi Fadester を削除します。まだ何も削除していません。
+ko.ObsOpenUninst=OBS에서 파일 > 끝내기로 OBS를 닫은 다음 '%1'을(를) 클릭하면 Midi Fadester를 제거합니다. 아직 아무것도 제거하지 않았습니다.
+nl.ObsOpenUninst=Sluit OBS met Bestand > Afsluiten en klik daarna op %1 om Midi Fadester te verwijderen. Er is nog niets verwijderd.
+ptbr.ObsOpenUninst=Feche o OBS em Arquivo > Encerrar OBS e clique em %1 para remover o Midi Fadester. Nada foi removido ainda.
+ru.ObsOpenUninst=Закройте OBS через «Файл» > «Выход», затем нажмите «%1», чтобы удалить Midi Fadester. Пока ничего не удалено.
+tr.ObsOpenUninst=OBS'yi Dosya > Çıkış ile kapatın, ardından Midi Fadester'ı kaldırmak için '%1' düğmesine tıklayın. Henüz hiçbir şey kaldırılmadı.
+zhcn.ObsOpenUninst=请用“文件”>“退出”关闭 OBS，然后点击“%1”以移除 Midi Fadester。目前尚未移除任何内容。
+zhtw.ObsOpenUninst=請以「檔案」>「離開」關閉 OBS，然後按一下「%1」以移除 Midi Fadester。目前尚未移除任何內容。
+; After Cancel in that box: the Preparing page's text (no Try again button there, so it says to run setup again)
 en.ObsStopped=OBS Studio is open, so setup stopped before changing anything. Close OBS with File > Exit, then run setup again.
 de.ObsStopped=OBS Studio ist geöffnet, daher hat Setup angehalten, bevor etwas geändert wurde. Schließen Sie OBS mit Datei > Beenden und führen Sie Setup dann erneut aus.
 es.ObsStopped=OBS Studio está abierto, así que el instalador se detuvo sin cambiar nada. Cierra OBS con Archivo > Salir y vuelve a ejecutar el instalador.
@@ -151,19 +203,6 @@ ru.ObsStopped=OBS Studio открыт, поэтому установка ост�
 tr.ObsStopped=OBS Studio açık olduğu için kurulum hiçbir şeyi değiştirmeden durdu. OBS'yi Dosya > Çıkış ile kapatın, ardından kurulumu yeniden çalıştırın.
 zhcn.ObsStopped=OBS Studio 正在运行，安装程序已停止，未做任何更改。请用“文件”>“退出”关闭 OBS，然后重新运行安装程序。
 zhtw.ObsStopped=OBS Studio 正在執行，安裝程式已停止，未做任何變更。請以「檔案」>「離開」關閉 OBS，然後重新執行安裝程式。
-en.ObsOpenUninst=OBS Studio is open. Close it with File > Exit in OBS, then click Retry to remove Midi Fadester. Nothing was removed yet.
-de.ObsOpenUninst=OBS Studio ist geöffnet. Schließen Sie es in OBS mit Datei > Beenden und klicken Sie dann auf Wiederholen, um Midi Fadester zu entfernen. Es wurde noch nichts entfernt.
-es.ObsOpenUninst=OBS Studio está abierto. Ciérralo con Archivo > Salir en OBS y haz clic en Reintentar para quitar Midi Fadester. Todavía no se ha quitado nada.
-fr.ObsOpenUninst=OBS Studio est ouvert. Fermez-le avec Fichier > Quitter dans OBS, puis cliquez sur Réessayer pour supprimer Midi Fadester. Rien n'a encore été supprimé.
-it.ObsOpenUninst=OBS Studio è aperto. Chiudilo con Archivio > Esci in OBS, poi fai clic su Riprova per rimuovere Midi Fadester. Non è ancora stato rimosso nulla.
-ja.ObsOpenUninst=OBS Studio が開いています。OBS の「ファイル」>「終了」で閉じてから、「再試行」をクリックすると Midi Fadester を削除します。まだ何も削除していません。
-ko.ObsOpenUninst=OBS Studio가 열려 있습니다. OBS에서 파일 > 끝내기로 닫은 다음 다시 시도를 클릭하면 Midi Fadester를 제거합니다. 아직 아무것도 제거하지 않았습니다.
-nl.ObsOpenUninst=OBS Studio is geopend. Sluit het in OBS met Bestand > Afsluiten en klik daarna op Opnieuw om Midi Fadester te verwijderen. Er is nog niets verwijderd.
-ptbr.ObsOpenUninst=O OBS Studio está aberto. Feche-o em Arquivo > Encerrar OBS e clique em Repetir para remover o Midi Fadester. Nada foi removido ainda.
-ru.ObsOpenUninst=OBS Studio открыт. Закройте его в OBS через «Файл» > «Выход», затем нажмите «Повтор», чтобы удалить Midi Fadester. Пока ничего не удалено.
-tr.ObsOpenUninst=OBS Studio açık. OBS'te Dosya > Çıkış ile kapatın, ardından Midi Fadester'ı kaldırmak için Yeniden Dene'ye tıklayın. Henüz hiçbir şey kaldırılmadı.
-zhcn.ObsOpenUninst=OBS Studio 正在运行。请在 OBS 中用“文件”>“退出”关闭它，然后点击“重试”以移除 Midi Fadester。目前尚未移除任何内容。
-zhtw.ObsOpenUninst=OBS Studio 正在執行。請在 OBS 中以「檔案」>「離開」關閉它，然後按一下「重試」以移除 Midi Fadester。目前尚未移除任何內容。
 
 [Files]
 Source: "..\release\Package\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
@@ -179,7 +218,6 @@ Type: files; Name: "{group}\Aide Fadester - Midi Fadester.url"
 Type: files; Name: "{group}\Guida Fadester - Midi Fadester.url"
 Type: files; Name: "{group}\Fadester ヘルプ - Midi Fadester.url"
 Type: files; Name: "{group}\Fadester 도움말 - Midi Fadester.url"
-Type: files; Name: "{group}\Fadester Help - Midi Fadester.url"
 Type: files; Name: "{group}\Ajuda do Fadester - Midi Fadester.url"
 Type: files; Name: "{group}\Справка Fadester - Midi Fadester.url"
 Type: files; Name: "{group}\Fadester Yardım - Midi Fadester.url"
@@ -192,7 +230,7 @@ Name: "{group}\{cm:IconHelp}"; Filename: "https://jbrick2070.github.io/streamdec
 
 [Code]
 
-{ ---------- OBS must be closed: setup and uninstall never close it (owner rule), they ask, with Retry ---------- }
+{ ---------- OBS must be closed: setup and uninstall never close it (owner rule), they ask, with Try again ---------- }
 function ProcessRunning(const Name: String): Boolean;
 var
   Locator, Service, Found: Variant;
@@ -213,14 +251,23 @@ begin
   Result := ProcessRunning('obs64.exe') or ProcessRunning('obs32.exe');
 end;
 
-{ True once OBS is closed; False when the person cancels (a silent run cancels at once: the box's default). }
-function WaitForObsClosed(const Message: String): Boolean;
+{ True once OBS is closed. Interactive: a box with the setup's own Try again and Cancel buttons, in setup's language;
+  False on Cancel. Silent (WizardSilent / UninstallSilent): never a box, whatever /SUPPRESSMSGBOXES says: False at
+  once, logged, so an unattended run stops instead of waiting for a click. }
+function WaitForObsClosed(const Message: String; Silent: Boolean): Boolean;
 begin
   Result := True;
   while ObsRunning() do
   begin
+    if Silent then
+    begin
+      Log('OBS-RUNNING: silent run, OBS is open: stopping without a box.');
+      Result := False;
+      Exit;
+    end;
     Log('OBS-RUNNING: asked to close OBS.');
-    if SuppressibleMsgBox(Message, mbError, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then
+    if TaskDialogMsgBox(CustomMessage('ObsOpenTitle'), FmtMessage(Message, [CustomMessage('BtnTryAgain')]), mbError,
+                        MB_RETRYCANCEL, [CustomMessage('BtnTryAgain'), CustomMessage('BtnCancel')], 0) <> IDRETRY then
     begin
       Result := False;
       Exit;
@@ -228,16 +275,28 @@ begin
   end;
 end;
 
+{ A silent install while OBS runs stops before any page: setup exits with a non-zero code and changes nothing. }
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if WizardSilent and ObsRunning() then
+  begin
+    Log('OBS-RUNNING: silent setup stopped before changing anything.');
+    Result := False;
+  end;
+end;
+
 function NextButtonClick(CurPageID: Integer): Boolean;
 begin
   Result := True;
   if CurPageID = wpReady then
-    Result := WaitForObsClosed(CustomMessage('ObsOpen'));
+    Result := WaitForObsClosed(CustomMessage('ObsOpen'), WizardSilent);
 end;
 
+{ The uninstaller, also as Windows' quiet uninstall (/SILENT): refuses while OBS runs, and a silent one exits at once. }
 function InitializeUninstall(): Boolean;
 begin
-  Result := WaitForObsClosed(CustomMessage('ObsOpenUninst'));
+  Result := WaitForObsClosed(CustomMessage('ObsOpenUninst'), UninstallSilent);
   if not Result then
     Log('UNINSTALL-OBS-RUNNING: nothing was removed.');
 end;
@@ -296,7 +355,7 @@ var
   Code: Integer;
 begin
   Result := '';
-  if not WaitForObsClosed(CustomMessage('ObsOpen')) then
+  if not WaitForObsClosed(CustomMessage('ObsOpen'), WizardSilent) then
   begin
     Log('OBS-RUNNING: setup stopped before changing anything.');
     Result := CustomMessage('ObsStopped');

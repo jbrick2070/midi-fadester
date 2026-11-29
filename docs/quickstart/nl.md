@@ -4,11 +4,11 @@
 
 ## Midi Fadester
 
-Midi Fadester maakt van de faders en knoppen op een MIDI-controller live bediening voor OBS Studio: tussen scènes faden met een echte crossfader, twee lagen mixen, een camera in- en uitfaden, een volume regelen, elke filterinstelling verschuiven. Het is gemaakt voor de Akai APC40 mkII en werkt met andere controllers via MIDI Learn.
+Midi Fadester maakt van de faders en knoppen op een MIDI-controller live bediening voor OBS Studio: tussen scènes faden met een echte crossfader, twee lagen mixen, een camera in- en uitfaden, een volume regelen, elke filterinstelling verschuiven. Het werkt met elke MIDI-controller: een Akai APC40 mkII stelt zichzelf in, vier andere hebben kant-en-klare lay-outs en elke andere werkt met Leren. Een MIDI-controller is optioneel: het dock Fadester Desk, een Stream Deck of OpenDeck met Fadester for OBS en Fadester Companion bedienen dezelfde regelaars. Stap voor stap: [Fadester Help](https://jbrick2070.github.io/streamdeck-fadester/help/nl/midi.html).
 
 ### Snelstart
 
-<img src="../../docs/quick-start.svg" alt="Midi Fadester in drie stappen: 1, voer het installatieprogramma uit de nieuwste release uit en start OBS; 2, sluit de controller aan (een APC40 mkII stelt zichzelf in); 3, zet Studiomodus aan en schuif de crossfader: Programma fadet naar Voorvertoning." width="900">
+<img src="../../docs/quick-start.svg" alt="Midi Fadester in drie stappen: 1, voer het installatieprogramma uit de nieuwste release uit en start OBS; 2, sluit de controller aan (een APC40 mkII stelt zichzelf in); 3, zet Studiomodus aan en schuif de crossfader: Voorvertoning fadet naar Programma." width="900">
 
 1. **Installeer het.** Voer uit de [nieuwste release](https://github.com/jbrick2070/midi-fadester/releases/latest) `midi-fadester-<version>-windows-x64-Installer.exe` (Windows) of `midi-fadester-<version>-macos-universal.pkg` (Mac) uit en start dan OBS Studio 33 of nieuwer. Andere bestanden en waarschuwingen: [Install](../../README.md#install) (Engels).
 2. **Sluit de controller aan.** Een APC40 mkII stelt zichzelf in en het dock **Fadester Desk** gaat open. Een andere controller: open **Tools → Midi Fadester** (menubalk van OBS, boven) en klik op het tabblad **Strips** op **Controller wijzigen**.

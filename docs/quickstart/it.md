@@ -4,11 +4,11 @@
 
 ## Midi Fadester
 
-Midi Fadester trasforma i fader e le manopole di un controller MIDI in comandi dal vivo per OBS Studio: sfumare tra le scene con un vero crossfader, miscelare due livelli, far apparire una telecamera in dissolvenza, regolare un volume, muovere qualsiasi impostazione di un filtro. È pensato per l'Akai APC40 mkII e funziona con altri controller tramite MIDI Learn.
+Midi Fadester trasforma i fader e le manopole di un controller MIDI in comandi dal vivo per OBS Studio: sfumare tra le scene con un vero crossfader, miscelare due livelli, far apparire una telecamera in dissolvenza, regolare un volume, muovere qualsiasi impostazione di un filtro. Funziona con qualsiasi controller MIDI: un Akai APC40 mkII si configura da solo, altre quattro console hanno layout pronti e qualsiasi altra funziona con Rileva. Il controller MIDI è facoltativo: il pannello Fadester Desk, uno Stream Deck o OpenDeck con Fadester for OBS e Fadester Companion comandano gli stessi controlli. Passo per passo: [Guida Fadester](https://jbrick2070.github.io/streamdeck-fadester/help/it/midi.html).
 
 ### Guida rapida
 
-<img src="../../docs/quick-start.svg" alt="Midi Fadester in tre passi: 1, avvia il programma di installazione dell'ultima versione e apri OBS; 2, collega il controller (un APC40 mkII si configura da solo); 3, attiva la modalità studio e sposta il crossfader: il Programma sfuma nell'Anteprima." width="900">
+<img src="../../docs/quick-start.svg" alt="Midi Fadester in tre passi: 1, avvia il programma di installazione dell'ultima versione e apri OBS; 2, collega il controller (un APC40 mkII si configura da solo); 3, attiva la modalità studio e sposta il crossfader: l'Anteprima sfuma nel Programma." width="900">
 
 1. **Installalo.** Dall'[ultima versione](https://github.com/jbrick2070/midi-fadester/releases/latest), avvia `midi-fadester-<version>-windows-x64-Installer.exe` (Windows) o `midi-fadester-<version>-macos-universal.pkg` (Mac), poi apri OBS Studio 33 o successivo. Altri file e avvisi: [Install](../../README.md#install) (in inglese).
 2. **Collega il controller.** Un APC40 mkII si configura da solo e si apre il pannello **Fadester Desk**. Un altro controller: apri **Strumenti → Midi Fadester** (barra dei menu di OBS, in alto) e clicca **Cambia controller** nella scheda **Strisce**.

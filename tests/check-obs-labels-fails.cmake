@@ -5,7 +5,7 @@
 # A negative test of check-obs-labels.cmake: runs it on LOCALE_DIR (ONLY_PRESENT, with EXTRA_INFLECTED when given) and
 # passes only when it fails, with a non-zero exit, and its report holds EXPECT. Run with:
 #   cmake -DSCRIPT=<check-obs-labels.cmake> -DLOCALE_DIR=<dir> -DLABELS_FILE=<json> -DEXPECT=<text>
-#         [-DEXTRA_INFLECTED=<entry>] -P check-obs-labels-fails.cmake
+#         [-DEXTRA_INFLECTED=<entry>] [-DMAKE_DIR=ON] -P check-obs-labels-fails.cmake
 
 cmake_minimum_required(VERSION 3.28)
 
@@ -15,6 +15,11 @@ foreach(_required IN ITEMS SCRIPT LOCALE_DIR LABELS_FILE EXPECT)
   endif()
 endforeach()
 
+# MAKE_DIR: LOCALE_DIR is made (empty) first, for the "no language file" case
+if(MAKE_DIR)
+  file(REMOVE_RECURSE "${LOCALE_DIR}")
+  file(MAKE_DIRECTORY "${LOCALE_DIR}")
+endif()
 set(_extra "")
 if(EXTRA_INFLECTED)
   set(_extra "-DEXTRA_INFLECTED=${EXTRA_INFLECTED}")

@@ -360,7 +360,6 @@ foreach(
     "missing-own-key|obs-labels-bad|tr-TR.ini: no Learn.Button, which Desk.WhyLearn must name"
     "russian-form|obs-labels-bad|ru-RU.ini: Setup.StudioModeOn does not say StudioMode.Program as the listed form"
     "russian-not-a-form|obs-labels-bad|(listed for Setup.StudioModeOn) is not a form of|Setup.StudioModeOn|ru|StudioMode.Program|Программу"
-    "no-files|obs-labels-none|obs-labels-none: no language file to check"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)
@@ -382,6 +381,16 @@ foreach(
       "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels-fails.cmake"
   )
 endforeach()
+# a real, empty folder (made at test time in the build folder): no language file is a fault, not a pass
+add_test(
+  NAME check-obs-labels-catches-no-files
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
+    "-DLOCALE_DIR=${CMAKE_CURRENT_BINARY_DIR}/obs-labels-empty"
+    "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json"
+    "-DEXPECT=obs-labels-empty: no language file to check" -DMAKE_DIR=ON -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels-fails.cmake"
+)
 
 # the installer's Chinese page files hold every Inno Setup message its pages and boxes can show
 add_test(

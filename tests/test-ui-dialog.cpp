@@ -2522,8 +2522,16 @@ int main(int argc, char **argv)
 	}
 
 	/* --- Every language: the settings window's Help button names its page in that language (de-DE: .../de/...)
-	 * and shows its whole word on the tab bar --- */
+	 * and shows its whole word on the tab bar; the first-run notice (text, three buttons) fits too --- */
 	{
+		/* the first-run notice shows: an APC40 mkII seen, OBS loaded, the notice not yet dismissed */
+		const bool was_dismissed = eng.first_run_offer_dismissed;
+		const bool was_loaded = eng.frontend_finished_loading;
+		const bool was_apc40 = eng.apc40_controller_detected;
+		eng.first_run_offer_dismissed = false;
+		eng.frontend_finished_loading = true;
+		eng.apc40_controller_detected = true;
+		REQUIRE(mfd_engine_select_profile(&eng, MFD_PROFILE_APC40_MK2, false));
 		const QDir locale_dir = QFileInfo(QString::fromUtf8(MFD_TEST_LOCALE_FILE)).dir();
 		const QStringList files = locale_dir.entryList({QStringLiteral("*.ini")}, QDir::Files, QDir::Name);
 		REQUIRE(files.size() == 13);
@@ -2554,6 +2562,26 @@ int main(int argc, char **argv)
 						    .arg(file)
 						    .arg(help->width())
 						    .arg(text_px);
+			auto *banner = must_find<QWidget>(hdlg.get(), QStringLiteral("mfdFirstRunBanner"));
+			if (!banner->isVisible())
+				bad_help << QStringLiteral("%1: the first-run notice is not shown").arg(file);
+			for (const char *name :
+			     {"mfdFirstRunShowDeskBtn", "mfdFirstRunYesBtn", "mfdFirstRunCustomBtn"}) {
+				auto *btn = must_find<QPushButton>(hdlg.get(), QString::fromLatin1(name));
+				const int need = btn->fontMetrics().horizontalAdvance(btn->text());
+				if (!btn->isVisible() || btn->width() < need ||
+				    btn->width() < btn->minimumSizeHint().width())
+					bad_help << QStringLiteral("%1: %2 is %3 px for %4 px of text")
+							    .arg(file, QString::fromLatin1(name))
+							    .arg(btn->width())
+							    .arg(need);
+			}
+			auto *fr_text = must_find<QLabel>(hdlg.get(), QStringLiteral("mfdFirstRunText"));
+			if (fr_text->text().isEmpty() || fr_text->height() < fr_text->heightForWidth(fr_text->width()))
+				bad_help << QStringLiteral("%1: the first-run text is cut (%2 px of %3)")
+						    .arg(file)
+						    .arg(fr_text->height())
+						    .arg(fr_text->heightForWidth(fr_text->width()));
 			hdlg->close();
 			hdlg.reset();
 			pump_ui();
@@ -2562,8 +2590,11 @@ int main(int argc, char **argv)
 			text_lookup_destroy(g_lang_lookup);
 			g_lang_lookup = nullptr;
 		}
+		eng.first_run_offer_dismissed = was_dismissed;
+		eng.frontend_finished_loading = was_loaded;
+		eng.apc40_controller_detected = was_apc40;
 		for (const QString &b : bad_help) {
-			std::fprintf(stderr, "help button: %s\n", b.toUtf8().constData());
+			std::fprintf(stderr, "help button / first-run notice: %s\n", b.toUtf8().constData());
 		}
 		REQUIRE(bad_help.isEmpty());
 	}
