@@ -16,7 +16,7 @@ Midi Fadester turns the faders and knobs on a MIDI controller into live controls
 
 ## Quick start
 
-<img src="docs/quick-start.svg" alt="Midi Fadester in three steps: 1, run the installer from the latest release and start OBS; 2, plug in the controller (an APC40 mkII sets itself up); 3, turn on Studio Mode and throw the crossfader: Program fades to Preview." width="900">
+<img src="docs/quick-start.svg" alt="Midi Fadester in three steps: 1, run the installer from the latest release and start OBS; 2, plug in the controller (an APC40 mkII sets itself up); 3, turn on Studio Mode and throw the crossfader: Preview fades into Program." width="900">
 
 1. **Install it.** From the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest), run `midi-fadester-<version>-windows-x64-Installer.exe` (Windows) or `midi-fadester-<version>-macos-universal.pkg` (Mac), then start OBS Studio 33 or newer. Other files and warnings: [Install](#install).
 2. **Plug in the controller.** An APC40 mkII sets itself up and the **Fadester Desk** dock opens. Another desk: open **Tools → Midi Fadester** (OBS's menu bar, top) and click **Change controller** on the Strips screen.
@@ -56,7 +56,7 @@ There are 18 slots: a crossfader, eight channel faders, a master and eight FX kn
 - **Studio Mode**, for scene switching only.
 - **The obs-websocket server** (it ships with OBS), only if you also use Fadester for OBS or scripts.
 
-No internet connection, account or other software is needed.
+No internet connection, account or other software is needed. Only **Help** needs the internet: it opens Fadester Help on the web. When no browser can open, the Fadester Desk dock's **?** shows its own guide, *What the pads do*, which is built in and needs no connection.
 
 ## Install
 
@@ -154,7 +154,7 @@ Had the separate Visual Sidechain plugin? Close OBS and run the Midi Fadester in
 
 ## Works with
 
-**[Fadester for OBS](https://github.com/jbrick2070/streamdeck-fadester)**, a plugin for the Stream Deck and Stream Deck +, moves the same slots: a dial nudges a fader or FX knob, a key starts a timed fade or presses Clean / All FX Off. It talks through the obs-websocket server, not MIDI: turn the server on in OBS (**Tools → WebSocket Server Settings**); the Stream Deck plugin fills in the password OBS saved on the same computer. The dialog shows a *Use a Stream Deck?* card until you click **Hide**, and keeps a **Fadester for OBS...** button on the Strips screen. Midi Fadester works without a Stream Deck; the FX bank and Clean / All FX Off need Midi Fadester 0.6.0 or later.
+**[Fadester for OBS](https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html)** ([source](https://github.com/jbrick2070/streamdeck-fadester)), a plugin for the Stream Deck, Stream Deck + and OpenDeck, moves the same slots: a dial nudges a fader or FX knob, a key starts a timed fade or presses Clean / All FX Off. It talks through the obs-websocket server, not MIDI: turn the server on in OBS (**Tools → WebSocket Server Settings**); the Stream Deck plugin fills in the password OBS saved on the same computer. The settings window shows a *Use a Stream Deck?* line until you click **Hide** (it stays hidden while a Stream Deck or OpenDeck with Fadester for OBS is connected), and keeps a **Fadester for OBS...** button on the Strips screen; both open Fadester Help's Stream Deck page. Midi Fadester works without a Stream Deck; the FX bank and Clean / All FX Off need Midi Fadester 0.6.0 or later.
 
 ## Control it from scripts and other programs
 
@@ -221,7 +221,7 @@ Full notes and every earlier release: **[docs/RELEASES.md](docs/RELEASES.md)**. 
 
 ## Building from source
 
-Visual Studio 2022 Build Tools and CMake 3.28 or newer; then `cmake --preset windows-x64`, build, and run `ctest` (81 tests, no OBS or hardware needed). Steps, tests and the live self-test: [docs/BUILDING.md](docs/BUILDING.md).
+Visual Studio 2022 Build Tools and CMake 3.28 or newer; then `cmake --preset windows-x64`, build, and run `ctest` (no OBS or hardware needed). Steps, tests and the live self-test: [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Documents
 

@@ -1,5 +1,5 @@
 {
-  "_about": "OBS Studio's and obs-websocket's own on-screen words that Midi Fadester's texts name, in the suite's 13 languages, with Qt mnemonics removed. Copied from streamdeck-fadester tests/fixtures/obs-labels.json (the suite's one snapshot); keep the two the same. tests/check-obs-labels.cmake holds data/locale/*.ini to these words.",
+  "_about": "OBS Studio's and obs-websocket's own on-screen words that Midi Fadester's texts name, in the suite's 13 languages, with Qt mnemonics removed. A subset of streamdeck-fadester tests/fixtures/obs-labels.json (the suite's snapshot): every label taken from there has the same words; Basic.AdvAudio and Basic.AdvAudio.AudioTracks are added here from the same OBS 33.0.1 files (see _source). tests/check-obs-labels.cmake holds data/locale/*.ini to these words.",
   "_source": {
     "OBS Studio": "33.0.1 (frontend/data/locale/<lang>.ini; the same as obsproject/obs-studio master e7f0b0d43c538f5d108aa4cbea473d57b3012a1a); Basic.AdvAudio and Basic.AdvAudio.AudioTracks were added here from the same OBS 33.0.1 files",
     "obs-studio transitions": "plugins/obs-transitions/data/locale/<lang>.ini at obsproject/obs-studio e7f0b0d43c538f5d108aa4cbea473d57b3012a1a",

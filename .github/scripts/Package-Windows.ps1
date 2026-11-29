@@ -100,7 +100,9 @@ function Package {
         Ensure-Location -Path "${ProjectRoot}/release"
         Remove-Item -Path Package -Recurse -Force -ErrorAction SilentlyContinue
         Copy-Item -Path "${Configuration}/${ProductName}" -Destination Package -Recurse
-        Invoke-External iscc ${IsccFile} /O"${ProjectRoot}/release" /F"${OutputName}-Installer"
+        # CI's pinned Inno Setup (INNO_ISCC, build-project.yaml), else the one on PATH
+        $Iscc = if ( $env:INNO_ISCC ) { $env:INNO_ISCC } else { 'iscc' }
+        Invoke-External $Iscc ${IsccFile} /O"${ProjectRoot}/release" /F"${OutputName}-Installer"
         Remove-Item -Path Package -Recurse
         Pop-Location -Stack BuildTemp
 

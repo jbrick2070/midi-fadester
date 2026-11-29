@@ -162,6 +162,9 @@ static void open_help_page(QWidget *parent, const QString &url)
 			mfdFill(mfdText("Dialog.HelpNoBrowser", "No web browser opened. The help is at %1"), {url}),
 			QMessageBox::Ok, parent);
 	box.setObjectName(QStringLiteral("mfdHelpNoBrowserBox"));
+	/* as mfdConfirm: Qt's own box on every system, and off screen when its window is (the UI test) */
+	box.setOption(QMessageBox::Option::DontUseNativeDialog, true);
+	box.setAttribute(Qt::WA_DontShowOnScreen, parent && parent->testAttribute(Qt::WA_DontShowOnScreen));
 	box.setTextInteractionFlags(Qt::TextSelectableByMouse);
 	box.exec();
 }
@@ -388,7 +391,25 @@ public:
 		btn_fr_custom->setStyleSheet(QStringLiteral(
 			"QPushButton { background-color: transparent; color: #93c5fd; font-size: 11px; padding: 4px 8px; border-radius: 5px; border: 1px solid #1e3a5f; } "
 			"QPushButton:hover { color: #e0f2fe; border-color: #38bdf8; }"));
+		/* optional, for power users (onboarding design v2): Fadester Help's Fadester Desk page, in OBS's
+		 * language */
+		auto *btn_fr_desk = new QPushButton(mfdText("Dialog.FirstRun.ShowDesk", "Show me the Fadester Desk"),
+						    first_run_banner_);
+		btn_fr_desk->setObjectName(QStringLiteral("mfdFirstRunShowDeskBtn"));
+		btn_fr_desk->setProperty("destinationUrl", help_page_url("fadester-desk"));
+		btn_fr_desk->setToolTip(
+			mfdText("Dialog.FirstRun.ShowDeskTip",
+				"Optional, for power users: the Fadester Desk page of Fadester Help, in your "
+				"web browser"));
+		btn_fr_desk->setCursor(Qt::PointingHandCursor);
+		btn_fr_desk->setStyleSheet(QStringLiteral(
+			"QPushButton { background-color: transparent; color: #93c5fd; border: none; text-decoration: underline; "
+			"font-size: 11px; padding: 4px 6px; } QPushButton:hover { color: #e0f2fe; }"));
+		connect(btn_fr_desk, &QPushButton::clicked, this, [this, btn_fr_desk]() {
+			open_help_page(this, btn_fr_desk->property("destinationUrl").toString());
+		});
 		fr_lay->addWidget(fr_lbl, 1);
+		fr_lay->addWidget(btn_fr_desk);
 		fr_lay->addWidget(btn_fr_yes);
 		fr_lay->addWidget(btn_fr_custom);
 		first_run_banner_->hide();
@@ -547,6 +568,11 @@ public:
 		btn_help->setToolTip(
 			mfdText("Dialog.HelpTip", "Open Fadester Help for Midi Fadester in your web browser"));
 		btn_help->setCursor(Qt::PointingHandCursor);
+		/* the dialog's own button look (as Change controller), on the dark tab bar */
+		btn_help->setStyleSheet(QStringLiteral(
+			"QPushButton { background-color: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 5px; "
+			"padding: 5px 12px; margin: 0px 2px 4px 2px; font-weight: bold; } "
+			"QPushButton:hover { border-color: #93c5fd; color: #ffffff; }"));
 		connect(btn_help, &QPushButton::clicked, this,
 			[this, btn_help]() { open_help_page(this, btn_help->property("destinationUrl").toString()); });
 		main_tabs_->setCornerWidget(btn_help, Qt::TopRightCorner);
@@ -1046,8 +1072,10 @@ private:
 			new QPushButton(mfdText("Dialog.StreamDeck.Button", "Fadester for OBS..."), zone3);
 		btn_stream_deck->setObjectName(QStringLiteral("mfdBtnStreamDeckCompanion"));
 		btn_stream_deck->setProperty("destinationUrl", stream_deck_companion_url());
-		btn_stream_deck->setToolTip(mfdText("Dialog.StreamDeck.ButtonTip",
-						    "Learn about the optional Fadester for OBS Stream Deck plugin."));
+		btn_stream_deck->setToolTip(
+			mfdText("Dialog.StreamDeck.ButtonTip",
+				"Learn about Fadester for OBS, the optional plugin for Stream Deck and "
+				"OpenDeck."));
 		btn_stream_deck->setCursor(Qt::PointingHandCursor);
 		btn_stream_deck->setStyleSheet(z1_btn_style);
 		connect(btn_stream_deck, &QPushButton::clicked, this, [this, btn_stream_deck]() {

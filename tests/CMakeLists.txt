@@ -347,26 +347,40 @@ add_test(
     "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
 )
+# Each kind of fault fails the check with a non-zero exit and says so (check-obs-labels-fails.cmake checks both). The
+# fourth part, when there is one, is a Russian form added to the check's list for that case.
 foreach(
   _case
   IN
   ITEMS
-    "wrong-label|it-IT.ini: Desk.VsNoAnswer does not say OBSWebSocket.Settings.DialogTitle as OBS does"
-    "english-on-air|nl-NL.ini: Desk.BlackoutNoSource keeps the English \"on air\""
-    "english-button|nl-NL.ini: Desk.WhyLearn keeps the English \"Set up\""
-    "own-button|nl-NL.ini: Desk.WhyLearn does not name its own Learn.Button"
+    "wrong-label|obs-labels-bad|it-IT.ini: Desk.VsNoAnswer does not say OBSWebSocket.Settings.DialogTitle as OBS does"
+    "english-on-air|obs-labels-bad|nl-NL.ini: Desk.BlackoutNoSource keeps the English \"on air\""
+    "english-button|obs-labels-bad|nl-NL.ini: Desk.WhyLearn keeps the English \"set up\""
+    "own-button|obs-labels-bad|nl-NL.ini: Desk.WhyLearn does not name its own Learn.Button"
+    "missing-own-key|obs-labels-bad|tr-TR.ini: no Learn.Button, which Desk.WhyLearn must name"
+    "russian-form|obs-labels-bad|ru-RU.ini: Setup.StudioModeOn does not say StudioMode.Program as the listed form"
+    "russian-not-a-form|obs-labels-bad|(listed for Setup.StudioModeOn) is not a form of|Setup.StudioModeOn|ru|StudioMode.Program|Программу"
+    "no-files|obs-labels-none|obs-labels-none: no language file to check"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)
-  list(GET _parts 1 _expected)
+  list(GET _parts 1 _dir)
+  list(GET _parts 2 _expected)
+  list(LENGTH _parts _count)
+  set(_extra "")
+  if(_count GREATER 3)
+    list(SUBLIST _parts 3 -1 _inflected)
+    list(JOIN _inflected "|" _inflected)
+    set(_extra "-DEXTRA_INFLECTED=${_inflected}")
+  endif()
   add_test(
     NAME check-obs-labels-catches-${_name}
     COMMAND
-      "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels-bad"
-      "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json" -DONLY_PRESENT=ON -P
-      "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
+      "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
+      "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/${_dir}"
+      "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json" "-DEXPECT=${_expected}" ${_extra} -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels-fails.cmake"
   )
-  set_tests_properties(check-obs-labels-catches-${_name} PROPERTIES PASS_REGULAR_EXPRESSION "${_expected}")
 endforeach()
 
 # Visual Sidechain's suite (part of Midi Fadester since 0.9.0)
