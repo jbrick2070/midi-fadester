@@ -69,6 +69,7 @@ static const char *lang_locale_text(const char *key)
 #include <QMetaObject>
 #include <QRegularExpression>
 #include <QWidget>
+#include <QElapsedTimer>
 #include <QTimer>
 #include <QUrl>
 
@@ -2845,11 +2846,11 @@ int main(int argc, char **argv)
 				auto *help_btn = sd->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpBtn"));
 				REQUIRE(help_btn && help_btn->isVisible() && help_btn->text() == QStringLiteral("?"));
 				REQUIRE(help_btn->mapTo(sd, QPoint(0, 0)).y() < on_air->mapTo(sd, QPoint(0, 0)).y());
-				/* the help home's Fadester Desk page is online (MFD_HELP_WEB_LIVE 1 in src/core/help-url.h):
-				 * "?" opens it in the browser, in the language OBS runs in, and no guide window opens
-				 * (test-presence checks the URL for all thirteen languages) */
+				/* owner decision 2026-11-29: "?" works offline. It opens the dock's own guide every time, never
+				 * the browser; the guide's first line is a "More help on the web" link to the help home's
+				 * Fadester Desk page (MFD_HELP_WEB_LIVE 1 in src/core/help-url.h) in the language OBS runs in */
 				REQUIRE(mfd_help_desk_web_live());
-				REQUIRE(help_btn->toolTip() == QStringLiteral("Help for the Fadester Desk"));
+				REQUIRE(help_btn->toolTip() == QStringLiteral("What the pads do"));
 				const QString help_base =
 					QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/");
 				/* no guide anywhere: not under the dock's window, and not as a window of its own */
@@ -2862,18 +2863,48 @@ int main(int argc, char **argv)
 						return w->objectName() == QStringLiteral("mfdDeskHelpDialog");
 					});
 				};
+				REQUIRE(no_guide());
 				/* German OBS, through the dock's real browser call: QDesktopServices::openUrl, which
-				 * setUrlHandler sends to UrlCatcher::open (it records the URL; no browser starts) */
+				 * setUrlHandler sends to UrlCatcher::open (it records the URL; no browser starts). "?" opens
+				 * the guide and no browser */
 				static const char *help_locale = "de-DE";
 				mfd_desk_dock_set_help_hooks_for_test([]() { return help_locale; }, nullptr);
 				UrlCatcher browser;
 				QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "open");
 				help_btn->click();
 				pump_ui();
+				REQUIRE(browser.urls.isEmpty());
+				auto *help = sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog"));
+				REQUIRE(help && help->isVisible());
+				REQUIRE(help->windowTitle() ==
+					QStringLiteral("Midi Fadester ") + QString::fromUtf8(PLUGIN_VERSION) +
+						QString::fromUtf8(" \xE2\x80\x94 What the pads do"));
+				auto *pads_label = help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpPads"));
+				const QString pads_text = pads_label->text();
+				REQUIRE(pads_text.contains(QStringLiteral("Reset (Clip Stop on the APC40)")));
+				REQUIRE(pads_text.contains(QString::fromUtf8("32, 16, 8, 4, 2, 1 or \xC2\xBD beats")));
+				REQUIRE(!pads_text.contains(QStringLiteral("punch")) &&
+					!pads_text.contains(QStringLiteral("bars")));
+				REQUIRE(help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpScenes"))
+						->text()
+						.contains(QStringLiteral("Blackout (Session)")));
+				REQUIRE(help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpSpeed")) != nullptr);
+				/* the web link: at the top of the guide, above the pads text, its whole text shown */
+				auto *web = help->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpWeb"));
+				REQUIRE(web && web->isVisible());
+				REQUIRE(web->text() == QStringLiteral("More help on the web"));
+				REQUIRE(web->toolTip() ==
+					QStringLiteral(
+						"Open the Fadester Desk page of Fadester Help in your web browser"));
+				REQUIRE(web->mapTo(help, QPoint(0, 0)).y() < pads_label->mapTo(help, QPoint(0, 0)).y());
+				REQUIRE(web->width() >= web->fontMetrics().horizontalAdvance(web->text()));
+				/* the link opens the German page through the real browser call; the guide stays open */
+				web->click();
+				pump_ui();
 				QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
 				REQUIRE(browser.urls ==
 					QStringList{help_base + QStringLiteral("de/fadester-desk.html")});
-				REQUIRE(no_guide());
+				REQUIRE(help->isVisible());
 				/* from here the browser is a test function that records the URL and says whether it opened
 				 * (the second hook), so a failed open can be forced without depending on how Qt fails */
 				static QStringList opened_urls;
@@ -2884,42 +2915,34 @@ int main(int argc, char **argv)
 				};
 				help_locale = "zh-TW"; /* Traditional Chinese OBS: the zh-TW page */
 				mfd_desk_dock_set_help_hooks_for_test([]() { return help_locale; }, record_url);
-				help_btn->click();
+				web->click();
 				pump_ui();
 				REQUIRE(opened_urls ==
 					QStringList{help_base + QStringLiteral("zh-TW/fadester-desk.html")});
-				REQUIRE(no_guide());
 				/* OBS's own locale (no OBS core runs in this test program: English) */
 				mfd_desk_dock_set_help_hooks_for_test(nullptr, record_url);
-				help_btn->click();
+				web->click();
 				pump_ui();
 				REQUIRE(opened_urls.size() == 2 &&
 					opened_urls.back() == help_base + QStringLiteral("en/fadester-desk.html"));
-				REQUIRE(no_guide());
-				/* when no browser can be opened, "?" falls back to the dock's own guide */
+				/* "?" again never tries the browser */
+				help_btn->click();
+				pump_ui();
+				REQUIRE(opened_urls.size() == 2);
+				/* when no browser opens, a box says so and gives the address; the guide stays open */
 				browser_opens = false;
 				help_locale = "de-DE";
 				mfd_desk_dock_set_help_hooks_for_test([]() { return help_locale; }, record_url);
-				help_btn->click();
+				g_help_box_text.clear();
+				close_next_help_box();
+				web->click();
 				pump_ui();
 				REQUIRE(opened_urls.size() == 3 &&
 					opened_urls.back() == help_base + QStringLiteral("de/fadester-desk.html"));
-				auto *help = sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog"));
-				REQUIRE(help && help->isVisible());
-				REQUIRE(help->windowTitle() ==
-					QStringLiteral("Midi Fadester ") + QString::fromUtf8(PLUGIN_VERSION) +
-						QString::fromUtf8(" \xE2\x80\x94 What the pads do"));
-				const QString pads_text =
-					help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpPads"))->text();
-				REQUIRE(pads_text.contains(QStringLiteral("Reset (Clip Stop on the APC40)")));
-				REQUIRE(pads_text.contains(QString::fromUtf8("32, 16, 8, 4, 2, 1 or \xC2\xBD beats")));
-				REQUIRE(!pads_text.contains(QStringLiteral("punch")) &&
-					!pads_text.contains(QStringLiteral("bars")));
-				REQUIRE(help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpScenes"))
-						->text()
-						.contains(QStringLiteral("Blackout (Session)")));
-				REQUIRE(help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpSpeed")) != nullptr);
-				/* a second click (the browser still fails) brings back the same window, also from minimized */
+				REQUIRE(g_help_box_text == QStringLiteral("No web browser opened. The help is at ") +
+								   help_base + QStringLiteral("de/fadester-desk.html"));
+				REQUIRE(help->isVisible());
+				/* a second "?" brings back the same window, also from minimized, without the browser */
 				QPointer<QDialog> help_ptr(help);
 				help->showMinimized();
 				pump_ui();
@@ -2932,18 +2955,19 @@ int main(int argc, char **argv)
 				REQUIRE(sd->window()
 						->findChildren<QDialog *>(QStringLiteral("mfdDeskHelpDialog"))
 						.size() == 1);
-				REQUIRE(opened_urls.size() == 4 && /* it tried the browser again first */
-					opened_urls.back() == help_base + QStringLiteral("de/fadester-desk.html"));
+				REQUIRE(opened_urls.size() == 3);
 				/* closing it deletes it (WA_DeleteOnClose), and the next click opens a new one cleanly */
 				help->close();
 				pump_ui();
 				REQUIRE(help_ptr.isNull() && no_guide());
 				help_btn->click();
 				pump_ui();
-				REQUIRE(opened_urls.size() == 5);
+				REQUIRE(opened_urls.size() == 3);
 				QPointer<QDialog> help_again(
 					sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog")));
-				REQUIRE(help_again && help_again->isVisible());
+				REQUIRE(help_again && help_again->isVisible() &&
+					help_again->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpWeb")) !=
+						nullptr);
 				help_again->close();
 				pump_ui();
 				REQUIRE(help_again.isNull() && no_guide());
@@ -2958,21 +2982,26 @@ int main(int argc, char **argv)
 					pump_ui();
 					auto *hbtn = hd->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpBtn"));
 					REQUIRE(hbtn);
-					hbtn->click(); /* the browser still fails: the guide */
+					hbtn->click();
 					pump_ui();
-					REQUIRE(opened_urls.size() == 6);
+					REQUIRE(opened_urls.size() == 3);
 					QPointer<QDialog> hguide(
 						host->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog")));
 					REQUIRE(hguide && hguide->isVisible() && hguide->parentWidget() == host);
 					delete hd;
 					pump_ui();
 					REQUIRE(hguide.isNull() && no_guide());
-					/* the dock deleted while the browser is being opened (window messages can run then):
-					 * "?" stops there, no guide and no use of the deleted dock */
+					/* the dock (and so its guide) deleted while the browser is being opened (window messages
+					 * can run then): the link stops there, no box and no use of the deleted guide */
 					static QPointer<QWidget> doomed;
 					doomed = mfd_desk_dock_create(&eng, host);
 					doomed->show();
 					pump_ui();
+					doomed->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpBtn"))->click();
+					pump_ui();
+					QPointer<QDialog> dguide(
+						host->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog")));
+					REQUIRE(dguide && dguide->isVisible());
 					auto delete_dock = [](const char *url) {
 						opened_urls << QString::fromUtf8(url);
 						delete doomed.data();
@@ -2980,13 +3009,126 @@ int main(int argc, char **argv)
 					};
 					mfd_desk_dock_set_help_hooks_for_test([]() { return help_locale; },
 									      delete_dock);
-					doomed->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpBtn"))->click();
+					/* a box would block here: one that shows is closed and counted */
+					static int boxes_shown = 0;
+					QTimer::singleShot(50, qApp, []() {
+						for (QWidget *w : QApplication::topLevelWidgets()) {
+							if (w->objectName() == QStringLiteral("mfdHelpNoBrowserBox") &&
+							    w->isVisible()) {
+								++boxes_shown;
+								w->close();
+							}
+						}
+					});
+					dguide->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpWeb"))->click();
 					pump_ui();
-					REQUIRE(doomed.isNull() && opened_urls.size() == 7 && no_guide());
+					REQUIRE(doomed.isNull() && dguide.isNull() && opened_urls.size() == 4 &&
+						no_guide());
+					QElapsedTimer box_wait;
+					box_wait.start();
+					while (box_wait.elapsed() < 100) {
+						pump_ui();
+					}
+					REQUIRE(boxes_shown == 0);
 					delete host;
 					pump_ui();
 					/* the deleted docks told the engine the desk is hidden: sd is still on screen */
 					mfd_engine_set_desk_visible(&eng, sd->isVisible());
+				}
+
+				/* every language: "?" names the guide, the link and its tip are translated and fit, and the
+				 * link opens the Fadester Desk page in that language (de-DE: .../de/...) */
+				{
+					const QDir locale_dir =
+						QFileInfo(QString::fromUtf8(MFD_TEST_LOCALE_FILE)).dir();
+					const QStringList files = locale_dir.entryList({QStringLiteral("*.ini")},
+										       QDir::Files, QDir::Name);
+					REQUIRE(files.size() == 13);
+					static QByteArray guide_tag;
+					browser_opens = true;
+					QStringList bad_guide;
+					for (const QString &file : files) {
+						g_lang_lookup = text_lookup_create(
+							locale_dir.filePath(file).toUtf8().constData());
+						REQUIRE(g_lang_lookup != nullptr);
+						mfd_text_set_lookup(lang_locale_text);
+						guide_tag = QFileInfo(file).completeBaseName().toUtf8();
+						mfd_desk_dock_set_help_hooks_for_test(
+							[]() { return guide_tag.constData(); }, record_url);
+						auto *lhost = new QWidget();
+						lhost->resize(600, 560);
+						QWidget *ld = mfd_desk_dock_create(&eng, lhost);
+						lhost->show();
+						pump_ui();
+						auto *lbtn =
+							ld->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpBtn"));
+						if (lbtn->toolTip() !=
+						    QString::fromUtf8(mfd_text("Desk.Help.Title", "What the pads do")))
+							bad_guide << QStringLiteral("%1: ? tip is %2")
+									     .arg(file, lbtn->toolTip());
+						const qsizetype before = opened_urls.size();
+						lbtn->click();
+						pump_ui();
+						auto *lguide = lhost->findChild<QDialog *>(
+							QStringLiteral("mfdDeskHelpDialog"));
+						auto *lweb = lguide ? lguide->findChild<QPushButton *>(
+									      QStringLiteral("mfdDeskHelpWeb"))
+								    : nullptr;
+						if (opened_urls.size() != before || !lguide || !lguide->isVisible() ||
+						    !lweb) {
+							bad_guide
+								<< QStringLiteral("%1: ? did not open the guide alone")
+									   .arg(file);
+						} else {
+							if (lweb->text() !=
+								    QString::fromUtf8(mfd_text(
+									    "Desk.Help.Web", "More help on the web")) ||
+							    lweb->toolTip() !=
+								    QString::fromUtf8(mfd_text(
+									    "Desk.Help.WebTip",
+									    "Open the Fadester Desk page of Fadester "
+									    "Help in your web browser")) ||
+							    (file != QStringLiteral("en-US.ini") &&
+							     lweb->text() == QStringLiteral("More help on the web")))
+								bad_guide << QStringLiteral("%1: link text %2")
+										     .arg(file, lweb->text());
+							if (!lweb->isVisible() ||
+							    lweb->width() <
+								    lweb->fontMetrics().horizontalAdvance(lweb->text()))
+								bad_guide
+									<< QStringLiteral(
+										   "%1: link is %2 px for %3 px of text")
+										   .arg(file)
+										   .arg(lweb->width())
+										   .arg(lweb->fontMetrics()
+												.horizontalAdvance(
+													lweb->text()));
+							lweb->click();
+							pump_ui();
+							const QString want = help_base +
+									     QString::fromUtf8(mfd_help_lang(
+										     guide_tag.constData())) +
+									     QStringLiteral("/fadester-desk.html");
+							if (opened_urls.size() != before + 1 ||
+							    opened_urls.back() != want)
+								bad_guide << QStringLiteral("%1: link opened %2")
+										     .arg(file,
+											  opened_urls.value(
+												  opened_urls.size() -
+												  1));
+						}
+						delete lhost;
+						pump_ui();
+						mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+						mfd_text_set_lookup(test_locale_text);
+						text_lookup_destroy(g_lang_lookup);
+						g_lang_lookup = nullptr;
+					}
+					mfd_engine_set_desk_visible(&eng, sd->isVisible());
+					for (const QString &b : bad_guide) {
+						std::fprintf(stderr, "desk guide: %s\n", b.toUtf8().constData());
+					}
+					REQUIRE(bad_guide.isEmpty());
 				}
 				mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
 				std::unique_ptr<QDialog> adlg(mfd_ui_create_settings_dialog(&eng, nullptr));

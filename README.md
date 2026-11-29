@@ -56,7 +56,7 @@ There are 18 slots: a crossfader, eight channel faders, a master and eight FX kn
 - **Studio Mode**, for scene switching only.
 - **The obs-websocket server** (it ships with OBS), only if you also use Fadester for OBS or scripts.
 
-No internet connection, account or other software is needed. Only **Help** needs the internet: it opens Fadester Help on the web. When no browser can open, the Fadester Desk dock's **?** shows its own guide, *What the pads do*, which is built in and needs no connection.
+No internet connection, account or other software is needed. Only Fadester Help needs the internet. The Fadester Desk dock's **?** always opens the dock's own guide, *What the pads do*, which is built in and needs no connection; the **More help on the web** link at its top, and the **Help** button in the settings window, open Fadester Help in your browser.
 
 ## Install
 

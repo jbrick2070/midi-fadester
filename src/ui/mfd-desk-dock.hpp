@@ -27,15 +27,18 @@ bool mfd_desk_dock_show(void);
 /* What the dock's gear button opens: the settings dialog registers its opener here (nullptr takes it away). */
 void mfd_desk_dock_set_settings_opener(void (*open_settings)(void));
 
-/* The help home, shared by the dock's "?" and the settings window's Help: the language OBS runs in (NULL without OBS's
- * core, read as English), and opening a page in the browser (false when no browser could be opened). UI thread. */
+/* The help home, shared by the dock's guide ("More help on the web") and the settings window's Help: the language OBS
+ * runs in (NULL without OBS's core, read as English), and opening a page in the browser (false when no browser could be
+ * opened). UI thread. */
 const char *mfd_help_locale_qt(void);
 bool mfd_help_open_url_qt(const char *url);
+/* Opens url in the browser; when none opens, a box over parent says "No web browser opened. The help is at <url>". */
+void mfd_help_open_page_qt(QWidget *parent, const char *url);
 
 #ifdef MFD_ENGINE_TEST_HOOKS /* defined for the test programs only (tests/CMakeLists.txt): never in the plugin */
-/* Tests: where the "?" button (and the settings window's Help) reads OBS's locale and how it opens the help page.
+/* Tests: where the guide's web link (and the settings window's Help) reads OBS's locale and how it opens the help page.
  * locale: NULL for OBS's own (obs_get_locale while OBS's core runs); open_url: NULL for QDesktopServices::openUrl, else
- * it is given the URL and returns whether a browser opened it (false: the dock shows its own guide). */
+ * it is given the URL and returns whether a browser opened it (false: the "no browser" box gives the address). */
 void mfd_desk_dock_set_help_hooks_for_test(const char *(*locale)(void), bool (*open_url)(const char *url));
 #endif
 
