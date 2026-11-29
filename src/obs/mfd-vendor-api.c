@@ -1819,6 +1819,13 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 	if (!response_data || !eng || os_atomic_load_bool(&g_vendor_shutting_down)) {
 		return;
 	}
+	/* Shutdown waits for this call while it works without the engine lock (QA-A02); a shutdown that began before
+	 * the count went up has set the flag already, so the call stops here. */
+	unlocked_call_begin();
+	if (os_atomic_load_bool(&g_vendor_shutting_down)) {
+		unlocked_call_end();
+		return;
+	}
 	struct mfd_presence_request_in in;
 	memset(&in, 0, sizeof(in));
 	if (request_data) {
@@ -1836,12 +1843,7 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 		item = obs_data_item_byname(request_data, "version");
 		in.has_version = item != NULL;
 		in.version_is_string = item && obs_data_item_gettype(item) == OBS_DATA_STRING;
-		char version_copy[MFD_PRESENCE_VERSION_MAX * 4] = "";
-		if (in.version_is_string) {
-			snprintf(version_copy, sizeof(version_copy), "%s", obs_data_item_get_string(item));
-			in.version = version_copy;
-		}
-		obs_data_item_release(&item);
+		obs_data_item_release(&item); /* checked, not kept: nothing reads the sender's version yet */
 
 		item = obs_data_item_byname(request_data, "ttlMs");
 		in.has_ttl = item != NULL;
@@ -1852,12 +1854,22 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 		struct mfd_presence_request req;
 		const enum mfd_presence_error err = mfd_presence_validate(&in, &req);
 		if (err == MFD_PRESENCE_OK) {
-			mfd_engine_note_presence(eng, &req);
+			mfd_engine_lock(eng);
+			const bool live = !os_atomic_load_bool(&g_vendor_shutting_down);
+			if (live) {
+				mfd_engine_note_presence_locked(eng, &req);
+			}
+			mfd_engine_unlock(eng);
+			unlocked_call_end();
+			if (!live) {
+				return;
+			}
 			obs_data_set_bool(response_data, "ok", true);
 			obs_data_set_string(response_data, "app", mfd_presence_app_id(req.app));
 			obs_data_set_int(response_data, "ttlMs", req.ttl_ms);
 			return;
 		}
+		unlocked_call_end();
 		obs_data_set_bool(response_data, "ok", false);
 		set_error_comment(response_data, mfd_presence_error_code(err),
 				  err == MFD_PRESENCE_ERR_APP
@@ -1867,6 +1879,7 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 								    : "Parameter 'ttlMs' must be a number.");
 		return;
 	}
+	unlocked_call_end();
 	obs_data_set_bool(response_data, "ok", false);
 	set_error_comment(response_data, mfd_presence_error_code(MFD_PRESENCE_ERR_APP),
 			  "Parameter 'app' must be \"streamdeck\", \"opendeck\" or \"companion\".");

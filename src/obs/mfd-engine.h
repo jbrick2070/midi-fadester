@@ -541,6 +541,7 @@ struct mfd_engine {
 	bool layout_chosen;
 	/* Controller apps that said hello over obs-websocket (vendor request "presence"), under the engine lock. */
 	struct mfd_presence presence;
+	unsigned presence_mask_seen; /* the mask the UI was last told about: a change (arrival, expiry) repaints it */
 	char active_profile_name[MFD_PROFILE_NAME_MAX];
 	float smooth_tau_ms;
 	bool tbar_bidirectional_flip;
@@ -686,6 +687,8 @@ void mfd_engine_frontend_event_for_test(struct mfd_engine *eng, int event);
 void mfd_engine_serialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root);
 void mfd_engine_deserialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root);
 /* Tests: the scene-collection save callback (saving true: write; false: read). */
+/* tests: a port opening (or failing to), as the reconnect paths store it */
+void mfd_engine_install_midi_device_for_test(struct mfd_engine *eng, const struct mfd_winmm_device *fresh);
 void mfd_engine_collection_save_callback_for_test(struct mfd_engine *eng, obs_data_t *save_data, bool saving);
 void mfd_engine_bump_slot_rev(struct mfd_engine *eng, int slot_index);
 
@@ -817,8 +820,12 @@ struct mfd_desk_view {
 	char midi_configured_name[MFD_MIDI_DEV_NAME_MAX];
 	char midi_last_name[MFD_MIDI_DEV_NAME_MAX];
 	bool layout_chosen;
-	int active_profile;     /* enum mfd_controller_profile */
-	unsigned presence_mask; /* controller apps present now: bit (1 << enum mfd_presence_app) */
+	int active_profile;                        /* enum mfd_controller_profile */
+	unsigned presence_mask;                    /* controller apps present now: bit (1 << enum mfd_presence_app) */
+	enum mfd_winmm_error_kind midi_error_kind; /* why the port is not open (a busy or failing port is said) */
+	enum mfd_winmm_operation midi_error_operation;
+	uint32_t midi_error_code;
+	char midi_error_device_name[MFD_MIDI_DEV_NAME_MAX];
 };
 
 /* A snapshot for the dock, copied under the engine lock (no OBS calls). The LEDs are worked out with Shift held when
@@ -827,6 +834,12 @@ void mfd_engine_get_desk_view(struct mfd_engine *eng, bool dock_shift, struct mf
 
 /* A controller app's hello (vendor request "presence"), already validated. Any thread; takes the engine lock. */
 void mfd_engine_note_presence(struct mfd_engine *eng, const struct mfd_presence_request *req);
+/* The same with the engine lock held. Tells the UI when the set of apps present changes. */
+void mfd_engine_note_presence_locked(struct mfd_engine *eng, const struct mfd_presence_request *req);
+/* Engine lock held: tells the UI when the set of apps present has changed (an arrival, or a hello's TTL ran out). */
+void mfd_engine_sync_presence_locked(struct mfd_engine *eng);
+/* The user picked a controller layout by hand (not a layout that followed an auto-detected desk). Takes the lock. */
+void mfd_engine_set_layout_chosen(struct mfd_engine *eng);
 /* Bit (1 << enum mfd_presence_app) for each controller app present now. Takes the engine lock. */
 unsigned mfd_engine_presence_mask(struct mfd_engine *eng);
 

@@ -50,19 +50,6 @@ int mfd_presence_clamp_ttl_ms(double ttl_ms)
 	return (int)ttl_ms;
 }
 
-/* Cuts a version to fit without ending inside a UTF-8 character. */
-static void copy_version(char *dst, size_t dst_size, const char *src)
-{
-	snprintf(dst, dst_size, "%s", src ? src : "");
-	size_t len = strlen(dst);
-	if (src && strlen(src) > len) {
-		while (len > 0U && ((unsigned char)src[len] & 0xC0U) == 0x80U) {
-			--len; /* the first byte cut off continues a character: cut before that character */
-		}
-		dst[len] = '\0';
-	}
-}
-
 enum mfd_presence_error mfd_presence_validate(const struct mfd_presence_request_in *in,
 					      struct mfd_presence_request *out)
 {
@@ -79,7 +66,6 @@ enum mfd_presence_error mfd_presence_validate(const struct mfd_presence_request_
 	if (in->has_ttl && !in->ttl_is_number) {
 		return MFD_PRESENCE_ERR_TTL;
 	}
-	copy_version(out->version, sizeof(out->version), in->has_version ? in->version : "");
 	out->ttl_ms = in->has_ttl ? mfd_presence_clamp_ttl_ms(in->ttl_ms) : MFD_PRESENCE_TTL_DEFAULT_MS;
 	return MFD_PRESENCE_OK;
 }
@@ -131,7 +117,6 @@ bool mfd_presence_note(struct mfd_presence *p, const struct mfd_presence_request
 	e->seen = true;
 	e->last_seen_ns = now_ns;
 	e->ttl_ns = (uint64_t)mfd_presence_clamp_ttl_ms((double)req->ttl_ms) * 1000000ULL;
-	copy_version(e->version, sizeof(e->version), req->version);
 	return !was_present;
 }
 

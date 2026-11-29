@@ -63,21 +63,30 @@ struct mfd_ui_midi_expect_in {
 	const char *opened_name;
 	const char *configured_name; /* the port the user chose; "" = Auto-Detect */
 	const char *last_name;       /* the last port that opened, in this or an earlier session; "" = none yet */
-	bool layout_chosen;          /* the user picked a controller layout */
+	bool layout_chosen;          /* the user picked a controller layout (Generic names no desk: it expects none) */
 	int layout;                  /* enum mfd_controller_profile of that layout */
 	bool controller_app_present; /* Stream Deck, OpenDeck or Fadester Companion said hello (vendor "presence") */
+	enum mfd_winmm_error_kind error_kind; /* why no port is open: a busy or failing port is always said */
+	const char *error_device_name;        /* the port that error is about ("" when none) */
 };
 
 struct mfd_ui_midi_status {
 	enum mfd_ui_midi_tone tone;
 	bool expected;          /* some device is expected */
 	bool explicit_expected; /* ... because the user chose a port or a layout */
+	bool port_trouble;      /* a port is there but busy or failing: Reconnect, with the error's own sentence */
 	bool show_reconnect;
 	char device[128]; /* the device spoken of ("" when none) */
 	char line[192];   /* "X connected" / "No MIDI controller selected" / "X not connected" */
 };
 
 void mfd_ui_format_midi_status(const struct mfd_ui_midi_expect_in *in, struct mfd_ui_midi_status *out);
+
+/* The controller bar of the settings window and the controller window, by the same rule as the dock: nothing
+ * expected is neutral; a device only used before, while a controller app is connected, is said in grey with
+ * Reconnect kept; an expected device missing, or a busy or failing port, is the usual warning. */
+void mfd_ui_format_controller_for_midi(const struct mfd_ui_midi_expect_in *in,
+				       struct mfd_ui_controller_presentation *out);
 
 struct mfd_ui_strip_input {
 	int slot_index;

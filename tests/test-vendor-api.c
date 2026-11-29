@@ -4183,6 +4183,95 @@ static int presence_call(struct mfd_engine *eng, const char *json, obs_data_t **
 	return 0;
 }
 
+/* last_device_name and layout_chosen: what makes a missing MIDI controller "expected" (onboarding v2, decision 6) */
+static int test_midi_expectation_persistence(void)
+{
+	struct mfd_engine *eng = calloc(1U, sizeof(*eng));
+	REQUIRE(eng != NULL);
+	REQUIRE(mfd_engine_init_mutex(eng));
+	mfd_midi_parser_init(&eng->midi_parser);
+	mfd_midi_queue_init(&eng->midi_queue);
+	mfd_winmm_init(&eng->midi_dev, &eng->midi_queue);
+	eng->learning_slot_index = -1;
+	snprintf(eng->active_profile_name, sizeof(eng->active_profile_name), "%s", "apc40mk2");
+	mfd_engine_load_apc40_defaults(eng);
+	/* a fresh install expects nothing */
+	REQUIRE(!eng->layout_chosen && eng->last_device_name[0] == '\0');
+
+	/* a port that opens is remembered; one that fails to open is not */
+	struct mfd_winmm_device fresh;
+	memset(&fresh, 0, sizeof(fresh));
+	snprintf(fresh.opened_name, sizeof(fresh.opened_name), "%s", "Busy Port");
+	fresh.error_kind = MFD_WINMM_ERR_BUSY_ALLOCATED;
+	mfd_engine_install_midi_device_for_test(eng, &fresh);
+	REQUIRE(eng->last_device_name[0] == '\0');
+	fresh.is_open = true;
+	fresh.error_kind = MFD_WINMM_OK;
+	snprintf(fresh.opened_name, sizeof(fresh.opened_name), "%s", "Akai MIDImix");
+	mfd_engine_install_midi_device_for_test(eng, &fresh);
+	REQUIRE(strcmp(eng->last_device_name, "Akai MIDImix") == 0);
+	memset(&fresh, 0, sizeof(fresh)); /* closed again, as the reconnect paths leave it */
+	mfd_engine_install_midi_device_for_test(eng, &fresh);
+	REQUIRE(!eng->midi_dev.is_open && strcmp(eng->last_device_name, "Akai MIDImix") == 0);
+
+	/* a layout that follows a port is not a choice; a layout picked by hand, or by a script, is */
+	REQUIRE(mfd_engine_select_profile(eng, MFD_PROFILE_AKAI_MIDIMIX, false));
+	REQUIRE(!eng->layout_chosen);
+	mfd_engine_set_layout_chosen(eng);
+	REQUIRE(eng->layout_chosen);
+	eng->layout_chosen = false;
+	obs_data_t *req = obs_data_create_from_json("{\"name\":\"nanokontrol2\"}");
+	obs_data_t *res = obs_data_create();
+	mfd_vendor_handle_load_profile(req, res, eng);
+	REQUIRE(!obs_data_has_user_value(res, "error"));
+	REQUIRE(eng->layout_chosen);
+	obs_data_release(req);
+	obs_data_release(res);
+
+	/* the plugin's own settings keep both, an empty last port included */
+	const char *tmp = "test-mfd-expectation.json";
+	REQUIRE(mfd_engine_export_config_file(eng, tmp));
+	eng->layout_chosen = false;
+	snprintf(eng->last_device_name, sizeof(eng->last_device_name), "%s", "Other");
+	REQUIRE(mfd_engine_import_config_file(eng, tmp));
+	REQUIRE(eng->layout_chosen && strcmp(eng->last_device_name, "Akai MIDImix") == 0);
+	eng->last_device_name[0] = '\0';
+	eng->layout_chosen = false;
+	REQUIRE(mfd_engine_export_config_file(eng, tmp));
+	snprintf(eng->last_device_name, sizeof(eng->last_device_name), "%s", "Stale Port");
+	REQUIRE(mfd_engine_import_config_file(eng, tmp));
+	REQUIRE(eng->last_device_name[0] == '\0' && !eng->layout_chosen);
+
+	/* Import... of a file from another machine: its port history is not this machine's, and a file that says
+	 * "not chosen" never undoes a choice made here */
+	snprintf(eng->last_device_name, sizeof(eng->last_device_name), "%s", "Elsewhere Port");
+	eng->layout_chosen = false;
+	snprintf(eng->configured_device_name, sizeof(eng->configured_device_name), "%s", "Fadester Test Port C");
+	REQUIRE(mfd_engine_export_config_file(eng, tmp));
+	eng->last_device_name[0] = '\0';
+	eng->layout_chosen = true;
+	REQUIRE(mfd_engine_import_config_file_and_reopen(eng, tmp));
+	REQUIRE(eng->last_device_name[0] == '\0' && eng->layout_chosen);
+	remove(tmp);
+
+	/* settings from before these keys: a layout other than the default one counts as chosen */
+	for (int k = 0; k < 2; ++k) {
+		obs_data_t *legacy = obs_data_create();
+		obs_data_set_string(legacy, "device_name", "");
+		obs_data_set_string(legacy, "active_profile", k == 0 ? "midimix" : "apc40mk2");
+		REQUIRE(obs_data_save_json(legacy, tmp));
+		obs_data_release(legacy);
+		eng->layout_chosen = false;
+		REQUIRE(mfd_engine_import_config_file(eng, tmp));
+		REQUIRE(eng->layout_chosen == (k == 0));
+		remove(tmp);
+	}
+
+	mfd_engine_destroy_mutex(eng);
+	free(eng);
+	return 0;
+}
+
 static int test_presence_request(void)
 {
 	struct mfd_engine *eng = calloc(1U, sizeof(*eng));
@@ -4231,12 +4320,33 @@ static int test_presence_request(void)
 		obs_data_release(r);
 	}
 
-	/* expiry: worked out from the clock when read (no timers) */
-	eng->presence.apps[MFD_PRESENCE_STREAMDECK].last_seen_ns =
-		os_gettime_ns() - 9000000000ULL; /* 9 s ago, 8 s TTL */
-	eng->presence.apps[MFD_PRESENCE_COMPANION].last_seen_ns =
-		os_gettime_ns() - 2000000000ULL; /* 2 s ago, 3 s TTL */
+	/* an arrival told the UI (the settings window repaints on telemetry_rev) */
+	REQUIRE(eng->presence_mask_seen ==
+		((1U << MFD_PRESENCE_STREAMDECK) | (1U << MFD_PRESENCE_OPENDECK) | (1U << MFD_PRESENCE_COMPANION)));
+	const uint64_t rev_before = eng->telemetry_rev;
+	REQUIRE(presence_call(eng, "{\"app\":\"opendeck\"}", &r) == 0); /* a repeat: nothing changes */
+	obs_data_release(r);
+	REQUIRE(eng->telemetry_rev == rev_before);
+
+	/* expiry: worked out from the clock when read (no timers). A clock that started less than 9 s ago (a fresh VM)
+	 * cannot go back that far: the entry then counts as never seen. */
+	const uint64_t now_ns = os_gettime_ns();
+	eng->presence.apps[MFD_PRESENCE_STREAMDECK].last_seen_ns = now_ns > 9000000000ULL ? now_ns - 9000000000ULL
+											  : 0ULL; /* 9 s ago, 8 s TTL */
+	if (now_ns <= 9000000000ULL) {
+		eng->presence.apps[MFD_PRESENCE_STREAMDECK].seen = false;
+	}
+	eng->presence.apps[MFD_PRESENCE_COMPANION].last_seen_ns = now_ns > 2000000000ULL ? now_ns - 2000000000ULL
+											 : 0ULL; /* 2 s ago, 3 s TTL */
 	REQUIRE(mfd_engine_presence_mask(eng) == ((1U << MFD_PRESENCE_OPENDECK) | (1U << MFD_PRESENCE_COMPANION)));
+	/* the video tick notices the expiry and tells the UI once */
+	mfd_engine_lock(eng);
+	mfd_engine_sync_presence_locked(eng);
+	REQUIRE(eng->presence_mask_seen == ((1U << MFD_PRESENCE_OPENDECK) | (1U << MFD_PRESENCE_COMPANION)));
+	REQUIRE(eng->telemetry_rev == rev_before + 1U);
+	mfd_engine_sync_presence_locked(eng);
+	REQUIRE(eng->telemetry_rev == rev_before + 1U);
+	mfd_engine_unlock(eng);
 
 	mfd_engine_destroy_mutex(eng);
 	free(eng);
@@ -4250,6 +4360,7 @@ int main(void)
 	mfd_text_set_lookup(test_locale_text);
 	REQUIRE(strcmp(mfd_text("PluginDisplayName", "missing"), "Midi Fadester") == 0);
 	REQUIRE(test_presence_request() == 0);
+	REQUIRE(test_midi_expectation_persistence() == 0);
 	REQUIRE(test_config_abort_and_movement_errors() == 0);
 	REQUIRE(test_vj_speed_events() == 0);
 	REQUIRE(test_vj_fill_follow_and_desk() == 0);
@@ -8395,6 +8506,15 @@ int main(void)
 		res = obs_data_create();
 		mfd_vendor_handle_get_state(req, res, mt_eng);
 		REQUIRE(!obs_data_has_user_value(res, "version"));
+		obs_data_release(req);
+		obs_data_release(res);
+		/* a presence hello after shutdown: no reply, nothing noted, no lock taken */
+		req = obs_data_create_from_json("{\"app\":\"streamdeck\",\"ttlMs\":10000}");
+		res = obs_data_create();
+		mfd_presence_init(&mt_eng->presence);
+		mfd_vendor_handle_presence(req, res, mt_eng);
+		REQUIRE(!obs_data_has_user_value(res, "ok"));
+		REQUIRE(mfd_presence_mask(&mt_eng->presence, os_gettime_ns()) == 0U);
 		obs_data_release(req);
 		obs_data_release(res);
 

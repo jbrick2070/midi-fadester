@@ -57,5 +57,5 @@ Fadester for OBS (in the Stream Deck app or OpenDeck) and Fadester Companion tel
 - `version` (optional): the sender's version, a string; kept up to 31 bytes.
 - `ttlMs` (optional): how long this hello counts, in milliseconds. Clamped to 3000–30000; 10000 when left out.
 - The sender calls it **every `ttlMs / 2`** while it is connected to OBS (every 5 s with the default), starting right after it connects. Nothing is needed when it disconnects: the app counts as present until `ttlMs` after its last hello.
-- The reply is `{ "ok": true, "app": "...", "ttlMs": <as clamped> }`; the sender needs nothing from it. A bad request gets `"ok": false` with `error` and `error_code`: `invalid_app`, `invalid_version` or `invalid_parameter` (a `ttlMs` that is not a number).
+- The reply is `{ "ok": true, "app": "...", "ttlMs": <as clamped> }`; the sender needs nothing from it. A bad request gets `"ok": false` with `error`, `comment` (the same sentence) and `error_code`: `invalid_app`, `invalid_version` or `invalid_parameter` (a `ttlMs` that is not a number).
 - Presence is about the app, not hardware: a Stream Deck app with no device plugged in still says hello. Midi Fadester 1.5.1 and older do not know the request, so obs-websocket answers it with a failed status; senders ignore that.

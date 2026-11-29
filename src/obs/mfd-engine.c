@@ -1188,7 +1188,6 @@ bool mfd_engine_select_profile(struct mfd_engine *eng, enum mfd_controller_profi
 	}
 
 	mfd_engine_lock(eng);
-	eng->layout_chosen = true; /* a missing desk of this layout is now worth saying */
 	mfd_engine_cancel_setup_session(eng);
 	cancel_row_learn_locked(eng);
 	mfd_midi_parser_reset_cc_state(&eng->midi_parser);
@@ -7588,14 +7587,49 @@ static bool desk_owned_locked(const struct mfd_engine *eng, uint8_t channel, uin
 	return false;
 }
 
+void mfd_engine_sync_presence_locked(struct mfd_engine *eng)
+{
+	if (!eng) {
+		return;
+	}
+	const unsigned mask = mfd_presence_mask(&eng->presence, os_gettime_ns());
+	if (mask != eng->presence_mask_seen) {
+		/* the settings window and the controller window repaint on this; the dock reads it 30 times a second */
+		eng->presence_mask_seen = mask;
+		mfd_engine_mark_ui_dirty(eng, false);
+	}
+}
+
+void mfd_engine_note_presence_locked(struct mfd_engine *eng, const struct mfd_presence_request *req)
+{
+	if (!eng || !req) {
+		return;
+	}
+	if (mfd_presence_note(&eng->presence, req, os_gettime_ns())) {
+		mfd_engine_sync_presence_locked(eng); /* it has just appeared */
+	}
+}
+
 void mfd_engine_note_presence(struct mfd_engine *eng, const struct mfd_presence_request *req)
 {
 	if (!eng || !req) {
 		return;
 	}
 	mfd_engine_lock(eng);
-	/* no notification: the dock repaints 30 times a second while it is shown, and reads presence from the clock */
-	(void)mfd_presence_note(&eng->presence, req, os_gettime_ns());
+	mfd_engine_note_presence_locked(eng, req);
+	mfd_engine_unlock(eng);
+}
+
+void mfd_engine_set_layout_chosen(struct mfd_engine *eng)
+{
+	if (!eng) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	if (!eng->layout_chosen) {
+		eng->layout_chosen = true; /* a missing desk of this layout is now worth saying */
+		mfd_engine_mark_ui_dirty(eng, false);
+	}
 	mfd_engine_unlock(eng);
 }
 
@@ -7635,6 +7669,11 @@ void mfd_engine_get_desk_view(struct mfd_engine *eng, bool dock_shift, struct mf
 	out->layout_chosen = eng->layout_chosen;
 	out->active_profile = (int)mfd_engine_get_active_profile(eng);
 	out->presence_mask = mfd_presence_mask(&eng->presence, os_gettime_ns());
+	out->midi_error_kind = eng->midi_dev.is_open ? MFD_WINMM_OK : eng->midi_dev.error_kind;
+	out->midi_error_operation = eng->midi_dev.error_operation;
+	out->midi_error_code = eng->midi_dev.error_code;
+	snprintf(out->midi_error_device_name, sizeof(out->midi_error_device_name), "%s",
+		 eng->midi_dev.error_device_name);
 	out->learn_or_setup = eng->setup_session.active || eng->learning_slot_index >= 0;
 	out->studio_mode = mfd_engine_is_studio_mode_active(eng);
 	out->take_ready = out->studio_mode && eng->cached_preview_scene[0] != '\0' &&
@@ -7889,6 +7928,7 @@ void mfd_engine_tick(struct mfd_engine *eng, float seconds)
 	mfd_engine_process_scene_graph_changes(eng);
 
 	mfd_engine_lock(eng);
+	mfd_engine_sync_presence_locked(eng); /* a controller app's hello ran out: the settings window repaints */
 
 	if (midi_closed_unexpectedly_locked(eng)) {
 		bool first = !eng->midi_disconnect_handled;
@@ -9737,6 +9777,16 @@ static void on_save_callback(obs_data_t *save_data, bool saving, void *private_d
 	mfd_engine_unlock(eng);
 }
 
+void mfd_engine_install_midi_device_for_test(struct mfd_engine *eng, const struct mfd_winmm_device *fresh)
+{
+	if (!eng || !fresh) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	midi_install_device_locked(eng, fresh);
+	mfd_engine_unlock(eng);
+}
+
 void mfd_engine_collection_save_callback_for_test(struct mfd_engine *eng, obs_data_t *save_data, bool saving)
 {
 	on_save_callback(save_data, saving, eng);
@@ -9820,9 +9870,10 @@ static bool import_config_file_impl(struct mfd_engine *eng, const char *filepath
 	if (prof && prof[0] != '\0') {
 		snprintf(eng->active_profile_name, sizeof(eng->active_profile_name), "%s", prof);
 	}
-	const char *last_dev = obs_data_get_string(data, "last_device_name");
-	if (last_dev && last_dev[0] != '\0') {
-		snprintf(eng->last_device_name, sizeof(eng->last_device_name), "%s", last_dev);
+	if (!user_file && obs_data_has_user_value(data, "last_device_name")) {
+		/* this machine's history: an imported file from another machine never brings its ports along */
+		const char *last_dev = obs_data_get_string(data, "last_device_name");
+		snprintf(eng->last_device_name, sizeof(eng->last_device_name), "%s", last_dev ? last_dev : "");
 	}
 	if (obs_data_has_user_value(data, "layout_chosen")) {
 		if (!user_file || obs_data_get_bool(data, "layout_chosen")) {

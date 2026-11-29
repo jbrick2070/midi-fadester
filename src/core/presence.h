@@ -24,7 +24,6 @@ extern "C" {
 #define MFD_PRESENCE_TTL_MIN_MS 3000
 #define MFD_PRESENCE_TTL_MAX_MS 30000
 #define MFD_PRESENCE_TTL_DEFAULT_MS 10000
-#define MFD_PRESENCE_VERSION_MAX 32
 
 enum mfd_presence_app {
 	MFD_PRESENCE_STREAMDECK = 0, /* "streamdeck": Fadester for OBS in the Stream Deck app */
@@ -46,8 +45,7 @@ struct mfd_presence_request_in {
 	bool app_is_string;
 	const char *app;
 	bool has_version;
-	bool version_is_string;
-	const char *version;
+	bool version_is_string; /* "version" is checked, not kept: nothing reads it yet */
 	bool has_ttl;
 	bool ttl_is_number;
 	double ttl_ms;
@@ -55,7 +53,6 @@ struct mfd_presence_request_in {
 
 struct mfd_presence_request {
 	enum mfd_presence_app app;
-	char version[MFD_PRESENCE_VERSION_MAX];
 	int ttl_ms; /* clamped to MFD_PRESENCE_TTL_MIN_MS .. MFD_PRESENCE_TTL_MAX_MS */
 };
 
@@ -63,7 +60,6 @@ struct mfd_presence_entry {
 	bool seen;
 	uint64_t last_seen_ns;
 	uint64_t ttl_ns;
-	char version[MFD_PRESENCE_VERSION_MAX];
 };
 
 struct mfd_presence {
@@ -77,8 +73,7 @@ const char *mfd_presence_app_id(enum mfd_presence_app app);
 /* A ttlMs as asked for, clamped; not finite gives the default. */
 int mfd_presence_clamp_ttl_ms(double ttl_ms);
 
-/* Checks one request; on MFD_PRESENCE_OK *out holds the app, the version (cut to fit, "" when left out) and the
- * clamped TTL (the default when left out). */
+/* Checks one request; on MFD_PRESENCE_OK *out holds the app and the clamped TTL (the default when left out). */
 enum mfd_presence_error mfd_presence_validate(const struct mfd_presence_request_in *in,
 					      struct mfd_presence_request *out);
 /* The stable error_code for a reply ("invalid_app", "invalid_version", "invalid_parameter"), "" for OK. */

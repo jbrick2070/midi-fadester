@@ -32,7 +32,6 @@ static struct mfd_presence_request_in request(const char *app, const char *versi
 	in.app = app;
 	in.has_version = version != NULL;
 	in.version_is_string = version != NULL;
-	in.version = version;
 	in.has_ttl = has_ttl;
 	in.ttl_is_number = has_ttl;
 	in.ttl_ms = ttl;
@@ -47,13 +46,13 @@ static int test_validation(void)
 	/* the three apps, exactly */
 	in = request("streamdeck", "1.5.1", true, 10000.0);
 	REQUIRE(mfd_presence_validate(&in, &req) == MFD_PRESENCE_OK);
-	REQUIRE(req.app == MFD_PRESENCE_STREAMDECK && req.ttl_ms == 10000 && strcmp(req.version, "1.5.1") == 0);
+	REQUIRE(req.app == MFD_PRESENCE_STREAMDECK && req.ttl_ms == 10000);
 	in = request("opendeck", "2.0", false, 0.0);
 	REQUIRE(mfd_presence_validate(&in, &req) == MFD_PRESENCE_OK && req.app == MFD_PRESENCE_OPENDECK);
 	REQUIRE(req.ttl_ms == MFD_PRESENCE_TTL_DEFAULT_MS); /* left out: the default */
 	in = request("companion", NULL, false, 0.0);
-	REQUIRE(mfd_presence_validate(&in, &req) == MFD_PRESENCE_OK && req.app == MFD_PRESENCE_COMPANION);
-	REQUIRE(req.version[0] == '\0'); /* version is optional */
+	REQUIRE(mfd_presence_validate(&in, &req) == MFD_PRESENCE_OK &&
+		req.app == MFD_PRESENCE_COMPANION); /* optional */
 
 	/* app: missing, another type, unknown, wrong case, empty */
 	in = request(NULL, "1", true, 5000.0);
@@ -95,21 +94,6 @@ static int test_validation(void)
 	REQUIRE(mfd_presence_validate(&in, &req) == MFD_PRESENCE_OK && req.ttl_ms == 3000);
 	in = request("streamdeck", "1", true, 600000.0);
 	REQUIRE(mfd_presence_validate(&in, &req) == MFD_PRESENCE_OK && req.ttl_ms == 30000);
-
-	/* a long version is cut to fit, never inside a UTF-8 character */
-	char long_version[80];
-	memset(long_version, 'x', sizeof(long_version));
-	long_version[sizeof(long_version) - 1] = '\0';
-	in = request("streamdeck", long_version, false, 0.0);
-	REQUIRE(mfd_presence_validate(&in, &req) == MFD_PRESENCE_OK);
-	REQUIRE(strlen(req.version) == MFD_PRESENCE_VERSION_MAX - 1);
-	char accented[64];
-	memset(accented, 'a', 30);
-	memcpy(accented + 30, "\xC3\xA9\xC3\xA9", 4); /* "éé": the 31st byte would end inside the first é */
-	accented[34] = '\0';
-	in = request("streamdeck", accented, false, 0.0);
-	REQUIRE(mfd_presence_validate(&in, &req) == MFD_PRESENCE_OK);
-	REQUIRE(strlen(req.version) == 30);
 
 	REQUIRE(strcmp(mfd_presence_app_id(MFD_PRESENCE_STREAMDECK), "streamdeck") == 0);
 	REQUIRE(strcmp(mfd_presence_app_id(MFD_PRESENCE_OPENDECK), "opendeck") == 0);
@@ -160,13 +144,12 @@ static int test_ttl(void)
 	REQUIRE(mfd_presence_mask(&p, last + MS(4000)) == (1U << MFD_PRESENCE_STREAMDECK));
 	REQUIRE(mfd_presence_mask(&p, last + MS(10000)) == 0U);
 
-	/* a later hello with a shorter TTL shortens it; the version follows the latest hello */
+	/* a later hello with a shorter TTL shortens it */
 	struct mfd_presence_request quick;
 	in = request("streamdeck", "1.6.0", true, 3000.0);
 	REQUIRE(mfd_presence_validate(&in, &quick) == MFD_PRESENCE_OK);
 	const uint64_t t1 = last + MS(60000);
 	REQUIRE(mfd_presence_note(&p, &quick, t1));
-	REQUIRE(strcmp(p.apps[MFD_PRESENCE_STREAMDECK].version, "1.6.0") == 0);
 	REQUIRE(mfd_presence_is_present(&p, MFD_PRESENCE_STREAMDECK, t1 + MS(2999)));
 	REQUIRE(!mfd_presence_is_present(&p, MFD_PRESENCE_STREAMDECK, t1 + MS(3000)));
 
@@ -210,7 +193,9 @@ static int test_help_url(void)
 	REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/ja/fadester-desk.html") == 0);
 	mfd_help_desk_url("en-US", url, sizeof(url));
 	REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html") == 0);
-	/* the help home's Fadester Desk page is not online yet: the dock opens its own guide until it is */
+	/* The help home's Fadester Desk page is not online yet: the dock opens its own guide until it is. When the page
+	 * is published, flip MFD_HELP_WEB_LIVE in src/core/help-url.h and this line with it (test-ui-dialog checks that
+	 * "?" opens the local guide while it is 0). */
 	REQUIRE(!mfd_help_desk_web_live());
 	return 0;
 }

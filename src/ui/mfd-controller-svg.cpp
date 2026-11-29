@@ -241,10 +241,9 @@ void mfd_ui_controller_status_for_snapshot(const struct mfd_ui_snapshot &snap,
 	in.layout_chosen = snap.layout_chosen;
 	in.layout = (int)snap.active_profile;
 	in.controller_app_present = snap.presence_mask != 0U;
-	struct mfd_ui_midi_status midi = {};
-	mfd_ui_format_midi_status(&in, &midi);
-	mfd_ui_format_controller_status_ex(snap.midi_connected, snap.configured_device_name, snap.opened_device_name,
-					   snap.midi_error_kind, midi.expected, midi.device, out);
+	in.error_kind = snap.midi_connected ? MFD_WINMM_OK : snap.midi_error_kind;
+	in.error_device_name = snap.midi_error_device_name;
+	mfd_ui_format_controller_for_midi(&in, out); /* the dock's rule, presence included */
 }
 
 QByteArray mfd_make_controller_desk_svg(const struct mfd_ui_snapshot &snap)

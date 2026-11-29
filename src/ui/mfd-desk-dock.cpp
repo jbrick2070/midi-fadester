@@ -636,7 +636,9 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	reconnect_->setText(mfdText("Desk.Reconnect", "Reconnect"));
 	reconnect_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 	connect(reconnect_, &QPushButton::clicked, this, [this]() {
-		mfd_engine_poll_midi_health_on_ui_thread(eng_);
+		/* as the settings window's Reconnect: open the configured port (Auto-Detect included) again, also one that
+		 * was busy (a rescan alone skips a busy port on Auto-Detect) */
+		mfd_engine_reconnect_midi(eng_, nullptr);
 		refresh();
 	});
 	status_row->addWidget(reconnect_);
@@ -1287,6 +1289,8 @@ void MfdDeskDock::refresh()
 	midi_in.layout_chosen = view_.layout_chosen;
 	midi_in.layout = view_.active_profile;
 	midi_in.controller_app_present = apps != 0U;
+	midi_in.error_kind = view_.midi_error_kind;
+	midi_in.error_device_name = view_.midi_error_device_name;
 	struct mfd_ui_midi_status midi = {};
 	mfd_ui_format_midi_status(&midi_in, &midi);
 	const bool midi_warn = midi.tone == MFD_UI_MIDI_TONE_WARN;
@@ -1585,10 +1589,17 @@ void MfdDeskDock::refresh()
 			why = mfdText("Desk.WhyPadsApc40",
 				      "The pad grid is for the APC40 mkII. Everything else here works "
 				      "with your controller.");
+		} else if (midi.port_trouble) {
+			/* the port is there but busy or failing: the settings window's own sentence */
+			char device_error[320] = {0};
+			mfd_ui_format_device_error(view_.midi_error_kind, view_.midi_error_operation,
+						   view_.midi_error_code, view_.midi_error_device_name, device_error,
+						   sizeof(device_error));
+			why = QString::fromUtf8(device_error);
 		} else if (midi_warn) {
 			why = midi.device[0] != '\0'
 				      ? mfdFill(mfdText("Desk.WhyMidiMissing",
-							"Plug in the %1, then click Reconnect on the right."),
+							"Plug in %1, then click Reconnect on the right."),
 						{QString::fromUtf8(midi.device)})
 				      : mfdText("Desk.WhyMidiMissingUnnamed",
 						"Plug in your MIDI controller, then click Reconnect on the right.");

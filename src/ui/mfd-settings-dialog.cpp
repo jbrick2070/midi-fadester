@@ -788,7 +788,7 @@ private:
 		auto *z1_btn_show_desk = new QPushButton(mfdText("Dialog.ShowDesk", "Show Fadester Desk"), zone1);
 		z1_btn_show_desk->setObjectName(QStringLiteral("mfdBtnShowDesk"));
 		z1_btn_show_desk->setToolTip(
-			mfdText("Dialog.ShowDesk.Tip", "The APC40 on screen, for the show. Also in OBS's Docks menu."));
+			mfdText("Dialog.ShowDesk.Tip", "The show screen on your desktop. Also in OBS's Docks menu."));
 		z1_btn_show_desk->setCursor(Qt::PointingHandCursor);
 		z1_btn_show_desk->setStyleSheet(z1_btn_style);
 		z1_lay->addWidget(z1_btn_show_desk);
@@ -814,10 +814,7 @@ private:
 			const auto chosen_prof =
 				static_cast<enum mfd_controller_profile>(zone1_profile_combo_->currentData().toInt());
 			z1_change_panel_->hide();
-			if (chosen_prof == snap_.active_profile) {
-				return; /* picking the layout already in use must not touch the strips */
-			}
-			mfd_engine_select_profile(eng_, chosen_prof, false);
+			choose_layout(chosen_prof);
 			last_adv_topology_rev_ = ~0ULL;
 			refresh_from_engine();
 		});
@@ -1057,6 +1054,7 @@ private:
 		auto *btn_reconnect = new QPushButton(mfdText("Dialog.Reconnect", "Reconnect"), adv_tab);
 		btn_reconnect->setObjectName(QStringLiteral("mfdAdvReconnectBtn"));
 		top_bar->addWidget(btn_reconnect);
+		adv_btn_reconnect_ = btn_reconnect; /* shown only when there is something to reconnect */
 
 		top_bar->addSpacing(8);
 		auto *lbl_prof = new QLabel(mfdText("Dialog.Layout", "Layout:"), adv_tab);
@@ -1263,12 +1261,7 @@ private:
 		connect(profile_combo_, QOverload<int>::of(&QComboBox::activated), this, [this](int) {
 			const auto chosen_prof =
 				static_cast<enum mfd_controller_profile>(profile_combo_->currentData().toInt());
-			if (chosen_prof == snap_.active_profile) {
-				return; /* picking the layout already in use must not touch the strips */
-			}
-			mfd_engine_select_profile(eng_, chosen_prof, false);
-			last_adv_topology_rev_ = ~0ULL;
-			refresh_from_engine();
+			choose_layout(chosen_prof);
 		});
 
 		connect(btn_defaults_, &QPushButton::clicked, this, [this]() {
@@ -1290,6 +1283,7 @@ private:
 					     : mfdText("Dialog.Reset.Yes", "Reset"))) {
 				return;
 			}
+			mfd_engine_set_layout_chosen(eng_); /* a layout picked by hand: its desk is expected */
 			mfd_engine_select_profile(eng_, chosen_prof, true);
 			last_adv_topology_rev_ = ~0ULL;
 			refresh_from_engine();
@@ -1362,6 +1356,21 @@ private:
 			cb->addItem(name, static_cast<int>(def->id));
 		}
 		cb->blockSignals(false);
+	}
+
+	/* A layout picked in a Layout list: a choice by hand, so its desk is expected from now on (onboarding v2,
+	 * decision 6), even when it is the layout already in use (that must not touch the strips). */
+	void choose_layout(enum mfd_controller_profile chosen_prof)
+	{
+		mfd_engine_set_layout_chosen(eng_);
+		if (chosen_prof == snap_.active_profile) {
+			mfd_engine_save_global_config(eng_);
+			refresh_from_engine();
+			return;
+		}
+		mfd_engine_select_profile(eng_, chosen_prof, false);
+		last_adv_topology_rev_ = ~0ULL;
+		refresh_from_engine();
 	}
 
 	void apply_controller_selection(const QString &chosen_port)
@@ -2026,6 +2035,9 @@ private:
 		struct mfd_ui_controller_presentation ctrl;
 		mfd_ui_controller_status_for_snapshot(snap_, &ctrl);
 
+		if (adv_btn_reconnect_) {
+			adv_btn_reconnect_->setVisible(ctrl.show_reconnect);
+		}
 		if (ctrl.dot_green) {
 			set_label_text_and_style(
 				conn_status_label_,
@@ -2253,6 +2265,7 @@ private:
 	QLabel *z1_status_label_ = nullptr;
 	QLabel *z1_beta_badge_ = nullptr;
 	QPushButton *z1_btn_reconnect_ = nullptr;
+	QPushButton *adv_btn_reconnect_ = nullptr;
 	QWidget *z1_change_panel_ = nullptr;
 	QComboBox *zone1_device_combo_ = nullptr;
 	QComboBox *zone1_profile_combo_ = nullptr;
