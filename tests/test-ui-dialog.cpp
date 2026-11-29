@@ -2713,9 +2713,12 @@ int main(int argc, char **argv)
 				QPointer<QDialog> help_ptr(help);
 				help->showMinimized();
 				pump_ui();
+				/* the window state says minimized (the offscreen platform keeps the flag as a desktop does) */
+				REQUIRE(help_ptr->isMinimized() && (help_ptr->windowState() & Qt::WindowMinimized));
 				help_btn->click();
 				pump_ui();
-				REQUIRE(help_ptr == help && help_ptr->isVisible() && !help_ptr->isMinimized());
+				REQUIRE(help_ptr == help && help_ptr->isVisible() && !help_ptr->isMinimized() &&
+					!(help_ptr->windowState() & Qt::WindowMinimized));
 				REQUIRE(sd->window()
 						->findChildren<QDialog *>(QStringLiteral("mfdDeskHelpDialog"))
 						.size() == 1);
