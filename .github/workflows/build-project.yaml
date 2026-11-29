@@ -186,11 +186,11 @@ jobs:
   macos-asan:
     # H-04: the same test programs as the build job runs, built with AddressSanitizer (MIDI_FADESTER_SANITIZE). The
     # tests drive the engine with stand-ins for OBS, so a use after free or an overrun there passes an ordinary run by
-    # luck; here it fails. Not a gate: a failure shows on this job and does not fail the workflow or hold a release.
+    # luck; here it fails. A gate since 29 November 2026: it passed in every finished run from its first (20 November)
+    # on, so a failure now fails the workflow like any other test.
     name: Tests under AddressSanitizer (macOS) 🧪
     runs-on: macos-26
     needs: check-event
-    continue-on-error: true
     defaults:
       run:
         shell: zsh --no-rcs --errexit --pipefail {0}
@@ -322,6 +322,20 @@ jobs:
         with:
           target: x64
           config: ${{ needs.check-event.outputs.config }}
+
+      - name: Install the pinned Inno Setup 📦
+        # The installer has the suite's Windows 11 look (WizardStyle=modern dynamic windows11, PNG wizard pictures,
+        # "none" picture colours), which needs Inno Setup 6.7.0 or later; the runner's own copy may be older.
+        if: fromJSON(needs.check-event.outputs.package)
+        env:
+          INNO_VERSION: '6.7.1'
+        run: |
+          # Install the pinned Inno Setup 📦
+          choco install innosetup --version $env:INNO_VERSION -y --no-progress --allow-downgrade --force
+          if ($LASTEXITCODE) { throw "Installing Inno Setup $env:INNO_VERSION failed." }
+          $inno = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6'
+          if (-not (Test-Path -LiteralPath (Join-Path $inno 'ISCC.exe'))) { throw "Inno Setup $env:INNO_VERSION is not at $inno." }
+          $inno >> $env:GITHUB_PATH
 
       - name: Package Plugin 📀
         uses: ./.github/actions/package-plugin

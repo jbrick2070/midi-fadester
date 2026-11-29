@@ -26,6 +26,7 @@
 #include "core/ui-sentences.h"
 #include "core/tbar-logic.h"
 #include "core/mixer-math.h"
+#include "core/help-url.h"
 
 #include <obs-module.h>
 #include <obs-frontend-api.h>
@@ -136,14 +137,33 @@ static QString output_bar_stylesheet(const QString &chunk_hex, const QString &bo
 		.arg(chunk_hex, border_hex);
 }
 
-static QString stream_deck_companion_url()
+/* A page of the suite's help home in the language OBS runs in (src/core/help-url.h): "midi" is Midi Fadester's own
+ * page, "stream-deck" the Fadester for OBS one. */
+static QString help_page_url(const char *page)
 {
-	return QStringLiteral("https://github.com/jbrick2070/streamdeck-fadester");
+	char url[256];
+	mfd_help_page_url(mfd_help_locale_qt(), page, url, sizeof(url));
+	return QString::fromUtf8(url);
 }
 
-static void open_stream_deck_companion_url()
+static QString stream_deck_companion_url()
 {
-	QDesktopServices::openUrl(QUrl(stream_deck_companion_url()));
+	return help_page_url("stream-deck");
+}
+
+/* Opens a help page; when no browser opens, says where the page is, so it can be typed in elsewhere. */
+static void open_help_page(QWidget *parent, const QString &url)
+{
+	QPointer<QWidget> guard(parent);
+	if (mfd_help_open_url_qt(url.toUtf8().constData()) || !guard) {
+		return;
+	}
+	QMessageBox box(QMessageBox::Information, mfdWindowTitle(mfdText("Dialog.Help", "Help")),
+			mfdFill(mfdText("Dialog.HelpNoBrowser", "No web browser opened. The help is at %1"), {url}),
+			QMessageBox::Ok, parent);
+	box.setObjectName(QStringLiteral("mfdHelpNoBrowserBox"));
+	box.setTextInteractionFlags(Qt::TextSelectableByMouse);
+	box.exec();
 }
 
 class MfdStripBarWidget final : public QWidget {
@@ -508,7 +528,9 @@ public:
 		stream_deck_companion_card_->hide();
 		root->addWidget(stream_deck_companion_card_);
 
-		connect(btn_sd_learn, &QPushButton::clicked, this, []() { open_stream_deck_companion_url(); });
+		connect(btn_sd_learn, &QPushButton::clicked, this, [this, btn_sd_learn]() {
+			open_help_page(this, btn_sd_learn->property("destinationUrl").toString());
+		});
 		connect(btn_sd_dismiss, &QPushButton::clicked, this, [this]() {
 			mfd_engine_set_stream_deck_companion_dismissed(eng_, true);
 			refresh_from_engine();
@@ -518,6 +540,16 @@ public:
 		main_tabs_ = new QTabWidget(this);
 		main_tabs_->setObjectName(QStringLiteral("mfdMainTabs"));
 		root->addWidget(main_tabs_, 1);
+		/* Help one click away on both tabs: Midi Fadester's page of the suite's help home, in OBS's language */
+		auto *btn_help = new QPushButton(mfdText("Dialog.Help", "Help"), main_tabs_);
+		btn_help->setObjectName(QStringLiteral("mfdBtnHelp"));
+		btn_help->setProperty("destinationUrl", help_page_url("midi"));
+		btn_help->setToolTip(
+			mfdText("Dialog.HelpTip", "Open Fadester Help for Midi Fadester in your web browser"));
+		btn_help->setCursor(Qt::PointingHandCursor);
+		connect(btn_help, &QPushButton::clicked, this,
+			[this, btn_help]() { open_help_page(this, btn_help->property("destinationUrl").toString()); });
+		main_tabs_->setCornerWidget(btn_help, Qt::TopRightCorner);
 
 		build_strips_tab();
 		build_advanced_tab();
@@ -636,8 +668,11 @@ public:
 		const bool studio_note = !notice_showing &&
 					 mfd_should_show_studio_mode_note(snap_.studio_mode_active, active_tbar_slots);
 		studio_note_widget_->setVisible(studio_note);
+		/* no "Use a Stream Deck?" while Fadester for OBS is connected from a Stream Deck or OpenDeck already */
+		const unsigned deck_apps = (1U << MFD_PRESENCE_STREAMDECK) | (1U << MFD_PRESENCE_OPENDECK);
+		const bool deck_connected = (snap_.presence_mask & deck_apps) != 0U;
 		stream_deck_companion_card_->setVisible(!snap_.stream_deck_companion_dismissed && !notice_showing &&
-							!studio_note);
+							!studio_note && !deck_connected);
 
 		refresh_strips_tab();
 		refresh_advanced_tab();
@@ -1015,7 +1050,9 @@ private:
 						    "Learn about the optional Fadester for OBS Stream Deck plugin."));
 		btn_stream_deck->setCursor(Qt::PointingHandCursor);
 		btn_stream_deck->setStyleSheet(z1_btn_style);
-		connect(btn_stream_deck, &QPushButton::clicked, this, []() { open_stream_deck_companion_url(); });
+		connect(btn_stream_deck, &QPushButton::clicked, this, [this, btn_stream_deck]() {
+			open_help_page(this, btn_stream_deck->property("destinationUrl").toString());
+		});
 		z3_lay->addWidget(btn_stream_deck);
 
 		lay->addWidget(zone3);

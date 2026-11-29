@@ -1,6 +1,6 @@
 # Visual Sidechain (part of Midi Fadester)
 
-> **Setting up the Fadester Suite?** Start with **[START-HERE.md](https://github.com/jbrick2070/streamdeck-fadester/blob/main/docs/START-HERE.md)** for what to install for your controller, which video player to pick, first-run OBS settings, and the compatibility matrix.
+> **Setting up the Fadester Suite?** Start with **[Fadester Help](https://jbrick2070.github.io/streamdeck-fadester/help/)**, in 13 languages: what to install for your controller and the OBS settings to turn on.
 
 **Visual Sidechain** makes your video move with your music in OBS Studio 33 on Windows and macOS. It is part of **[Midi Fadester](../README.md)** since 0.9.0: install Midi Fadester and you have it. Its effects react to the sound as it plays, its Audio Modulator moves the settings of your other filters to the beat, and its **[Tape Deck](#tape-deck)** plays a video file at any speed from 25% to 800% (0.25x to 8x).
 
@@ -76,27 +76,27 @@ Fader assignments:
 
 ## Tape Deck
 
-**`Visual Sidechain: Tape Deck`** turns a Browser Source into a tape deck for a video file on this computer or a network share. Speed runs from 25% to 800% (0.25x to 8x) and changes in place, picture and sound, with no restart. Nothing is downloaded. (Tubester is its code name in the source tree.)
+**`Visual Sidechain: Tape Deck`** turns a Browser source into a tape deck for a video file on this computer or a network share. Speed runs from 25% to 800% (0.25x to 8x) and changes in place, picture and sound, with no restart. Nothing is downloaded. (Tubester is its code name in the source tree.)
 
 ### Tape Deck quick start
 
-1. **Add a new Browser Source** to a scene, just for the deck. Its address does not matter: the deck sets the source up for itself.
-2. **Add the filter.** Right-click the Browser Source → **Filters** → **Effect Filters (`+`)** → **`Visual Sidechain: Tape Deck`**.
+1. **Add a new Browser source** to a scene, just for the deck. Its address does not matter: the deck sets the source up for itself.
+2. **Add the filter.** Right-click the Browser source → **Filters** → **Effect Filters (`+`)** → **`Visual Sidechain: Tape Deck`**.
 3. **Choose a video file** under **Tape**. It plays at once, looping. Move **Speed**.
 
 That's it. With **Tape pitch** ticked the sound drops and rises with the speed, like a tape; unticked, the pitch stays put.
 
-- **Use a Browser Source of its own.** The deck sets the deck page as its address, turns **Control audio via OBS** on, and turns **Shutdown source when not visible** and **Refresh browser when scene becomes active** off. It does not put the old settings back when you remove the filter, so do not use a Browser Source that shows something else, such as an alert page or a chat. The filter's window says this too.
+- **Use a Browser source of its own.** The deck sets the deck page as its address, turns **Control audio via OBS** on, and turns **Shutdown source when not visible** and **Refresh browser when scene becomes active** off. It does not put the old settings back when you remove the filter, so do not use a Browser source that shows something else, such as an alert page or a chat. The filter's window says this too.
 - **The status line** near the top of the filter's window says what the deck's page last reported, for example "Playing. Speed 150%, at 0:42 of 2:02." It is a snapshot: press **Refresh Status** to read it again. Right after you choose a tape, the window redraws once and reads "Loading the tape. Press Refresh Status to see the result." The window never refreshes on a timer, only right after something you do in it, so it never moves the focus while you are editing.
-- **Sound** reaches OBS's mixer through the Browser Source.
+- **Sound** reaches OBS's mixer through the Browser source.
 
 ### Which video player when
 
 | Player | What it plays | Speed range (both units) | Live speed behavior | Surface controls |
 | :--- | :--- | :--- | :--- | :--- |
 | **VJster (Chrome / Edge tab)** | A YouTube tab (with quality choice) or an HTML5 `<video>` tab captured into OBS | **25% to 200% (0.25x to 2x)** default (up to **400% (4x)** if YouTube lists it; **10% to 1600% (0.1x to 16x)** with **Extended** enabled) | Changes live in place without restarting | **Fadester for OBS** (VJster dials/keys) and **Fadester Companion** |
-| **VJster OBS page** | One YouTube video (`v=`) or playlist (`list=`) in an OBS **Browser Source** | **25% to 200% (0.25x to 2x)** (OBS CEF 150 embed ceiling) | Changes live in place without restarting; speed and play/pause only (no embed quality API) | **Fadester for OBS** (VJster dials/keys) and **Fadester Companion** |
-| **Visual Sidechain: Tape Deck** | One local or network-share video file (`MP4`, `MKV`, `MOV`, `WebM`) on a dedicated OBS **Browser Source** (Windows and macOS; the Mac deck is not hand-tested yet) | **25% to 800% (0.25x to 8x)** (`100% (1x)` normal) | Changes picture and sound live in place without restarting; optional **Tape pitch** and ratio **Speed Fader** | **Fadester for OBS** (**Tape Deck** key/dial or **OBS Filter**), Midi Fadester **Speed Fader**, OBS hotkeys, `obs-websocket` (`deck_command`). *(Fadester Companion preset support is a follow-up.)* |
+| **VJster OBS page** | One YouTube video (`v=`) or playlist (`list=`) in an OBS **Browser source** | **25% to 200% (0.25x to 2x)** (OBS CEF 150 embed ceiling) | Changes live in place without restarting; speed and play/pause only (no embed quality API) | **Fadester for OBS** (VJster dials/keys) and **Fadester Companion** |
+| **Visual Sidechain: Tape Deck** | One local or network-share video file (`MP4`, `MKV`, `MOV`, `WebM`) on a dedicated OBS **Browser source** (Windows and macOS; the Mac deck is not hand-tested yet) | **25% to 800% (0.25x to 8x)** (`100% (1x)` normal) | Changes picture and sound live in place without restarting; optional **Tape pitch** and ratio **Speed Fader** | **Fadester for OBS** (**Tape Deck** key/dial or **OBS Filter**), Midi Fadester **Speed Fader**, OBS hotkeys, `obs-websocket` (`deck_command`). *(Fadester Companion preset support is a follow-up.)* |
 | **OBS Playlister** | Ordered playlists of local files, folders, `.m3u` / `.m3u8` / `.pls` playlists, and stream URLs in an OBS **Playlister** source (Windows, Linux and macOS; on a Mac it loads and creates its source, the hands-on test is still to come) | **1% to 200% (0.01x to 2x)** (`100% (1x)` normal) | Source setting only: **changing Speed restarts the playing clip from its beginning** | **Fadester for OBS** (**Playlister** transport key), OBS Media Controls, OBS hotkeys, `obs-websocket` media inputs |
 
 ### Controls
@@ -107,9 +107,9 @@ That's it. With **Tape pitch** ticked the sound drops and rises with the speed, 
 | **Cue to start** | Goes to **Start position**. A playing deck plays on from there; a paused deck stays paused. |
 | **Start position** (seconds) | Where a tape starts when it is loaded, when it is cued, and when it plays again after the end. A start position at or past the end of the tape counts as 0. |
 | **Speed Fader (Midi Fadester & Fadester for OBS)** | Bind any of the 18 Fadester slots to drive the speed between **Speed at Fader Bottom** and **Speed at Fader Top**. The scale is a ratio: equal fader travel gives an equal speed ratio, so with 50 % at the bottom and 200 % at the top the middle is 100 %. The Speed slider is left as it is, and applies again when you choose **(None - Use Speed Slider)** in the **Speed Fader** list. Without Midi Fadester the slider applies, and the status line under the binding says so. |
-| **Hotkeys** (**Settings → Hotkeys**, under the Browser Source's own name) | **Tape Deck: Play / Pause** (on a tape that has ended it plays again from the start position), **Cue to start**, **Speed Up** and **Speed Down** (along 25, 50, 75, 100, 125, 150, 200, 300, 400, 600 and 800 %), and **Normal Speed**. The speed hotkeys move the Speed setting; while a Speed Fader is live, the fader keeps the speed. Bindings are saved with the source, and a deck you remove and bring back with Undo keeps them. |
+| **Hotkeys** (**Settings → Hotkeys**, under the Browser source's own name) | **Tape Deck: Play / Pause** (on a tape that has ended it plays again from the start position), **Cue to start**, **Speed Up** and **Speed Down** (along 25, 50, 75, 100, 125, 150, 200, 300, 400, 600 and 800 %), and **Normal Speed**. The speed hotkeys move the Speed setting; while a Speed Fader is live, the fader keeps the speed. Bindings are saved with the source, and a deck you remove and bring back with Undo keeps them. |
 
-**Two decks, hidden decks.** Each Browser Source holds one deck. A second Tape Deck on the same source waits and says so, and steps in if the first is removed (with whatever hotkey bindings the source last saved). A deck whose source is hidden keeps its tape loaded and playing, without sound. Visual Sidechain's Panic and Restore visuals leave decks alone.
+**Two decks, hidden decks.** Each Browser source holds one deck. A second Tape Deck on the same source waits and says so, and steps in if the first is removed (with whatever hotkey bindings the source last saved). A deck whose source is hidden keeps its tape loaded and playing, without sound. Visual Sidechain's Panic and Restore visuals leave decks alone.
 
 ### What plays
 
@@ -129,10 +129,10 @@ ffmpeg -i input.mov -c:v libx264 -crf 18 -preset slow -pix_fmt yuv420p -c:a aac 
 
 ### From a Stream Deck or OpenDeck key or dial (Fadester for OBS)
 
-- Add the **Tape Deck** action and choose the deck's Browser Source.
+- Add the **Tape Deck** action and choose the deck's Browser source.
 - **On a dial**, turning steps along the 11-rung ladder from **25% (0.25x)** to **800% (8x)**, and pressing runs your chosen action (**Play / Pause**, **Cue to start**, **Normal speed**, **Speed up** or **Speed down**).
 - **On a key**, pressing runs that action while the face shows `"150% (1.5x)"` and the playing or paused state live from `decks_changed`.
-- **Continuous 1% steps instead of the ladder:** add an **OBS Filter** action on the Browser Source's **Tape Deck** filter, pick **`speed_percent`**, and set **From 25 To 800** with **Whole numbers** on (pressing drops to **25% (0.25x)** while held).
+- **Continuous 1% steps instead of the ladder:** add an **OBS Filter** action on the Browser source's **Tape Deck** filter, pick **`speed_percent`**, and set **From 25 To 800** with **Whole numbers** on (pressing drops to **25% (0.25x)** while held).
 - **Ratio scale:** bind a Midi Fadester slot as a **Speed Fader** instead (see [Controls](#controls)).
 - Do not combine a Speed Fader with a direct speed dial on one deck: while the Speed Fader is live, `speed_percent` changes wait until the fader is cleared.
 - *(Direct Fadester Companion / TourBox Tape Deck preset bindings are a planned follow-up.)*
@@ -147,7 +147,7 @@ ffmpeg -i input.mov -c:v libx264 -crf 18 -preset slow -pix_fmt yuv420p -c:a aac 
 | A custom shader shows the source unchanged | It failed to compile; the source passes through until a valid shader is loaded. The compile message names a parameter to rename if it collides with an internal control. |
 | Tape Deck: "No answer from the deck page yet" | Wait a few seconds and press **Refresh Status**. |
 | Tape Deck: "Cannot play this file" or "This file plays sound only" | Convert it to MP4 (see [What plays](#what-plays)). |
-| A second Tape Deck on a source does nothing | Each Browser Source holds one deck; the second waits until the first is removed. |
+| A second Tape Deck on a source does nothing | Each Browser source holds one deck; the second waits until the first is removed. |
 
 ## Languages
 

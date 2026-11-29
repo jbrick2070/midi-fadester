@@ -1,8 +1,17 @@
-#define MyAppName "@CMAKE_PROJECT_NAME@"
+﻿#define MyAppName "@CMAKE_PROJECT_NAME@"
 #define MyAppDisplayName "@PLUGIN_DISPLAY_NAME@"
 #define MyAppVersion "@CMAKE_PROJECT_VERSION@"
 #define MyAppPublisher "@PLUGIN_AUTHOR@"
 #define MyAppURL "@PLUGIN_WEBSITE@"
+; The suite's installer art and its Chinese and Korean page files, copied from streamdeck-fadester installer/art and
+; installer/lang (keep them the same)
+#define Res "@CMAKE_CURRENT_SOURCE_DIR@/cmake/windows/resources/installer"
+
+; Every Fadester installer has the Windows 11 look (WizardStyle=modern dynamic windows11, as Fadester Suite Setup and the
+; Fadester Companion installer), which needs Inno Setup 6.7.0 or later. CI installs the pinned 6.7.1.
+#if Ver < EncodeVer(6, 7, 0)
+  #error Midi Fadester setup needs Inno Setup 6.7.0 or later.
+#endif
 
 [Setup]
 AppId={{@UUID_APP@}
@@ -20,15 +29,103 @@ SolidCompression=yes
 DirExistsWarning=no
 AlwaysShowDirOnReadyPage=yes
 DisableDirPage=yes
+; The suite's look: the Windows 11 style, following Windows' light or dark setting, with the three-fader pictures on a
+; transparent background ("none" keeps the transparency) and no colours of its own (streamdeck-fadester installer/README.md).
+WizardStyle=modern dynamic windows11
+SetupIconFile={#Res}/art/fadester-suite.ico
+WizardImageFile={#Res}/art/wizard-100.png,{#Res}/art/wizard-125.png,{#Res}/art/wizard-150.png,{#Res}/art/wizard-175.png,{#Res}/art/wizard-200.png,{#Res}/art/wizard-225.png,{#Res}/art/wizard-250.png
+WizardSmallImageFile={#Res}/art/wizard-small-100.png,{#Res}/art/wizard-small-125.png,{#Res}/art/wizard-small-150.png,{#Res}/art/wizard-small-175.png,{#Res}/art/wizard-small-200.png,{#Res}/art/wizard-small-225.png,{#Res}/art/wizard-small-250.png
+WizardImageFileDynamicDark={#Res}/art/wizard-dark-100.png,{#Res}/art/wizard-dark-125.png,{#Res}/art/wizard-dark-150.png,{#Res}/art/wizard-dark-175.png,{#Res}/art/wizard-dark-200.png,{#Res}/art/wizard-dark-225.png,{#Res}/art/wizard-dark-250.png
+WizardSmallImageFileDynamicDark={#Res}/art/wizard-small-dark-100.png,{#Res}/art/wizard-small-dark-125.png,{#Res}/art/wizard-small-dark-150.png,{#Res}/art/wizard-small-dark-175.png,{#Res}/art/wizard-small-dark-200.png,{#Res}/art/wizard-small-dark-225.png,{#Res}/art/wizard-small-dark-250.png
+WizardImageBackColor=none
+WizardImageBackColorDynamicDark=none
+WizardSmallImageBackColor=none
+WizardSmallImageBackColorDynamicDark=none
+; The Windows display language when it is one of the suite's 13, else English (the first listed); never a question.
+ShowLanguageDialog=no
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+; The suite's 13 languages, as Fadester Suite Setup lists them. Inno Setup's own pages come from its language files; an
+; Inno Setup without a Chinese (or Korean) file gets the suite's page files on top of English.
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+#if FileExists(CompilerPath + "Languages\Korean.isl")
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+#else
+Name: "ko"; MessagesFile: "compiler:Default.isl,{#Res}/lang/ko-options.isl"
+#endif
+Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
+#if FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
+Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#else
+Name: "zhcn"; MessagesFile: "compiler:Default.isl,{#Res}/lang/zh-CN-pages.isl"
+#endif
+#if FileExists(CompilerPath + "Languages\ChineseTraditional.isl")
+Name: "zhtw"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
+#else
+Name: "zhtw"; MessagesFile: "compiler:Default.isl,{#Res}/lang/zh-TW-pages.isl"
+#endif
+
+[CustomMessages]
+; HelpLang: the help home's folder for setup's language (https://jbrick2070.github.io/streamdeck-fadester/help/)
+en.HelpLang=en
+de.HelpLang=de
+es.HelpLang=es
+fr.HelpLang=fr
+it.HelpLang=it
+ja.HelpLang=ja
+ko.HelpLang=ko
+nl.HelpLang=nl
+ptbr.HelpLang=pt-BR
+ru.HelpLang=ru
+tr.HelpLang=tr
+zhcn.HelpLang=zh-CN
+zhtw.HelpLang=zh-TW
+; The Start menu shortcut to Midi Fadester's help page (the help home's own name in each language)
+en.IconHelp=Fadester Help - Midi Fadester
+de.IconHelp=Fadester-Hilfe - Midi Fadester
+es.IconHelp=Ayuda de Fadester - Midi Fadester
+fr.IconHelp=Aide Fadester - Midi Fadester
+it.IconHelp=Guida Fadester - Midi Fadester
+ja.IconHelp=Fadester ヘルプ - Midi Fadester
+ko.IconHelp=Fadester 도움말 - Midi Fadester
+nl.IconHelp=Fadester Help - Midi Fadester
+ptbr.IconHelp=Ajuda do Fadester - Midi Fadester
+ru.IconHelp=Справка Fadester - Midi Fadester
+tr.IconHelp=Fadester Yardım - Midi Fadester
+zhcn.IconHelp=Fadester 帮助 - Midi Fadester
+zhtw.IconHelp=Fadester 說明 - Midi Fadester
+en.OldVsLeft=The old Visual Sidechain plugin could not be removed (it is part of Midi Fadester now). Close OBS and run this installer again.
+de.OldVsLeft=Das alte Plugin Visual Sidechain konnte nicht entfernt werden (es ist jetzt Teil von Midi Fadester). Schließen Sie OBS und führen Sie dieses Installationsprogramm erneut aus.
+es.OldVsLeft=No se pudo quitar el antiguo plugin Visual Sidechain (ahora forma parte de Midi Fadester). Cierra OBS y vuelve a ejecutar este instalador.
+fr.OldVsLeft=L'ancien plugin Visual Sidechain n'a pas pu être supprimé (il fait maintenant partie de Midi Fadester). Fermez OBS et relancez ce programme d'installation.
+it.OldVsLeft=Non è stato possibile rimuovere il vecchio plugin Visual Sidechain (ora fa parte di Midi Fadester). Chiudi OBS ed esegui di nuovo questo programma di installazione.
+ja.OldVsLeft=古い Visual Sidechain プラグインを削除できませんでした (現在は Midi Fadester に含まれています)。OBS を閉じてから、このインストーラーをもう一度実行してください。
+ko.OldVsLeft=이전 Visual Sidechain 플러그인을 제거하지 못했습니다(이제 Midi Fadester에 포함되어 있습니다). OBS를 닫고 이 설치 프로그램을 다시 실행하세요.
+nl.OldVsLeft=De oude plug-in Visual Sidechain kon niet worden verwijderd (die zit nu in Midi Fadester). Sluit OBS en voer dit installatieprogramma opnieuw uit.
+ptbr.OldVsLeft=Não foi possível remover o antigo plugin Visual Sidechain (agora ele faz parte do Midi Fadester). Feche o OBS e execute este instalador novamente.
+ru.OldVsLeft=Не удалось удалить старый плагин Visual Sidechain (теперь он входит в Midi Fadester). Закройте OBS и снова запустите этот установщик.
+tr.OldVsLeft=Eski Visual Sidechain eklentisi kaldırılamadı (artık Midi Fadester'ın bir parçası). OBS'yi kapatın ve bu yükleyiciyi yeniden çalıştırın.
+zhcn.OldVsLeft=无法移除旧的 Visual Sidechain 插件（它现在是 Midi Fadester 的一部分）。请关闭 OBS，然后重新运行此安装程序。
+zhtw.OldVsLeft=無法移除舊的 Visual Sidechain 外掛（它現在是 Midi Fadester 的一部分）。請關閉 OBS，然後重新執行此安裝程式。
 
 [Files]
 Source: "..\release\Package\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; The shortcut of setups up to 1.5.1 (English only): Inno Setup's "Midi Fadester on the Web", to the GitHub page
+Type: files; Name: "{group}\Midi Fadester on the Web.url"
+
 [Icons]
-Name: "{group}\{cm:ProgramOnTheWeb,{#MyAppDisplayName}}"; Filename: "{#MyAppURL}"
+; Midi Fadester's page of the suite's help home, in setup's language. Uninstall is Windows Settings, Installed apps.
+Name: "{group}\{cm:IconHelp}"; Filename: "https://jbrick2070.github.io/streamdeck-fadester/help/{cm:HelpLang}/midi.html"
 
 [Code]
 { Visual Sidechain is part of Midi Fadester since 0.9.0. The old standalone plugin would load next to it and register
@@ -94,6 +191,5 @@ begin
       Log('Old Visual Sidechain uninstaller did not start: ' + SysErrorMessage(Code));
   end;
   if not RemoveOldPaths then
-    Result := 'The old Visual Sidechain plugin could not be removed (it is part of Midi Fadester now). ' +
-              'Close OBS and run this installer again.';
+    Result := CustomMessage('OldVsLeft');
 end;

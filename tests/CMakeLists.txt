@@ -5,7 +5,7 @@
 # H-04: the test programs can be built with AddressSanitizer (Clang and GCC). They run the engine, the parsers and the
 # listener against stand-ins for OBS; under the sanitizer a use after free or an overrun in them fails the test instead
 # of passing by luck. Only the tests are instrumented, never the plugin. macOS CI runs them this way in a job of its
-# own that does not gate the build (.github/workflows/build-project.yaml, macos-asan).
+# own, which fails the workflow like any other test (.github/workflows/build-project.yaml, macos-asan).
 option(MIDI_FADESTER_SANITIZE "Build the test programs with AddressSanitizer" OFF)
 if(MIDI_FADESTER_SANITIZE AND NOT MSVC)
   add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
@@ -336,6 +336,37 @@ foreach(
       "${CMAKE_CURRENT_SOURCE_DIR}/check-locale-files-bad.cmake"
   )
   set_tests_properties(check-locale-files-catches-${_name} PROPERTIES PASS_REGULAR_EXPRESSION "${_expected}")
+endforeach()
+
+# the texts that name an OBS label use OBS's own words in all 13 languages, and no translation keeps English button
+# names or "on air" (tests/fixtures/obs-labels.json is the suite's OBS 33 snapshot). Each kind of fault must be caught.
+add_test(
+  NAME check-obs-labels
+  COMMAND
+    "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_SOURCE_DIR}/data/locale"
+    "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
+)
+foreach(
+  _case
+  IN
+  ITEMS
+    "wrong-label|it-IT.ini: Desk.VsNoAnswer does not say OBSWebSocket.Settings.DialogTitle as OBS does"
+    "english-on-air|nl-NL.ini: Desk.BlackoutNoSource keeps the English \"on air\""
+    "english-button|nl-NL.ini: Desk.WhyLearn keeps the English \"Set up\""
+    "own-button|nl-NL.ini: Desk.WhyLearn does not name its own Learn.Button"
+)
+  string(REPLACE "|" ";" _parts "${_case}")
+  list(GET _parts 0 _name)
+  list(GET _parts 1 _expected)
+  add_test(
+    NAME check-obs-labels-catches-${_name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels-bad"
+      "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json" -DONLY_PRESENT=ON -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
+  )
+  set_tests_properties(check-obs-labels-catches-${_name} PROPERTIES PASS_REGULAR_EXPRESSION "${_expected}")
 endforeach()
 
 # Visual Sidechain's suite (part of Midi Fadester since 0.9.0)

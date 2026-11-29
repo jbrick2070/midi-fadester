@@ -235,6 +235,31 @@ static void answer_next_confirm(bool yes, int tries_left = 200)
 		Qt::QueuedConnection);
 }
 
+/* The settings window's "no browser opened" box: its text is kept, then it is closed (retried as answer_next_confirm,
+ * for macOS's late sheet). */
+static QString g_help_box_text;
+static void close_next_help_box(int tries_left = 200)
+{
+	QMetaObject::invokeMethod(
+		qApp,
+		[tries_left]() {
+			QMessageBox *box = nullptr;
+			for (QWidget *w : QApplication::topLevelWidgets()) {
+				if (w->objectName() == QStringLiteral("mfdHelpNoBrowserBox") && w->isVisible()) {
+					box = qobject_cast<QMessageBox *>(w);
+				}
+			}
+			if (!box && tries_left > 0) {
+				QTimer::singleShot(10, qApp, [tries_left]() { close_next_help_box(tries_left - 1); });
+				return;
+			}
+			REQUIRE(box != nullptr);
+			g_help_box_text = box->text();
+			box->accept();
+		},
+		Qt::QueuedConnection);
+}
+
 static void pump_ui()
 {
 	QCoreApplication::processEvents();
@@ -1177,8 +1202,76 @@ int main(int argc, char **argv)
 	REQUIRE(sd_dismiss->accessibleName() == QStringLiteral("Hide"));
 	REQUIRE(!sd_card->styleSheet().contains(QStringLiteral("#172554"))); /* no filled card */
 	REQUIRE(sd_card->height() < fr_yes->sizeHint().height() + 24);
+	/* Fadester Help's Stream Deck page in OBS's language (no OBS here: English), not the developers' GitHub page */
 	REQUIRE(sd_learn->property("destinationUrl").toString() ==
-		QStringLiteral("https://github.com/jbrick2070/streamdeck-fadester"));
+		QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html"));
+	/* a Stream Deck (or OpenDeck) with Fadester for OBS connected: no "Use a Stream Deck?"; back when its hello
+	 * ends */
+	{
+		struct mfd_presence_request hello = {};
+		hello.app = MFD_PRESENCE_OPENDECK;
+		hello.ttl_ms = 30000;
+		mfd_engine_note_presence(&eng, &hello);
+		pump_ui();
+		REQUIRE(sd_card->isHidden());
+		mfd_engine_lock(&eng);
+		mfd_presence_init(&eng.presence);
+		mfd_engine_unlock(&eng);
+		mfd_engine_tick(&eng, 0.016f);
+		pump_ui();
+		REQUIRE(!sd_card->isHidden());
+		/* Fadester Companion alone does not hide it: it is not a Stream Deck */
+		hello.app = MFD_PRESENCE_COMPANION;
+		mfd_engine_note_presence(&eng, &hello);
+		pump_ui();
+		REQUIRE(!sd_card->isHidden());
+		mfd_engine_lock(&eng);
+		mfd_presence_init(&eng.presence);
+		mfd_engine_unlock(&eng);
+		mfd_engine_tick(&eng, 0.016f);
+		pump_ui();
+	}
+
+	/* Help one click away (owner rule), at the top right on both tabs: Midi Fadester's page of Fadester Help in
+	 * OBS's language; when no browser opens, a box gives the address */
+	{
+		auto *help = must_find<QPushButton>(dlg.get(), QStringLiteral("mfdBtnHelp"));
+		auto *tabs_widget = must_find<QTabWidget>(dlg.get(), QStringLiteral("mfdMainTabs"));
+		REQUIRE(tabs_widget->cornerWidget(Qt::TopRightCorner) == help && help->isVisible());
+		REQUIRE(help->text() == QStringLiteral("Help"));
+		REQUIRE(help->property("destinationUrl").toString() ==
+			QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/midi.html"));
+		static QStringList help_opened;
+		static bool help_browser_opens = true;
+		help_opened.clear();
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, [](const char *url) {
+			help_opened.append(QString::fromUtf8(url));
+			return help_browser_opens;
+		});
+		help->click();
+		pump_ui();
+		REQUIRE(help_opened == QStringList{QStringLiteral(
+					       "https://jbrick2070.github.io/streamdeck-fadester/help/en/midi.html")});
+		REQUIRE(dlg->findChild<QMessageBox *>(QStringLiteral("mfdHelpNoBrowserBox")) == nullptr);
+		/* the Learn link goes the same way */
+		sd_learn->click();
+		pump_ui();
+		REQUIRE(help_opened.size() == 2 &&
+			help_opened.back() ==
+				QStringLiteral(
+					"https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html"));
+		/* no browser: the box names the page, and closes */
+		help_browser_opens = false;
+		g_help_box_text.clear();
+		close_next_help_box();
+		help->click();
+		pump_ui();
+		REQUIRE(g_help_box_text ==
+			QStringLiteral("No web browser opened. The help is at "
+				       "https://jbrick2070.github.io/streamdeck-fadester/help/en/midi.html"));
+		help_browser_opens = true;
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+	}
 	sd_dismiss->click();
 	pump_ui();
 	REQUIRE(sd_card->isHidden());
@@ -1746,7 +1839,9 @@ int main(int argc, char **argv)
 	REQUIRE(stream_deck_companion->toolTip() ==
 		QStringLiteral("Learn about the optional Fadester for OBS Stream Deck plugin."));
 	REQUIRE(stream_deck_companion->property("destinationUrl").toString() ==
-		QStringLiteral("https://github.com/jbrick2070/streamdeck-fadester"));
+		QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html"));
+	/* Help on this tab too */
+	REQUIRE(must_find<QPushButton>(dlg.get(), QStringLiteral("mfdBtnHelp"))->isVisible());
 	/* U1-17: the table is a map with one way in. Seven columns; the job is the strip's own sentence; no list, no
 	 * Finish now, no Refresh Sources and no help box on this tab. */
 	REQUIRE(table->columnCount() == 7);

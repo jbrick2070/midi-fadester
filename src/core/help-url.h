@@ -27,6 +27,10 @@ extern "C" {
  * read as "-"); "en" for English, for NULL or "" and for a language the help is not written in. */
 const char *mfd_help_lang(const char *obs_locale);
 
+/* A page of the help home for that locale: page is its file name without ".html" ("midi" for Midi Fadester's own page,
+ * "stream-deck" for Fadester for OBS, "fadester-desk" for the dock). */
+void mfd_help_page_url(const char *obs_locale, const char *page, char *out, size_t out_size);
+
 /* The Fadester Desk topic of the help home for that locale. */
 void mfd_help_desk_url(const char *obs_locale, char *out, size_t out_size);
 
