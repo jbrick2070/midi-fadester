@@ -275,7 +275,7 @@ static int test_help_url(void)
 	REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/en/midi.html") == 0);
 	mfd_help_page_url("fr-FR", NULL, url, sizeof(url)); /* no page: the help home itself */
 	REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/fr/index.html") == 0);
-	/* the page is live: the dock's "?" opens it (test-ui-dialog checks the URL and the fallback to the guide) */
+	/* the page is live: the dock guide's web link opens it (test-ui-dialog checks the URL per language) */
 	REQUIRE(mfd_help_desk_web_live());
 	return 0;
 }

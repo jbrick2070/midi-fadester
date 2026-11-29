@@ -40,7 +40,6 @@
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
-#include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -66,7 +65,6 @@
 #include <QStringList>
 #include <QTabWidget>
 #include <QTableWidget>
-#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -151,22 +149,11 @@ static QString stream_deck_companion_url()
 	return help_page_url("stream-deck");
 }
 
-/* Opens a help page; when no browser opens, says where the page is, so it can be typed in elsewhere. */
+/* Opens a help page; when no browser opens, says where the page is, so it can be typed in elsewhere (the same box as
+ * the Fadester Desk guide's "More help on the web"). */
 static void open_help_page(QWidget *parent, const QString &url)
 {
-	QPointer<QWidget> guard(parent);
-	if (mfd_help_open_url_qt(url.toUtf8().constData()) || !guard) {
-		return;
-	}
-	QMessageBox box(QMessageBox::Information, mfdWindowTitle(mfdText("Dialog.Help", "Help")),
-			mfdFill(mfdText("Dialog.HelpNoBrowser", "No web browser opened. The help is at %1"), {url}),
-			QMessageBox::Ok, parent);
-	box.setObjectName(QStringLiteral("mfdHelpNoBrowserBox"));
-	/* as mfdConfirm: Qt's own box on every system, and off screen when its window is (the UI test) */
-	box.setOption(QMessageBox::Option::DontUseNativeDialog, true);
-	box.setAttribute(Qt::WA_DontShowOnScreen, parent && parent->testAttribute(Qt::WA_DontShowOnScreen));
-	box.setTextInteractionFlags(Qt::TextSelectableByMouse);
-	box.exec();
+	mfd_help_open_page_qt(parent, url.toUtf8().constData());
 }
 
 class MfdStripBarWidget final : public QWidget {

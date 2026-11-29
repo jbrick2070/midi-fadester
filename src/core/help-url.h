@@ -7,10 +7,11 @@
 #pragma once
 
 /*
- * Where the Fadester Desk dock's "?" button leads. The suite's help home (one source for Fadester Companion, the
- * Stream Deck plugin and this dock) is published on GitHub Pages, and its Fadester Desk page is live in all thirteen
- * languages (MFD_HELP_WEB_LIVE 1, since 29 November 2026). The dock opens it in OBS's language and falls back to its own
- * guide when no browser can be opened. Set MFD_HELP_WEB_LIVE back to 0 here to send "?" to the dock's own guide only.
+ * Where the Fadester Desk guide's "More help on the web" link leads. The dock's "?" always opens its own built-in
+ * guide, What the pads do, which needs no connection (owner decision, 29 November 2026). The suite's help home (one
+ * source for Fadester Companion, the Stream Deck plugin and this dock) is published on GitHub Pages, and its Fadester
+ * Desk page is live in all thirteen languages (MFD_HELP_WEB_LIVE 1, since 29 November 2026): the link at the top of the
+ * guide opens it in OBS's language. Set MFD_HELP_WEB_LIVE back to 0 here to take the link out of the guide.
  */
 
 #include <stdbool.h>
@@ -34,7 +35,7 @@ void mfd_help_page_url(const char *obs_locale, const char *page, char *out, size
 /* The Fadester Desk topic of the help home for that locale. */
 void mfd_help_desk_url(const char *obs_locale, char *out, size_t out_size);
 
-/* True when the dock should open that page (it is online); false: it opens its own guide. */
+/* True when the dock's guide links to that page (it is online); false: the guide has no web link. */
 bool mfd_help_desk_web_live(void);
 
 #ifdef __cplusplus

@@ -35,6 +35,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMessageBox>
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPaintEvent>
@@ -476,7 +477,6 @@ private:
 	void paintButton(QPushButton *b, uint32_t rgb, bool enabled);
 	void applyFontSizes();
 	void showHelp();
-	void openHelp();
 	QPushButton *help_btn_ = nullptr;
 	QPushButton *gear_btn_ = nullptr;
 	QPointer<QDialog> help_;
@@ -583,14 +583,13 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	auto *title_row = new QHBoxLayout();
 	title_row->setSpacing(4);
 	title_row->addWidget(title_, 1);
-	/* the only guide to the pads, where the pads are (it used to be three paragraphs on the Advanced tab) */
-	help_btn_ = makeButton(mfd_help_desk_web_live() ? mfdText("Desk.HelpTip", "Help for the Fadester Desk")
-							: mfdText("Desk.Help.Title", "What the pads do"),
-			       kButtonHeight, kButtonHeight);
+	/* the only guide to the pads, where the pads are (it used to be three paragraphs on the Advanced tab): built
+	 * in, so it works offline; Fadester Help on the web is a link at its top */
+	help_btn_ = makeButton(mfdText("Desk.Help.Title", "What the pads do"), kButtonHeight, kButtonHeight);
 	help_btn_->setObjectName(QStringLiteral("mfdDeskHelpBtn"));
 	help_btn_->setText(QStringLiteral("?"));
 	help_btn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-	connect(help_btn_, &QPushButton::clicked, this, [this]() { openHelp(); });
+	connect(help_btn_, &QPushButton::clicked, this, [this]() { showHelp(); });
 	title_row->addWidget(help_btn_);
 	/* the way from the show screen to the settings (it used to be the Tools menu only) */
 	gear_btn_ = makeButton(mfdText("Desk.Settings", "Midi Fadester settings"), kButtonHeight, kButtonHeight);
@@ -1030,24 +1029,10 @@ static bool help_open_url(const char *url)
 	return QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)));
 }
 
-/* The "?" button: the help home's Fadester Desk page (online, mfd_help_desk_web_live) in the language OBS and so the
- * dock run in (English for a language the help is not written in), or the dock's own guide whenever the browser cannot
- * be opened. */
-void MfdDeskDock::openHelp()
-{
-	if (mfd_help_desk_web_live()) {
-		char url[256];
-		mfd_help_desk_url(help_locale(), url, sizeof(url));
-		/* opening a browser can run window messages (ShellExecute on Windows): the dock may be gone after it */
-		QPointer<MfdDeskDock> self(this);
-		if (help_open_url(url) || !self) {
-			return;
-		}
-	}
-	showHelp();
-}
-
-/* What the pads do: the dock's own guide, opened by its "?" button. One window, raised when it is already open. */
+/* What the pads do: the dock's own guide, opened by its "?" button every time (built in: it needs no connection). One
+ * window, raised when it is already open. At its top, "More help on the web" opens the help home's Fadester Desk page
+ * (while it is online, mfd_help_desk_web_live) in the language OBS and so the dock run in (English for a language the
+ * help is not written in); when no browser opens, a box gives the address. */
 void MfdDeskDock::showHelp()
 {
 	if (help_) {
@@ -1063,10 +1048,41 @@ void MfdDeskDock::showHelp()
 	dlg->setObjectName(QStringLiteral("mfdDeskHelpDialog"));
 	dlg->setAttribute(Qt::WA_DeleteOnClose);
 	dlg->setWindowTitle(mfdWindowTitle(mfdText("Desk.Help.Title", "What the pads do")));
-	dlg->setStyleSheet(QStringLiteral("QDialog { background-color: #0b1120; } QLabel { color: #e2e8f0; }"));
+	/* scoped to the guide and its own labels: the "no browser" box opened over it keeps OBS's theme */
+	dlg->setStyleSheet(QStringLiteral("QDialog#mfdDeskHelpDialog { background-color: #0b1120; } "
+					  "QDialog#mfdDeskHelpDialog > QLabel { color: #e2e8f0; }"));
+	/* off screen when the dock is (the UI test) */
+	if (testAttribute(Qt::WA_DontShowOnScreen) || window()->testAttribute(Qt::WA_DontShowOnScreen)) {
+		dlg->setAttribute(Qt::WA_DontShowOnScreen, true);
+	}
 	auto *col = new QVBoxLayout(dlg);
 	col->setContentsMargins(14, 12, 14, 12);
 	col->setSpacing(10);
+	if (mfd_help_desk_web_live()) {
+		auto *web = new QPushButton(mfdText("Desk.Help.Web", "More help on the web"), dlg);
+		web->setObjectName(QStringLiteral("mfdDeskHelpWeb"));
+		web->setToolTip(mfdText("Desk.Help.WebTip",
+					"Open the Fadester Desk page of Fadester Help in your web browser"));
+		web->setCursor(Qt::PointingHandCursor);
+		web->setFlat(true);
+		/* never the guide's default button: Enter and Return stay with Close, and the guide opens with focus
+		 * on Close; the link is reached with Tab and opened with Space */
+		web->setAutoDefault(false);
+		web->setDefault(false);
+		web->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+		/* a link: blue, underlined, no button frame; a dotted ring when it has the keyboard focus */
+		web->setStyleSheet(QStringLiteral(
+			"QPushButton#mfdDeskHelpWeb { color: #60a5fa; text-decoration: underline; "
+			"border: 1px solid transparent; background: transparent; padding: 1px; text-align: left; } "
+			"QPushButton#mfdDeskHelpWeb:hover { color: #93c5fd; } "
+			"QPushButton#mfdDeskHelpWeb:focus { color: #bfdbfe; border: 1px dotted #93c5fd; }"));
+		connect(web, &QPushButton::clicked, dlg, [dlg]() {
+			char url[256];
+			mfd_help_desk_url(help_locale(), url, sizeof(url));
+			mfd_help_open_page_qt(dlg, url);
+		});
+		col->addWidget(web, 0, Qt::AlignLeft);
+	}
 	const std::pair<const char *, QString> parts[] = {
 		{"mfdDeskHelpPads",
 		 mfdText("Desk.Help.Pads",
@@ -1106,12 +1122,14 @@ void MfdDeskDock::showHelp()
 	buttons->addStretch(1);
 	auto *close = new QPushButton(mfdText("Dialog.Close", "Close"), dlg);
 	close->setObjectName(QStringLiteral("mfdDeskHelpClose"));
+	close->setDefault(true); /* Enter and Return close the guide */
 	connect(close, &QPushButton::clicked, dlg, &QDialog::close);
 	buttons->addWidget(close);
 	col->addLayout(buttons);
 	dlg->resize(560, dlg->sizeHint().height());
 	help_ = dlg;
 	dlg->show();
+	close->setFocus();
 }
 
 /* The dock's text is OBS's own, its font-size setting included: nothing here fixes a size. Only what must stand out is
@@ -1720,9 +1738,30 @@ const char *mfd_help_locale_qt(void)
 	return help_locale();
 }
 
-bool mfd_help_open_url_qt(const char *url)
+void mfd_help_open_page_qt(QWidget *parent, const char *url)
 {
-	return help_open_url(url);
+	/* opening a browser can run window messages (ShellExecute on Windows): parent may be gone after it */
+	QPointer<QWidget> guard(parent);
+	if (help_open_url(url) || (parent && !guard)) {
+		return;
+	}
+	/* on the heap: its parent (the guide, the settings window) can be deleted while it is open (the dock or OBS
+	 * going away), and deletes it then; exec() returns and the QPointer is null */
+	const QString title = mfdWindowTitle(mfdText("Dialog.Help", "Help"));
+	QPointer<QMessageBox> box(
+		new QMessageBox(QMessageBox::Information, title,
+				mfdFill(mfdText("Dialog.HelpNoBrowser", "No web browser opened. The help is at %1"),
+					{QString::fromUtf8(url)}),
+				QMessageBox::Ok, guard.data()));
+	box->setObjectName(QStringLiteral("mfdHelpNoBrowserBox"));
+	box->setProperty("mfdTitle", title); /* as mfdConfirm: Qt ignores the window title of a box on macOS */
+	box->setTextFormat(Qt::PlainText);
+	/* as mfdConfirm: Qt's own box on every system, and off screen when its window is (the UI test) */
+	box->setOption(QMessageBox::Option::DontUseNativeDialog, true);
+	box->setAttribute(Qt::WA_DontShowOnScreen, guard && guard->window()->testAttribute(Qt::WA_DontShowOnScreen));
+	box->setTextInteractionFlags(Qt::TextSelectableByMouse);
+	box->exec();
+	delete box.data();
 }
 
 void mfd_desk_dock_init(void)
