@@ -741,8 +741,12 @@ private:
 		z1_btn_reconnect_ = new QPushButton(mfdText("Dialog.Reconnect", "Reconnect"), zone1);
 		z1_btn_reconnect_->setObjectName(QStringLiteral("mfdBtnReconnect"));
 		z1_btn_reconnect_->setCursor(Qt::PointingHandCursor);
-		z1_btn_reconnect_->setStyleSheet(QStringLiteral(
-			"QPushButton { background-color: #b91c1c; color: #ffffff; font-weight: bold; border: 1px solid #ef4444; border-radius: 5px; padding: 5px 14px; }"));
+		z1_btn_alert_css_ = QStringLiteral(
+			"QPushButton { background-color: #b91c1c; color: #ffffff; font-weight: bold; border: 1px solid #ef4444; border-radius: 5px; padding: 5px 14px; }");
+		z1_btn_neutral_css_ = QStringLiteral(
+			"QPushButton { background-color: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 5px; padding: 5px 12px; font-weight: bold; } "
+			"QPushButton:hover { border-color: #93c5fd; color: #ffffff; }"); /* as Change controller beside it */
+		z1_btn_reconnect_->setStyleSheet(z1_btn_alert_css_);
 		z1_lay->addWidget(z1_btn_reconnect_);
 
 		z1_change_panel_ = new QWidget(zone1);
@@ -788,7 +792,7 @@ private:
 		auto *z1_btn_show_desk = new QPushButton(mfdText("Dialog.ShowDesk", "Show Fadester Desk"), zone1);
 		z1_btn_show_desk->setObjectName(QStringLiteral("mfdBtnShowDesk"));
 		z1_btn_show_desk->setToolTip(
-			mfdText("Dialog.ShowDesk.Tip", "The APC40 on screen, for the show. Also in OBS's Docks menu."));
+			mfdText("Dialog.ShowDesk.Tip", "The show screen on your desktop. Also in OBS's Docks menu."));
 		z1_btn_show_desk->setCursor(Qt::PointingHandCursor);
 		z1_btn_show_desk->setStyleSheet(z1_btn_style);
 		z1_lay->addWidget(z1_btn_show_desk);
@@ -814,12 +818,7 @@ private:
 			const auto chosen_prof =
 				static_cast<enum mfd_controller_profile>(zone1_profile_combo_->currentData().toInt());
 			z1_change_panel_->hide();
-			if (chosen_prof == snap_.active_profile) {
-				return; /* picking the layout already in use must not touch the strips */
-			}
-			mfd_engine_select_profile(eng_, chosen_prof, false);
-			last_adv_topology_rev_ = ~0ULL;
-			refresh_from_engine();
+			choose_layout(chosen_prof);
 		});
 		connect(z1_btn_show_ctrl_, &QPushButton::clicked, this, [this]() { open_controller_svg_view(); });
 
@@ -1057,6 +1056,7 @@ private:
 		auto *btn_reconnect = new QPushButton(mfdText("Dialog.Reconnect", "Reconnect"), adv_tab);
 		btn_reconnect->setObjectName(QStringLiteral("mfdAdvReconnectBtn"));
 		top_bar->addWidget(btn_reconnect);
+		adv_btn_reconnect_ = btn_reconnect; /* shown only when there is something to reconnect */
 
 		top_bar->addSpacing(8);
 		auto *lbl_prof = new QLabel(mfdText("Dialog.Layout", "Layout:"), adv_tab);
@@ -1263,12 +1263,7 @@ private:
 		connect(profile_combo_, QOverload<int>::of(&QComboBox::activated), this, [this](int) {
 			const auto chosen_prof =
 				static_cast<enum mfd_controller_profile>(profile_combo_->currentData().toInt());
-			if (chosen_prof == snap_.active_profile) {
-				return; /* picking the layout already in use must not touch the strips */
-			}
-			mfd_engine_select_profile(eng_, chosen_prof, false);
-			last_adv_topology_rev_ = ~0ULL;
-			refresh_from_engine();
+			choose_layout(chosen_prof);
 		});
 
 		connect(btn_defaults_, &QPushButton::clicked, this, [this]() {
@@ -1290,6 +1285,8 @@ private:
 					     : mfdText("Dialog.Reset.Yes", "Reset"))) {
 				return;
 			}
+			/* a layout picked by hand: its desk is expected (Generic names none) */
+			mfd_engine_set_layout_chosen(eng_, chosen_prof != MFD_PROFILE_GENERIC);
 			mfd_engine_select_profile(eng_, chosen_prof, true);
 			last_adv_topology_rev_ = ~0ULL;
 			refresh_from_engine();
@@ -1362,6 +1359,21 @@ private:
 			cb->addItem(name, static_cast<int>(def->id));
 		}
 		cb->blockSignals(false);
+	}
+
+	/* A layout picked in a Layout list: a choice by hand, so its desk is expected from now on (onboarding v2,
+	 * decision 6), even when it is the layout already in use (that must not touch the strips). */
+	void choose_layout(enum mfd_controller_profile chosen_prof)
+	{
+		mfd_engine_set_layout_chosen(eng_, chosen_prof != MFD_PROFILE_GENERIC);
+		if (chosen_prof == snap_.active_profile) {
+			mfd_engine_save_global_config(eng_);
+			refresh_from_engine();
+			return;
+		}
+		mfd_engine_select_profile(eng_, chosen_prof, false);
+		last_adv_topology_rev_ = ~0ULL;
+		refresh_from_engine();
 	}
 
 	void apply_controller_selection(const QString &chosen_port)
@@ -1521,23 +1533,29 @@ private:
 	void refresh_strips_tab()
 	{
 		struct mfd_ui_controller_presentation ctrl;
-		mfd_ui_format_controller_status(snap_.midi_connected, snap_.configured_device_name,
-						snap_.opened_device_name, snap_.midi_error_kind, &ctrl);
+		mfd_ui_controller_status_for_snapshot(snap_, &ctrl);
 
 		z1_name_label_->setText(mfdFill(mfdText("Dialog.Controller.Name", "Controller: %1"),
 						{QString::fromUtf8(ctrl.display_name)}));
 		const QString dot_css = ctrl.dot_green ? QStringLiteral("color: #22c55e; font-size: 14px;")
+					: ctrl.neutral ? QStringLiteral("color: #64748b; font-size: 14px;")
 						       : QStringLiteral("color: #ef4444; font-size: 14px;");
 		if (z1_dot_label_->styleSheet() != dot_css) { /* refreshed up to 30 Hz while the desk dock is shown */
 			z1_dot_label_->setStyleSheet(dot_css);
 		}
 		z1_status_label_->setText(QString::fromUtf8(ctrl.status_sentence));
 		const QString status_css = ctrl.dot_green ? QStringLiteral("color: #6ee7b7; font-weight: bold;")
+					   : ctrl.neutral ? QStringLiteral("color: #94a3b8;")
 							  : QStringLiteral("color: #fca5a5; font-weight: bold;");
 		if (z1_status_label_->styleSheet() != status_css) {
 			z1_status_label_->setStyleSheet(status_css);
 		}
 		z1_btn_reconnect_->setVisible(ctrl.show_reconnect);
+		/* red only for a warning; a controller said quietly (a controller app drives the show) gets a quiet button */
+		const QString reconnect_css = ctrl.neutral ? z1_btn_neutral_css_ : z1_btn_alert_css_;
+		if (z1_btn_reconnect_->styleSheet() != reconnect_css) {
+			z1_btn_reconnect_->setStyleSheet(reconnect_css);
+		}
 
 		const struct mfd_controller_profile_def *pdef = mfd_profile_get_def(snap_.active_profile);
 		if (zone1_profile_combo_ &&
@@ -2023,9 +2041,11 @@ private:
 		}
 
 		struct mfd_ui_controller_presentation ctrl;
-		mfd_ui_format_controller_status(snap_.midi_connected, snap_.configured_device_name,
-						snap_.opened_device_name, snap_.midi_error_kind, &ctrl);
+		mfd_ui_controller_status_for_snapshot(snap_, &ctrl);
 
+		if (adv_btn_reconnect_) {
+			adv_btn_reconnect_->setVisible(ctrl.show_reconnect);
+		}
 		if (ctrl.dot_green) {
 			set_label_text_and_style(
 				conn_status_label_,
@@ -2033,6 +2053,18 @@ private:
 					{QString::fromUtf8(ctrl.display_name)}),
 				QStringLiteral("QLabel { background-color: #064e3b; color: #6ee7b7; padding: 4px 10px; "
 					       "border: 1px solid #10b981; border-radius: 4px; font-weight: bold; }"));
+			if (!adv_edit_error_.isEmpty()) {
+				banner_label_->setText(adv_edit_error_);
+				banner_label_->show();
+			} else {
+				banner_label_->hide();
+			}
+		} else if (ctrl.neutral) {
+			/* no MIDI controller chosen or used before: said plainly, not as a fault */
+			set_label_text_and_style(
+				conn_status_label_, QString::fromUtf8(ctrl.status_sentence),
+				QStringLiteral("QLabel { background-color: #1e293b; color: #cbd5e1; padding: 4px 10px; "
+					       "border: 1px solid #334155; border-radius: 4px; }"));
 			if (!adv_edit_error_.isEmpty()) {
 				banner_label_->setText(adv_edit_error_);
 				banner_label_->show();
@@ -2241,6 +2273,9 @@ private:
 	QLabel *z1_status_label_ = nullptr;
 	QLabel *z1_beta_badge_ = nullptr;
 	QPushButton *z1_btn_reconnect_ = nullptr;
+	QPushButton *adv_btn_reconnect_ = nullptr;
+	QString z1_btn_alert_css_;   /* the Strips tab's Reconnect as a warning */
+	QString z1_btn_neutral_css_; /* ... and said quietly */
 	QWidget *z1_change_panel_ = nullptr;
 	QComboBox *zone1_device_combo_ = nullptr;
 	QComboBox *zone1_profile_combo_ = nullptr;

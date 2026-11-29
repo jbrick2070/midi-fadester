@@ -81,6 +81,10 @@ target_sources(
     src/core/slot-messages.c
     src/core/mfd-text.h
     src/core/mfd-text.c
+    src/core/presence.h
+    src/core/presence.c
+    src/core/help-url.h
+    src/core/help-url.c
     src/midi/winmm-device.h
     src/obs/mfd-layer-filter.h
     src/obs/mfd-layer-filter.c

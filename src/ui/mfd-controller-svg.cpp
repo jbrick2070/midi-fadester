@@ -230,6 +230,22 @@ void mfd_ui_strip_presentation_from_slot(int idx, const struct mfd_fader_slot &s
 	mfd_ui_format_strip_presentation(&in, out);
 }
 
+void mfd_ui_controller_status_for_snapshot(const struct mfd_ui_snapshot &snap,
+					   struct mfd_ui_controller_presentation *out)
+{
+	struct mfd_ui_midi_expect_in in = {};
+	in.connected = snap.midi_connected;
+	in.opened_name = snap.opened_device_name;
+	in.configured_name = snap.configured_device_name;
+	in.last_name = snap.last_device_name;
+	in.layout_chosen = snap.layout_chosen;
+	in.layout = (int)snap.active_profile;
+	in.controller_app_present = snap.presence_mask != 0U;
+	in.error_kind = snap.midi_connected ? MFD_WINMM_OK : snap.midi_error_kind;
+	in.error_device_name = snap.midi_error_device_name;
+	mfd_ui_format_controller_for_midi(&in, out); /* the dock's rule, presence included */
+}
+
 QByteArray mfd_make_controller_desk_svg(const struct mfd_ui_snapshot &snap)
 {
 	const struct mfd_controller_profile_def *def = mfd_profile_get_def(snap.active_profile);
@@ -240,8 +256,7 @@ QByteArray mfd_make_controller_desk_svg(const struct mfd_ui_snapshot &snap)
 	const QString font = QString::fromLatin1(k_font);
 
 	struct mfd_ui_controller_presentation ctrl;
-	mfd_ui_format_controller_status(snap.midi_connected, snap.configured_device_name, snap.opened_device_name,
-					snap.midi_error_kind, &ctrl);
+	mfd_ui_controller_status_for_snapshot(snap, &ctrl);
 
 	QString svg;
 	svg.reserve(20480);
@@ -263,7 +278,9 @@ QByteArray mfd_make_controller_desk_svg(const struct mfd_ui_snapshot &snap)
 	const QString header_title =
 		elide_px(QString::fromUtf8(mfd_profile_ui_display_name(def)), 18, true, title_max_px);
 	const int status_cx = std::max(388, 52 + text_px(header_title, 18, true) + 14);
-	const QString dot_hex = ctrl.dot_green ? QStringLiteral("#22c55e") : QStringLiteral("#ef4444");
+	const QString dot_hex = ctrl.dot_green ? QStringLiteral("#22c55e")
+				: ctrl.neutral ? QStringLiteral("#64748b")
+					       : QStringLiteral("#ef4444");
 	const int status_right = is_beta ? (942 - badge_w - 12) : 942;
 	const QString status_txt = elide_px(QString::fromUtf8(ctrl.status_sentence), 13, false,
 					    std::max(40, status_right - (status_cx + 15)));

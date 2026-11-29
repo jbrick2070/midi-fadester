@@ -7,7 +7,10 @@
 #include "ui/mfd-desk-dock.hpp"
 
 #include "core/apc40-palette.h"
+#include "core/help-url.h"
+#include "core/presence.h"
 #include "core/takeover.h"
+#include "core/ui-sentences.h"
 #include "core/vj-pads.h"
 #include "obs/mfd-blackout.h"
 #include "obs/mfd-engine.h"
@@ -22,6 +25,7 @@
 #include <QColor>
 #include <QDial>
 #include <QDialog>
+#include <QDesktopServices>
 #include <QDockWidget>
 #include <QElapsedTimer>
 #include <QWheelEvent>
@@ -40,6 +44,7 @@
 #include <QScrollArea>
 #include <QProgressBar>
 #include <QPushButton>
+#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -465,6 +470,7 @@ private:
 	void paintButton(QPushButton *b, uint32_t rgb, bool enabled);
 	void applyFontSizes();
 	void showHelp();
+	void openHelp();
 	QPushButton *help_btn_ = nullptr;
 	QPushButton *gear_btn_ = nullptr;
 	QPointer<QDialog> help_;
@@ -480,6 +486,7 @@ private:
 	QPushButton *reconnect_ = nullptr;
 	QPushButton *turn_on_ = nullptr; /* the pads, when they are switched off in the settings */
 	QLabel *status_ = nullptr;
+	QLabel *presence_ = nullptr; /* "Stream Deck connected": the controller apps that said hello */
 	QLabel *studio_note_ = nullptr;
 	QPushButton *studio_btn_ = nullptr;
 	QWidget *grid_box_ = nullptr; /* the pad grid: hidden while the pads cannot work for a lasting reason */
@@ -571,11 +578,13 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	title_row->setSpacing(4);
 	title_row->addWidget(title_, 1);
 	/* the only guide to the pads, where the pads are (it used to be three paragraphs on the Advanced tab) */
-	help_btn_ = makeButton(mfdText("Desk.Help.Title", "What the pads do"), kButtonHeight, kButtonHeight);
+	help_btn_ = makeButton(mfd_help_desk_web_live() ? mfdText("Desk.HelpTip", "Help for the Fadester Desk")
+							: mfdText("Desk.Help.Title", "What the pads do"),
+			       kButtonHeight, kButtonHeight);
 	help_btn_->setObjectName(QStringLiteral("mfdDeskHelpBtn"));
 	help_btn_->setText(QStringLiteral("?"));
 	help_btn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
-	connect(help_btn_, &QPushButton::clicked, this, [this]() { showHelp(); });
+	connect(help_btn_, &QPushButton::clicked, this, [this]() { openHelp(); });
 	title_row->addWidget(help_btn_);
 	/* the way from the show screen to the settings (it used to be the Tools menu only) */
 	gear_btn_ = makeButton(mfdText("Desk.Settings", "Midi Fadester settings"), kButtonHeight, kButtonHeight);
@@ -621,16 +630,26 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 		refresh();
 	});
 	status_row->addWidget(turn_on_);
-	reconnect_ = makeButton(mfdText("Desk.ReconnectTip", "Look for the APC40 mkII again"), 80, kButtonHeight);
+	reconnect_ =
+		makeButton(mfdText("Desk.ReconnectMidiTip", "Look for the MIDI controller again"), 80, kButtonHeight);
 	reconnect_->setObjectName(QStringLiteral("mfdDeskReconnect"));
 	reconnect_->setText(mfdText("Desk.Reconnect", "Reconnect"));
 	reconnect_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
 	connect(reconnect_, &QPushButton::clicked, this, [this]() {
-		mfd_engine_poll_midi_health_on_ui_thread(eng_);
+		/* as the settings window's Reconnect: open the configured port (Auto-Detect included) again, also one that
+		 * was busy (a rescan alone skips a busy port on Auto-Detect) */
+		mfd_engine_reconnect_midi(eng_, nullptr);
 		refresh();
 	});
 	status_row->addWidget(reconnect_);
 	root->addLayout(status_row);
+	/* one quiet line: the controller apps connected to OBS (vendor request "presence") */
+	presence_ = new QLabel(this);
+	presence_->setObjectName(QStringLiteral("mfdDeskPresence"));
+	presence_->setWordWrap(true);
+	presence_->setStyleSheet(QStringLiteral("color: #94a3b8;"));
+	presence_->hide();
+	root->addWidget(presence_);
 
 	/* Studio Mode off: said in words, with the button that turns it on (U1-07). Its own row: the status line above
 	 * is shared with messages that stand for a few seconds. */
@@ -977,6 +996,20 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	refresh();
 }
 
+/* The "?" button: the help home's Fadester Desk page once it is online (mfd_help_desk_web_live), the dock's own guide
+ * until then, and whenever the browser cannot be opened. */
+void MfdDeskDock::openHelp()
+{
+	if (mfd_help_desk_web_live()) {
+		char url[256];
+		mfd_help_desk_url(obs_get_locale(), url, sizeof(url));
+		if (QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)))) {
+			return;
+		}
+	}
+	showHelp();
+}
+
 /* What the pads do: the dock's own guide, opened by its "?" button. One window, raised when it is already open. */
 void MfdDeskDock::showHelp()
 {
@@ -1245,10 +1278,40 @@ void MfdDeskDock::refresh()
 	double beat_pos = vs_loaded_ && beat_index > 0 ? (double)beat_index + beat_phase
 						       : (double)clock_.elapsed() / 1000.0 * (bpm_value_ / 60.0);
 
+	/* the MIDI side for any controller, or none: the real device's name, a neutral "none selected", or a missing
+	 * device only when one is expected (onboarding v2, decision 6) */
+	const unsigned apps = view_.presence_mask;
+	struct mfd_ui_midi_expect_in midi_in = {};
+	midi_in.connected = view_.midi_connected;
+	midi_in.opened_name = view_.midi_opened_name;
+	midi_in.configured_name = view_.midi_configured_name;
+	midi_in.last_name = view_.midi_last_name;
+	midi_in.layout_chosen = view_.layout_chosen;
+	midi_in.layout = view_.active_profile;
+	midi_in.controller_app_present = apps != 0U;
+	midi_in.error_kind = view_.midi_error_kind;
+	midi_in.error_device_name = view_.midi_error_device_name;
+	struct mfd_ui_midi_status midi = {};
+	mfd_ui_format_midi_status(&midi_in, &midi);
+	const bool midi_warn = midi.tone == MFD_UI_MIDI_TONE_WARN;
 	setLabel(title_, mfdFill(mfdText("Desk.Title", "%2 \xC2\xB7 Midi Fadester %1"),
-				 {QString::fromUtf8(PLUGIN_VERSION),
-				  view_.desk_connected ? mfdText("Desk.DeskOn", "APC40 mkII connected")
-						       : mfdText("Desk.DeskOff", "no APC40 mkII")}));
+				 {QString::fromUtf8(PLUGIN_VERSION), QString::fromUtf8(midi.line)}));
+	{
+		QStringList present;
+		if (apps & (1U << MFD_PRESENCE_STREAMDECK)) {
+			present << mfdText("Desk.Presence.StreamDeck", "Stream Deck connected");
+		}
+		if (apps & (1U << MFD_PRESENCE_OPENDECK)) {
+			present << mfdText("Desk.Presence.OpenDeck", "OpenDeck connected");
+		}
+		if (apps & (1U << MFD_PRESENCE_COMPANION)) {
+			present << mfdText("Desk.Presence.Companion", "Fadester Companion connected");
+		}
+		setLabel(presence_, present.join(QString::fromUtf8(" \xC2\xB7 ")));
+		if (presence_->isHidden() == !present.isEmpty()) {
+			presence_->setVisible(!present.isEmpty());
+		}
+	}
 
 	bool pads_on = view_.finished_loading && view_.pads == MFD_DESK_PADS_ON && !view_.learn_or_setup;
 	/* The pads cannot work until the user changes something (no APC40, pads switched off, another layout): the grid
@@ -1521,7 +1584,27 @@ void MfdDeskDock::refresh()
 	if (!view_.finished_loading) {
 		why = mfdText("Desk.Loading", "Loading\xE2\x80\xA6");
 	} else if (view_.pads == MFD_DESK_PADS_NO_APC40) {
-		why = mfdText("Desk.WhyNoDesk", "Connect the APC40 mkII to use the pads.");
+		if (view_.midi_connected) {
+			/* another controller works: only the pad grid is the APC40's */
+			why = mfdText("Desk.WhyPadsApc40",
+				      "The pad grid is for the APC40 mkII. Everything else here works "
+				      "with your controller.");
+		} else if (midi.port_trouble) {
+			/* the port is there but busy or failing: the settings window's own sentence */
+			char device_error[320] = {0};
+			mfd_ui_format_device_error(view_.midi_error_kind, view_.midi_error_operation,
+						   view_.midi_error_code, view_.midi_error_device_name, device_error,
+						   sizeof(device_error));
+			why = QString::fromUtf8(device_error);
+		} else if (midi_warn) {
+			why = midi.device[0] != '\0'
+				      ? mfdFill(mfdText("Desk.WhyMidiMissing",
+							"Plug in %1, then click Reconnect on the right."),
+						{QString::fromUtf8(midi.device)})
+				      : mfdText("Desk.WhyMidiMissingUnnamed",
+						"Plug in your MIDI controller, then click Reconnect on the right.");
+		}
+		/* nothing expected, or a device used before while a controller app drives the show: the title says it */
 	} else if (view_.pads == MFD_DESK_PADS_BUTTONS_OFF) {
 		why = mfdText("Desk.WhyOff", "The APC40 pads are turned off.");
 	} else if (view_.pads == MFD_DESK_PADS_OTHER_PROFILE) {
@@ -1534,14 +1617,19 @@ void MfdDeskDock::refresh()
 	} else if (view_.studio_mode && !view_.take_ready) {
 		why = no_fade; /* Studio Mode off has its own row, with its button */
 	}
-	bool lost = view_.finished_loading && view_.pads == MFD_DESK_PADS_NO_APC40;
+	/* Reconnect only for a device that is expected and missing; yellow only when that is worth a warning */
+	bool lost = view_.finished_loading && !view_.midi_connected && midi.show_reconnect;
 	bool off = view_.finished_loading && view_.pads == MFD_DESK_PADS_BUTTONS_OFF;
 	reconnect_->setVisible(lost);
 	turn_on_->setVisible(off);
-	paintButton(reconnect_, 0xFBBF24U, true);
+	paintButton(reconnect_, midi_warn ? 0xFBBF24U : 0x64748BU, true);
 	paintButton(turn_on_, 0xFBBF24U, true);
+	/* yellow for what the user can act on with an APC40 there (pads off, another layout) or an expected device */
+	const bool warn_line = view_.finished_loading &&
+			       (view_.pads == MFD_DESK_PADS_BUTTONS_OFF || view_.pads == MFD_DESK_PADS_OTHER_PROFILE ||
+				(view_.pads == MFD_DESK_PADS_NO_APC40 && !view_.midi_connected && midi_warn));
 	setCss(status_,
-	       pads_gone ? QStringLiteral("color: #fde68a; font-weight: bold;") : QStringLiteral("color: #94a3b8;"));
+	       warn_line ? QStringLiteral("color: #fde68a; font-weight: bold;") : QStringLiteral("color: #94a3b8;"));
 	bool fresh_message = !status_is_reason_ && status_over_reason_ && status_age_.isValid() &&
 			     status_age_.elapsed() <=
 				     4000;      /* "cannot act now" gives way to the reason that explains it */

@@ -124,6 +124,32 @@ static int check_marked_sentences(void)
 		mfd_ui_format_device_error(kinds[k], MFD_WINMM_OP_START, 4U, "", out, sizeof(out));
 		REQUIRE(is_marked(out));
 	}
+	mfd_ui_format_controller_status_ex(false, "", "", MFD_WINMM_ERR_NO_DEVICES, false, NULL, &ctrl);
+	REQUIRE(ctrl.neutral && is_marked(ctrl.status_sentence) && is_marked(ctrl.display_name));
+	{
+		struct mfd_ui_midi_expect_in mi = {0};
+		struct mfd_ui_midi_status ms;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(is_marked(ms.line));
+		mi.connected = true;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(is_marked(ms.line));
+		mi.opened_name = "Akai MIDImix";
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(is_marked(ms.line));
+		mi.connected = false;
+		mi.layout_chosen = true;
+		mi.layout = (int)MFD_PROFILE_GENERIC;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(is_marked(ms.line));
+		mi.error_kind = MFD_WINMM_ERR_BUSY_ALLOCATED; /* busy, no name: the unnamed line */
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(is_marked(ms.line));
+		mi.error_kind = MFD_WINMM_OK;
+		mi.last_name = "Akai MIDImix";
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(is_marked(ms.line));
+	}
 
 	/* strips: every target, named and unnamed, in each state */
 	const enum mfd_target_type targets[] = {MFD_TARGET_UNASSIGNED,     MFD_TARGET_TBAR,
@@ -370,6 +396,171 @@ int main(void)
 	mfd_ui_format_controller_status(false, "APC40 mkII", "", MFD_WINMM_ERR_OPEN_FAILED, &ctrl);
 	REQUIRE(strcmp(ctrl.status_sentence,
 		       "Could not open APC40 mkII. Unplug and replug it, then press Reconnect.") == 0);
+
+	/* 2a. Any controller, or none (onboarding v2, decision 6): nothing expected is neutral, not a fault */
+	mfd_ui_format_controller_status_ex(false, "", "", MFD_WINMM_ERR_NO_DEVICES, false, NULL, &ctrl);
+	REQUIRE(ctrl.neutral && !ctrl.dot_green && !ctrl.show_reconnect);
+	REQUIRE(strcmp(ctrl.status_sentence, "No MIDI controller selected") == 0);
+	REQUIRE(strcmp(ctrl.display_name, "None") == 0);
+	mfd_ui_format_controller_status_ex(false, "", "", MFD_WINMM_OK, false, NULL, &ctrl);
+	REQUIRE(ctrl.neutral && !ctrl.show_reconnect);
+	/* a port that is there but busy or failing is still said, even with nothing expected */
+	mfd_ui_format_controller_status_ex(false, "", "", MFD_WINMM_ERR_BUSY_ALLOCATED, false, NULL, &ctrl);
+	REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
+	mfd_ui_format_controller_status_ex(false, "", "", MFD_WINMM_ERR_OPEN_FAILED, false, NULL, &ctrl);
+	REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
+	/* a chosen port is always expected */
+	mfd_ui_format_controller_status_ex(false, "Akai MIDImix", "", MFD_WINMM_ERR_CONFIGURED_NOT_FOUND, false, NULL,
+					   &ctrl);
+	REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
+	REQUIRE(strcmp(ctrl.status_sentence, "Akai MIDImix not found. Plug it in, then press Reconnect.") == 0);
+	/* a device used before, by name, though Auto-Detect found nothing at all */
+	mfd_ui_format_controller_status_ex(false, "", "", MFD_WINMM_ERR_NO_DEVICES, true, "nanoKONTROL2", &ctrl);
+	REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
+	REQUIRE(strcmp(ctrl.display_name, "nanoKONTROL2") == 0);
+	REQUIRE(strcmp(ctrl.status_sentence, "nanoKONTROL2 not found. Plug it in, then press Reconnect.") == 0);
+	/* connected: the real device's name, whatever was expected */
+	mfd_ui_format_controller_status_ex(true, "", "Launch Control XL", MFD_WINMM_OK, false, NULL, &ctrl);
+	REQUIRE(ctrl.dot_green && !ctrl.neutral && strcmp(ctrl.display_name, "Launch Control XL") == 0);
+
+	{
+		struct mfd_ui_midi_expect_in mi = {0};
+		struct mfd_ui_midi_status ms;
+		/* nothing chosen, nothing used: neutral, no Reconnect, and never an APC40 */
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_NEUTRAL && !ms.expected && !ms.show_reconnect);
+		REQUIRE(strcmp(ms.line, "No MIDI controller selected") == 0 && ms.device[0] == '\0');
+		mi.controller_app_present = true;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_NEUTRAL && !ms.show_reconnect);
+		/* open: the real name */
+		mi.connected = true;
+		mi.opened_name = "Akai MIDImix";
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_OK && !ms.show_reconnect);
+		REQUIRE(strcmp(ms.line, "Akai MIDImix connected") == 0);
+		mi.opened_name = "";
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(strcmp(ms.line, "MIDI controller connected") == 0);
+		/* used before, gone: a warning, unless a controller app drives the show (then quiet, Reconnect kept) */
+		mi.connected = false;
+		mi.last_name = "nanoKONTROL2";
+		mi.controller_app_present = false;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN && ms.expected && !ms.explicit_expected && ms.show_reconnect);
+		REQUIRE(strcmp(ms.line, "nanoKONTROL2 not connected") == 0 && strcmp(ms.device, "nanoKONTROL2") == 0);
+		mi.controller_app_present = true;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_NEUTRAL && ms.show_reconnect);
+		/* a chosen port warns even with a controller app present, and it is the name said */
+		mi.configured_name = "Akai MIDImix";
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN && ms.explicit_expected);
+		REQUIRE(strcmp(ms.line, "Akai MIDImix not connected") == 0);
+		/* a layout picked on purpose: its desk's name when no port is known */
+		mi.configured_name = "";
+		mi.last_name = "";
+		mi.layout_chosen = true;
+		mi.layout = (int)MFD_PROFILE_KORG_NANOKONTROL2;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN && ms.explicit_expected && ms.show_reconnect);
+		REQUIRE(strstr(ms.line, "not connected") != NULL && strstr(ms.line, "nanoKONTROL2") != NULL);
+		/* the Generic layout is for any desk: picked alone it expects none */
+		mi.layout = (int)MFD_PROFILE_GENERIC;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_NEUTRAL && !ms.expected && !ms.show_reconnect);
+		REQUIRE(strcmp(ms.line, "No MIDI controller selected") == 0);
+		/* ... but with a port used before it is that port */
+		mi.last_name = "Akai MIDImix";
+		mi.controller_app_present = false;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN && !ms.explicit_expected);
+		REQUIRE(strcmp(ms.line, "Akai MIDImix not connected") == 0);
+		/* a busy or failing port on a fresh install (nothing chosen, nothing used): a warning with its name */
+		mi.last_name = "";
+		mi.layout_chosen = false;
+		mi.controller_app_present = true;
+		mi.error_kind = MFD_WINMM_ERR_BUSY_ALLOCATED;
+		mi.error_device_name = "Launch Control XL";
+		/* ... with a controller app connected and nothing chosen or used: said quietly, Reconnect kept */
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_NEUTRAL && ms.port_trouble && ms.expected && ms.show_reconnect);
+		REQUIRE(strcmp(ms.line, "Launch Control XL not connected") == 0);
+		/* ... with no controller app: the warning */
+		mi.controller_app_present = false;
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN && ms.port_trouble && ms.show_reconnect);
+		/* ... and with that port used before, a warning even with an app connected */
+		mi.controller_app_present = true;
+		mi.last_name = "Launch Control XL";
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN);
+		mi.last_name = "";
+		mi.controller_app_present = false;
+		mi.error_kind = MFD_WINMM_ERR_OPEN_FAILED;
+		mi.error_device_name = "";
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_WARN && strcmp(ms.line, "MIDI controller not connected") == 0);
+		mi.error_kind = MFD_WINMM_ERR_NO_DEVICES; /* no device at all is not port trouble */
+		mfd_ui_format_midi_status(&mi, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_NEUTRAL && !ms.port_trouble);
+		mfd_ui_format_midi_status(NULL, &ms);
+		REQUIRE(ms.tone == MFD_UI_MIDI_TONE_NEUTRAL);
+	}
+
+	/* 2a-bis. The settings window and the controller window follow the dock's rule, presence included */
+	{
+		struct mfd_ui_midi_expect_in mi = {0};
+		mi.error_kind = MFD_WINMM_ERR_NO_DEVICES;
+		mfd_ui_format_controller_for_midi(&mi, &ctrl);
+		REQUIRE(ctrl.neutral && !ctrl.show_reconnect &&
+			strcmp(ctrl.status_sentence, "No MIDI controller selected") == 0);
+		/* used before, a controller app present: grey, its name, Reconnect kept */
+		mi.last_name = "nanoKONTROL2";
+		mi.controller_app_present = true;
+		mfd_ui_format_controller_for_midi(&mi, &ctrl);
+		REQUIRE(ctrl.neutral && ctrl.show_reconnect && !ctrl.dot_green);
+		REQUIRE(strcmp(ctrl.status_sentence, "nanoKONTROL2 not connected") == 0);
+		REQUIRE(strcmp(ctrl.display_name, "nanoKONTROL2") == 0);
+		/* ... without one: the usual warning */
+		mi.controller_app_present = false;
+		mfd_ui_format_controller_for_midi(&mi, &ctrl);
+		REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
+		REQUIRE(strcmp(ctrl.status_sentence, "nanoKONTROL2 not found. Plug it in, then press Reconnect.") == 0);
+		/* a chosen port warns even with an app present */
+		mi.controller_app_present = true;
+		mi.configured_name = "Akai MIDImix";
+		mi.error_kind = MFD_WINMM_ERR_CONFIGURED_NOT_FOUND;
+		mfd_ui_format_controller_for_midi(&mi, &ctrl);
+		REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
+		/* a busy port with nothing expected and an app connected: its own sentence, in grey, Reconnect kept */
+		mi.configured_name = "";
+		mi.last_name = "";
+		mi.error_kind = MFD_WINMM_ERR_BUSY_ALLOCATED;
+		mi.error_device_name = "Launch Control XL";
+		mfd_ui_format_controller_for_midi(&mi, &ctrl);
+		REQUIRE(ctrl.neutral && ctrl.show_reconnect);
+		REQUIRE(strcmp(ctrl.status_sentence,
+			       "Another program has the Launch Control XL open. Close it, then press Reconnect.") == 0);
+		/* ... and without an app: the warning */
+		mi.controller_app_present = false;
+		mfd_ui_format_controller_for_midi(&mi, &ctrl);
+		REQUIRE(!ctrl.neutral && ctrl.show_reconnect);
+		REQUIRE(strcmp(ctrl.status_sentence,
+			       "Another program has the Launch Control XL open. Close it, then press Reconnect.") == 0);
+		mi.controller_app_present = true;
+		/* connected */
+		mi.connected = true;
+		mi.opened_name = "Launch Control XL";
+		mi.error_kind = MFD_WINMM_OK;
+		mfd_ui_format_controller_for_midi(&mi, &ctrl);
+		REQUIRE(ctrl.dot_green && !ctrl.neutral && !ctrl.show_reconnect);
+		mfd_ui_format_controller_for_midi(NULL, &ctrl);
+		REQUIRE(ctrl.neutral);
+	}
+	/* expected, unnamed, no error recorded: the plain "plug one in", not "could not open" */
+	mfd_ui_format_controller_status_ex(false, "", "", MFD_WINMM_OK, true, NULL, &ctrl);
+	REQUIRE(strcmp(ctrl.status_sentence, "No MIDI controller found. Plug one in.") == 0);
 
 	/* 2b. The Advanced banner says a device error in the controller bar's words, with no WinMM code */
 	char dev_err[320];

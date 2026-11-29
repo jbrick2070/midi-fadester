@@ -16,6 +16,7 @@
 #include "core/midi-types.h"
 #include "core/midi-queue.h"
 #include "core/midi-parser.h"
+#include "core/presence.h"
 #include "core/smoother.h"
 #include "core/takeover.h"
 #include "core/tbar-logic.h"
@@ -319,6 +320,9 @@ struct mfd_ui_snapshot {
 	struct mfd_midi_decoded last_midi_decoded;
 	int last_moved_slot_index;
 	uint32_t midi_dropped_count;
+	char last_device_name[MFD_MIDI_DEV_NAME_MAX]; /* the last MIDI port that opened, in any session ("" = none) */
+	bool layout_chosen;                           /* the user picked a controller layout */
+	unsigned presence_mask; /* controller apps present now: bit (1 << enum mfd_presence_app) */
 	struct mfd_setup_session setup;
 	struct mfd_fader_slot slots[MFD_MAX_FADER_SLOTS];
 };
@@ -530,6 +534,14 @@ struct mfd_engine {
 	bool midi_disconnect_handled;
 
 	char configured_device_name[MFD_MIDI_DEV_NAME_MAX];
+	/* The last MIDI port that opened, kept in the settings file: a device used before is "expected", so its absence
+	 * is worth saying (onboarding v2, decision 6). "" until a port has opened once. */
+	char last_device_name[MFD_MIDI_DEV_NAME_MAX];
+	/* The user picked a controller layout (Change controller, Reset to a layout, obs-websocket load_profile). */
+	bool layout_chosen;
+	/* Controller apps that said hello over obs-websocket (vendor request "presence"), under the engine lock. */
+	struct mfd_presence presence;
+	unsigned presence_mask_seen; /* the mask the UI was last told about: a change (arrival, expiry) repaints it */
 	char active_profile_name[MFD_PROFILE_NAME_MAX];
 	float smooth_tau_ms;
 	bool tbar_bidirectional_flip;
@@ -667,6 +679,7 @@ void mfd_engine_report_scene_graph_change(struct mfd_engine *eng, enum mfd_graph
 size_t mfd_engine_process_scene_graph_changes(struct mfd_engine *eng);
 /* Drops every queued change (scene collection change, cleanup and exit). */
 void mfd_engine_discard_scene_graph_changes(struct mfd_engine *eng);
+#ifdef MFD_ENGINE_TEST_HOOKS /* defined for the test programs only (tests/CMakeLists.txt): never in the plugin */
 /* Tests: connect the libobs signal callbacks to a test signal handler, as they are connected to OBS's own. */
 void mfd_engine_connect_signal_callbacks_for_test(struct mfd_engine *eng, signal_handler_t *sh);
 /* Tests: run the frontend event callback (event is an enum obs_frontend_event). */
@@ -674,8 +687,11 @@ void mfd_engine_frontend_event_for_test(struct mfd_engine *eng, int event);
 /* Tests: write and read the strips as global.json and the scene collection keep them. */
 void mfd_engine_serialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root);
 void mfd_engine_deserialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root);
+/* Tests: a port opening (or failing to), as the reconnect paths store it. */
+void mfd_engine_install_midi_device_for_test(struct mfd_engine *eng, const struct mfd_winmm_device *fresh);
 /* Tests: the scene-collection save callback (saving true: write; false: read). */
 void mfd_engine_collection_save_callback_for_test(struct mfd_engine *eng, obs_data_t *save_data, bool saving);
+#endif
 void mfd_engine_bump_slot_rev(struct mfd_engine *eng, int slot_index);
 
 void mfd_engine_set_ui_notify_fn(struct mfd_engine *eng, mfd_ui_notify_fn fn, void *user_data);
@@ -800,11 +816,35 @@ struct mfd_desk_view {
 	bool blackout;        /* Program black or fading to or from black */
 	int blackout_failure; /* enum mfd_blackout_failure: why the last blackout asked for is not on air (F-13) */
 	bool video_controls;  /* show the video speed rows (the Advanced tab's switch) */
+	/* the MIDI side, said for any controller or none (mfd_ui_format_midi_status) */
+	bool midi_connected;
+	char midi_opened_name[MFD_MIDI_DEV_NAME_MAX];
+	char midi_configured_name[MFD_MIDI_DEV_NAME_MAX];
+	char midi_last_name[MFD_MIDI_DEV_NAME_MAX];
+	bool layout_chosen;
+	int active_profile;                        /* enum mfd_controller_profile */
+	unsigned presence_mask;                    /* controller apps present now: bit (1 << enum mfd_presence_app) */
+	enum mfd_winmm_error_kind midi_error_kind; /* why the port is not open (a busy or failing port is said) */
+	enum mfd_winmm_operation midi_error_operation;
+	uint32_t midi_error_code;
+	char midi_error_device_name[MFD_MIDI_DEV_NAME_MAX];
 };
 
 /* A snapshot for the dock, copied under the engine lock (no OBS calls). The LEDs are worked out with Shift held when
  * dock_shift is set, so a latched dock Shift shows the Shift colours. */
 void mfd_engine_get_desk_view(struct mfd_engine *eng, bool dock_shift, struct mfd_desk_view *out);
+
+/* A controller app's hello (vendor request "presence"), already validated. Any thread; takes the engine lock. */
+void mfd_engine_note_presence(struct mfd_engine *eng, const struct mfd_presence_request *req);
+/* The same with the engine lock held. Tells the UI when the set of apps present changes. */
+void mfd_engine_note_presence_locked(struct mfd_engine *eng, const struct mfd_presence_request *req);
+/* Engine lock held: tells the UI when the set of apps present has changed (an arrival, or a hello's TTL ran out). */
+void mfd_engine_sync_presence_locked(struct mfd_engine *eng);
+/* A controller layout picked by hand (never one that followed an auto-detected desk): chosen is false for Generic
+ * MIDI, which names no desk, and clears an earlier choice. Takes the lock. */
+void mfd_engine_set_layout_chosen(struct mfd_engine *eng, bool chosen);
+/* Bit (1 << enum mfd_presence_app) for each controller app present now. Takes the engine lock. */
+unsigned mfd_engine_presence_mask(struct mfd_engine *eng);
 
 /*
  * A dock button pressed (on) or released, as the desk button at that MIDI address would be. Shift is the dock's own

@@ -614,6 +614,10 @@ static void midi_install_device_locked(struct mfd_engine *eng, const struct mfd_
 	memcpy(dst->opened_name, fresh->opened_name, sizeof(dst->opened_name));
 	memcpy(dst->last_error, fresh->last_error, sizeof(dst->last_error));
 	memcpy(dst->out_name, fresh->out_name, sizeof(dst->out_name));
+	if (fresh->is_open && fresh->opened_name[0] != '\0') {
+		/* a device used once is expected from now on: its absence is then worth saying */
+		snprintf(eng->last_device_name, sizeof(eng->last_device_name), "%s", fresh->opened_name);
+	}
 }
 
 /*
@@ -4100,6 +4104,9 @@ void mfd_engine_get_ui_snapshot(struct mfd_engine *eng, struct mfd_ui_snapshot *
 	snprintf(out->midi_error_device_name, sizeof(out->midi_error_device_name), "%s",
 		 eng->midi_dev.error_device_name);
 	snprintf(out->midi_last_error, sizeof(out->midi_last_error), "%s", eng->midi_dev.last_error);
+	snprintf(out->last_device_name, sizeof(out->last_device_name), "%s", eng->last_device_name);
+	out->layout_chosen = eng->layout_chosen;
+	out->presence_mask = mfd_presence_mask(&eng->presence, os_gettime_ns());
 	out->active_profile = mfd_engine_get_active_profile(eng);
 	const struct mfd_controller_profile_def *pdef = mfd_profile_get_def(out->active_profile);
 	out->active_profile_tier = pdef ? pdef->tier : MFD_PROFILE_TIER_CUSTOM;
@@ -7580,6 +7587,65 @@ static bool desk_owned_locked(const struct mfd_engine *eng, uint8_t channel, uin
 	return false;
 }
 
+void mfd_engine_sync_presence_locked(struct mfd_engine *eng)
+{
+	if (!eng) {
+		return;
+	}
+	const unsigned mask = mfd_presence_mask(&eng->presence, os_gettime_ns());
+	if (mask != eng->presence_mask_seen) {
+		/* the settings window and the controller window repaint on this; the dock reads it 30 times a second */
+		eng->presence_mask_seen = mask;
+		mfd_engine_mark_ui_dirty(eng, false);
+	}
+}
+
+void mfd_engine_note_presence_locked(struct mfd_engine *eng, const struct mfd_presence_request *req)
+{
+	if (!eng || !req) {
+		return;
+	}
+	if (mfd_presence_note(&eng->presence, req, os_gettime_ns())) {
+		mfd_engine_sync_presence_locked(eng); /* it has just appeared */
+	}
+}
+
+void mfd_engine_note_presence(struct mfd_engine *eng, const struct mfd_presence_request *req)
+{
+	if (!eng || !req) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	mfd_engine_note_presence_locked(eng, req);
+	mfd_engine_unlock(eng);
+}
+
+void mfd_engine_set_layout_chosen(struct mfd_engine *eng, bool chosen)
+{
+	if (!eng) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	if (eng->layout_chosen != chosen) {
+		/* true: a missing desk of this layout is worth saying. false (Generic): no desk is expected by it, so a
+		 * layout that later follows an auto-detected desk is not taken for a choice */
+		eng->layout_chosen = chosen;
+		mfd_engine_mark_ui_dirty(eng, false);
+	}
+	mfd_engine_unlock(eng);
+}
+
+unsigned mfd_engine_presence_mask(struct mfd_engine *eng)
+{
+	if (!eng) {
+		return 0U;
+	}
+	mfd_engine_lock(eng);
+	unsigned mask = mfd_presence_mask(&eng->presence, os_gettime_ns());
+	mfd_engine_unlock(eng);
+	return mask;
+}
+
 void mfd_engine_get_desk_view(struct mfd_engine *eng, bool dock_shift, struct mfd_desk_view *out)
 {
 	if (!out) {
@@ -7592,10 +7658,24 @@ void mfd_engine_get_desk_view(struct mfd_engine *eng, bool dock_shift, struct mf
 	mfd_engine_lock(eng);
 	out->finished_loading = eng->frontend_finished_loading;
 	out->desk_connected = eng->midi_dev.is_open && mfd_is_apc40_mk2_name(eng->midi_dev.opened_name);
+	/* with no APC40 open, that is the reason: switched-off APC40 pads are only worth saying with an APC40 there */
 	out->pads = vj_active(eng)         ? MFD_DESK_PADS_ON
-		    : eng->vj_disabled     ? MFD_DESK_PADS_BUTTONS_OFF
 		    : !out->desk_connected ? MFD_DESK_PADS_NO_APC40
+		    : eng->vj_disabled     ? MFD_DESK_PADS_BUTTONS_OFF
 					   : MFD_DESK_PADS_OTHER_PROFILE;
+	out->midi_connected = eng->midi_dev.is_open;
+	snprintf(out->midi_opened_name, sizeof(out->midi_opened_name), "%s",
+		 eng->midi_dev.is_open ? eng->midi_dev.opened_name : "");
+	snprintf(out->midi_configured_name, sizeof(out->midi_configured_name), "%s", eng->configured_device_name);
+	snprintf(out->midi_last_name, sizeof(out->midi_last_name), "%s", eng->last_device_name);
+	out->layout_chosen = eng->layout_chosen;
+	out->active_profile = (int)mfd_engine_get_active_profile(eng);
+	out->presence_mask = mfd_presence_mask(&eng->presence, os_gettime_ns());
+	out->midi_error_kind = eng->midi_dev.is_open ? MFD_WINMM_OK : eng->midi_dev.error_kind;
+	out->midi_error_operation = eng->midi_dev.error_operation;
+	out->midi_error_code = eng->midi_dev.error_code;
+	snprintf(out->midi_error_device_name, sizeof(out->midi_error_device_name), "%s",
+		 eng->midi_dev.error_device_name);
 	out->learn_or_setup = eng->setup_session.active || eng->learning_slot_index >= 0;
 	out->studio_mode = mfd_engine_is_studio_mode_active(eng);
 	out->take_ready = out->studio_mode && eng->cached_preview_scene[0] != '\0' &&
@@ -7850,6 +7930,7 @@ void mfd_engine_tick(struct mfd_engine *eng, float seconds)
 	mfd_engine_process_scene_graph_changes(eng);
 
 	mfd_engine_lock(eng);
+	mfd_engine_sync_presence_locked(eng); /* a controller app's hello ran out: the settings window repaints */
 
 	if (midi_closed_unexpectedly_locked(eng)) {
 		bool first = !eng->midi_disconnect_handled;
@@ -9029,6 +9110,7 @@ static void on_obs_source_rename(void *data, calldata_t *cd)
 	}
 }
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_connect_signal_callbacks_for_test(struct mfd_engine *eng, signal_handler_t *sh)
 {
 	if (!eng || !sh) {
@@ -9067,6 +9149,7 @@ void mfd_engine_connect_signal_callbacks_for_test(struct mfd_engine *eng, signal
 	signal_handler_connect(sh, "enable", on_obs_filter_enable, eng);
 	signal_handler_connect(sh, "update", on_obs_filter_update, eng);
 }
+#endif
 
 static void connect_obs_signals(struct mfd_engine *eng)
 {
@@ -9269,27 +9352,33 @@ static void on_frontend_event(enum obs_frontend_event event, void *private_data)
 	}
 }
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_frontend_event_for_test(struct mfd_engine *eng, int event)
 {
 	on_frontend_event((enum obs_frontend_event)event, eng);
 }
+#endif
 
 static void serialize_slots(struct mfd_engine *eng, obs_data_t *root);
 static void deserialize_slots(struct mfd_engine *eng, obs_data_t *root, bool keep_user_midi);
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_serialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root)
 {
 	mfd_engine_lock(eng);
 	serialize_slots(eng, root);
 	mfd_engine_unlock(eng);
 }
+#endif
 
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_deserialize_slots_for_test(struct mfd_engine *eng, obs_data_t *root)
 {
 	mfd_engine_lock(eng);
 	deserialize_slots(eng, root, false);
 	mfd_engine_unlock(eng);
 }
+#endif
 
 static void serialize_calibrations(const struct mfd_engine *eng, obs_data_t *root)
 {
@@ -9698,10 +9787,24 @@ static void on_save_callback(obs_data_t *save_data, bool saving, void *private_d
 	mfd_engine_unlock(eng);
 }
 
+#ifdef MFD_ENGINE_TEST_HOOKS
+void mfd_engine_install_midi_device_for_test(struct mfd_engine *eng, const struct mfd_winmm_device *fresh)
+{
+	if (!eng || !fresh) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	midi_install_device_locked(eng, fresh);
+	mfd_engine_unlock(eng);
+}
+#endif
+
+#ifdef MFD_ENGINE_TEST_HOOKS
 void mfd_engine_collection_save_callback_for_test(struct mfd_engine *eng, obs_data_t *save_data, bool saving)
 {
 	on_save_callback(save_data, saving, eng);
 }
+#endif
 
 bool mfd_engine_export_config_file(struct mfd_engine *eng, const char *filepath)
 {
@@ -9711,7 +9814,9 @@ bool mfd_engine_export_config_file(struct mfd_engine *eng, const char *filepath)
 	mfd_engine_lock(eng);
 	obs_data_t *data = obs_data_create();
 	obs_data_set_string(data, "device_name", eng->configured_device_name);
+	obs_data_set_string(data, "last_device_name", eng->last_device_name);
 	obs_data_set_string(data, "active_profile", effective_profile_name(eng));
+	obs_data_set_bool(data, "layout_chosen", eng->layout_chosen);
 	obs_data_set_double(data, "smooth_tau_ms", (double)eng->smooth_tau_ms);
 	obs_data_set_bool(data, "tbar_bidirectional_flip", eng->tbar_bidirectional_flip);
 	obs_data_set_bool(data, "first_run_offer_dismissed", eng->first_run_offer_dismissed);
@@ -9778,6 +9883,21 @@ static bool import_config_file_impl(struct mfd_engine *eng, const char *filepath
 	const char *prof = obs_data_get_string(data, "active_profile");
 	if (prof && prof[0] != '\0') {
 		snprintf(eng->active_profile_name, sizeof(eng->active_profile_name), "%s", prof);
+	}
+	if (!user_file && obs_data_has_user_value(data, "last_device_name")) {
+		/* this machine's history: an imported file from another machine never brings its ports along */
+		const char *last_dev = obs_data_get_string(data, "last_device_name");
+		snprintf(eng->last_device_name, sizeof(eng->last_device_name), "%s", last_dev ? last_dev : "");
+	}
+	if (obs_data_has_user_value(data, "layout_chosen")) {
+		if (!user_file || obs_data_get_bool(data, "layout_chosen")) {
+			eng->layout_chosen = obs_data_get_bool(data, "layout_chosen");
+		}
+	} else if (prof && prof[0] != '\0' && strcmp(prof, MFD_DEFAULT_PROFILE_NAME) != 0 &&
+		   strcmp(prof, "generic") != 0) {
+		/* settings from before this key: a layout for a desk other than the default one was picked by someone
+		 * (Generic names no desk) */
+		eng->layout_chosen = true;
 	}
 	if (obs_data_has_user_value(data, "smooth_tau_ms")) {
 		eng->smooth_tau_ms = clamp_smooth_tau_ms((float)obs_data_get_double(data, "smooth_tau_ms"));
@@ -10166,6 +10286,8 @@ bool mfd_engine_init(void)
 
 	if (mfd_winmm_open_by_name(&g_engine.midi_dev, g_engine.configured_device_name)) {
 		g_engine.midi_disconnect_handled = false;
+		snprintf(g_engine.last_device_name, sizeof(g_engine.last_device_name), "%s",
+			 g_engine.midi_dev.opened_name);
 	}
 	if (!had_global_cfg && g_engine.midi_dev.is_open) {
 		enum mfd_controller_profile detected = mfd_profile_match_device_name(g_engine.midi_dev.opened_name);

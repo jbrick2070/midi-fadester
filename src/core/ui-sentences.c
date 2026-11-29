@@ -139,6 +139,13 @@ static void say_controller_problem(enum controller_problem problem, const char *
 void mfd_ui_format_controller_status(bool connected, const char *configured_name, const char *opened_name,
 				     enum mfd_winmm_error_kind error_kind, struct mfd_ui_controller_presentation *out)
 {
+	mfd_ui_format_controller_status_ex(connected, configured_name, opened_name, error_kind, true, NULL, out);
+}
+
+void mfd_ui_format_controller_status_ex(bool connected, const char *configured_name, const char *opened_name,
+					enum mfd_winmm_error_kind error_kind, bool expected, const char *expected_name,
+					struct mfd_ui_controller_presentation *out)
+{
 	if (!out) {
 		return;
 	}
@@ -146,14 +153,27 @@ void mfd_ui_format_controller_status(bool connected, const char *configured_name
 
 	const bool has_cfg = has_text(configured_name);
 	const bool has_open = has_text(opened_name);
+	const bool port_trouble = error_kind == MFD_WINMM_ERR_BUSY_ALLOCATED || error_kind == MFD_WINMM_ERR_OPEN_FAILED;
+	if (!connected && !expected && !has_cfg && !port_trouble) {
+		/* nothing chosen, nothing used before: not a fault (a Stream Deck, a TourBox or the mouse may be all) */
+		say(out->display_name, sizeof(out->display_name), mfd_text("Controller.None", "None"), NULL, NULL, NULL,
+		    NULL);
+		say(out->status_sentence, sizeof(out->status_sentence),
+		    mfd_text("Controller.NoneSelected", "No MIDI controller selected"), NULL, NULL, NULL, NULL);
+		out->neutral = true;
+		return;
+	}
 	const char *dev = NULL;
 	if (connected && has_open) {
 		dev = opened_name;
 	} else if (has_cfg) {
 		dev = configured_name;
+	} else if (!connected && has_text(expected_name)) {
+		dev = expected_name;
 	} else if (has_open) {
 		dev = opened_name;
 	}
+	const bool named_expectation = has_cfg || (!connected && has_text(expected_name));
 
 	if (connected) {
 		if (dev) {
@@ -182,12 +202,102 @@ void mfd_ui_format_controller_status(bool connected, const char *configured_name
 	if (error_kind == MFD_WINMM_ERR_BUSY_ALLOCATED) {
 		problem = CONTROLLER_BUSY;
 	} else if (error_kind == MFD_WINMM_ERR_CONFIGURED_NOT_FOUND || error_kind == MFD_WINMM_ERR_DISCONNECTED ||
-		   (error_kind == MFD_WINMM_ERR_NO_DEVICES && has_cfg)) {
+		   (error_kind == MFD_WINMM_ERR_NO_DEVICES && named_expectation) ||
+		   (error_kind == MFD_WINMM_OK && named_expectation)) {
 		problem = CONTROLLER_NOT_FOUND;
-	} else if (error_kind == MFD_WINMM_ERR_NO_DEVICES) {
+	} else if (error_kind == MFD_WINMM_ERR_NO_DEVICES || error_kind == MFD_WINMM_OK) {
+		/* expected, but no name and nothing more to tell: the plain "plug one in" */
 		problem = CONTROLLER_NONE_FOUND;
 	}
 	say_controller_problem(problem, dev, out->status_sentence, sizeof(out->status_sentence));
+}
+
+void mfd_ui_format_midi_status(const struct mfd_ui_midi_expect_in *in, struct mfd_ui_midi_status *out)
+{
+	if (!out) {
+		return;
+	}
+	memset(out, 0, sizeof(*out));
+	if (!in) {
+		out->tone = MFD_UI_MIDI_TONE_NEUTRAL;
+		return;
+	}
+	if (in->connected) {
+		out->tone = MFD_UI_MIDI_TONE_OK;
+		out->expected = true;
+		if (has_text(in->opened_name)) {
+			snprintf(out->device, sizeof(out->device), "%s", in->opened_name);
+			say(out->line, sizeof(out->line), mfd_text("Midi.Connected", "%1 connected"), out->device, NULL,
+			    NULL, NULL);
+		} else {
+			say(out->line, sizeof(out->line),
+			    mfd_text("Midi.ConnectedUnnamed", "MIDI controller connected"), NULL, NULL, NULL, NULL);
+		}
+		return;
+	}
+
+	/* the layout's desk, when one was picked for a particular desk (Generic is for any) */
+	const struct mfd_controller_profile_def *def =
+		in->layout_chosen ? mfd_profile_get_def((enum mfd_controller_profile)in->layout) : NULL;
+	const char *layout_name = def && def->id != MFD_PROFILE_GENERIC ? mfd_profile_ui_short_name(def) : NULL;
+
+	out->port_trouble = in->error_kind == MFD_WINMM_ERR_BUSY_ALLOCATED ||
+			    in->error_kind == MFD_WINMM_ERR_OPEN_FAILED;
+	/* a chosen port, or a layout for a particular desk; Generic is for any desk, so it expects none by itself */
+	out->explicit_expected = has_text(in->configured_name) || (in->layout_chosen && layout_name != NULL);
+	out->expected = out->explicit_expected || has_text(in->last_name) || out->port_trouble;
+	if (!out->expected) {
+		out->tone = MFD_UI_MIDI_TONE_NEUTRAL;
+		say(out->line, sizeof(out->line), mfd_text("Controller.NoneSelected", "No MIDI controller selected"),
+		    NULL, NULL, NULL, NULL);
+		return;
+	}
+	/* the real port name first: the one chosen, else the one used last; the layout's desk name otherwise */
+	const char *dev = has_text(in->configured_name)                          ? in->configured_name
+			  : out->port_trouble && has_text(in->error_device_name) ? in->error_device_name
+			  : has_text(in->last_name)                              ? in->last_name
+										 : layout_name;
+	if (has_text(dev)) {
+		snprintf(out->device, sizeof(out->device), "%s", dev);
+		say(out->line, sizeof(out->line), mfd_text("Midi.Missing", "%1 not connected"), out->device, NULL, NULL,
+		    NULL);
+	} else {
+		say(out->line, sizeof(out->line), mfd_text("Midi.MissingUnnamed", "MIDI controller not connected"),
+		    NULL, NULL, NULL, NULL);
+	}
+	out->show_reconnect = true;
+	/* A warning when the device was chosen (port or layout) or no controller app drives the show. A device only
+	 * used before and now unplugged is quiet while an app is connected; one used before that is there but busy or
+	 * failing still warns (it is plugged in and wanted). An Auto-Detect port held by a DAW or loopMIDI, with an
+	 * app connected and nothing chosen or used, is said quietly. */
+	out->tone = (out->explicit_expected || !in->controller_app_present ||
+		     (out->port_trouble && has_text(in->last_name)))
+			    ? MFD_UI_MIDI_TONE_WARN
+			    : MFD_UI_MIDI_TONE_NEUTRAL;
+}
+
+void mfd_ui_format_controller_for_midi(const struct mfd_ui_midi_expect_in *in,
+				       struct mfd_ui_controller_presentation *out)
+{
+	if (!out) {
+		return;
+	}
+	if (!in) {
+		mfd_ui_format_controller_status_ex(false, "", "", MFD_WINMM_OK, false, NULL, out);
+		return;
+	}
+	struct mfd_ui_midi_status midi;
+	mfd_ui_format_midi_status(in, &midi);
+	mfd_ui_format_controller_status_ex(in->connected, in->configured_name, in->opened_name, in->error_kind,
+					   midi.expected, midi.device, out);
+	if (!in->connected && midi.expected && midi.tone == MFD_UI_MIDI_TONE_NEUTRAL) {
+		/* used before, while a controller app drives the show: said quietly, Reconnect kept */
+		out->neutral = true;
+		out->show_reconnect = true;
+		if (!midi.port_trouble) {
+			snprintf(out->status_sentence, sizeof(out->status_sentence), "%s", midi.line);
+		} /* a busy or failing port keeps its own sentence, as information */
+	}
 }
 
 void mfd_ui_format_db(float db, char *out, size_t out_size)

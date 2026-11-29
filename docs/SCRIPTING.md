@@ -15,6 +15,7 @@ Midi Fadester registers an obs-websocket 5 vendor API. Call it with `CallVendorR
 | `get_catalog` | Lists scenes, layers (including `has_internal_opacity` and `opacity_slot` ownership), audio sources, filters and their numeric settings with ranges and current values, so a client can build pickers and explain internal layer opacity. |
 | `reset_fx` | Clean / All FX Off, instant or over a timed ramp. |
 | `mix_reply` | Accepts a shared mix provider's reply only while its matching request UUID is pending. The response includes `accepted`. |
+| `presence` | A controller app says it is connected to OBS, so the Fadester Desk dock can say "Stream Deck connected". See [Presence](#presence). |
 | `fill_from_scene` | Fills empty channel faders 1–8 from a scene's video sources (`scene`, Program when left out), bottom first, as strips that follow the scene on air; `all: true` also refills the *Show or hide a layer* strips. Returns `scene`, `filled` and `status` (`ok`, `no_empty_strips`, `no_video_layers`), or `scene_not_found`. |
 
 | Event | When |
@@ -42,3 +43,19 @@ Midi Fadester registers an obs-websocket 5 vendor API. Call it with `CallVendorR
 - If obs-websocket is not loaded, Midi Fadester logs one line and keeps working from MIDI.
 - Other plugins inside the same OBS do not need the websocket: Midi Fadester registers the procs `midi_fadester_get_slot_value` and `midi_fadester_set_fader_value` and the signal `midi_fadester_fader_changed` on OBS's global handlers.
 - The full contract, with every field and the rules both sides follow, is [API-CONTRACT.md](https://github.com/jbrick2070/streamdeck-fadester/blob/main/API-CONTRACT.md) in the Stream Deck repository.
+
+## Presence
+
+Fadester for OBS (in the Stream Deck app or OpenDeck) and Fadester Companion tell Midi Fadester that they are connected to OBS, so the Fadester Desk dock can show one quiet line such as *Stream Deck connected · Fadester Companion connected*, and does not warn about a missing MIDI controller that nobody chose.
+
+```json
+{ "vendorName": "midi-fadester", "requestType": "presence",
+  "requestData": { "app": "streamdeck", "version": "1.5.1", "ttlMs": 10000 } }
+```
+
+- `app` (required): `"streamdeck"`, `"opendeck"` or `"companion"`, exactly.
+- `version` (optional): the sender's version, a string (checked, not stored).
+- `ttlMs` (optional): how long this hello counts, in milliseconds. Clamped to 3000–30000; 10000 when left out.
+- The sender calls it **every `ttlMs / 2`** while it is connected to OBS (every 5 s with the default), starting right after it connects. Nothing is needed when it disconnects: the app counts as present until `ttlMs` after its last hello.
+- The reply is `{ "ok": true, "app": "...", "ttlMs": <as clamped> }`; the sender needs nothing from it. A bad request gets `"ok": false` with `error`, `comment` (the same sentence) and `error_code`: `invalid_app`, `invalid_version` or `invalid_parameter` (a `ttlMs` that is not a number).
+- Presence is about the app, not hardware: a Stream Deck app with no device plugged in still says hello. Midi Fadester 1.5.1 and older do not know the request, so obs-websocket answers it with a failed status; senders ignore that.
