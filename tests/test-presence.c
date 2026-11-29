@@ -187,16 +187,45 @@ static int test_help_url(void)
 	REQUIRE(strcmp(mfd_help_lang("zh-CN"), "zh-CN") == 0);
 	REQUIRE(strcmp(mfd_help_lang("zh-TW"), "zh-TW") == 0);
 	REQUIRE(strcmp(mfd_help_lang("zh-HK"), "zh-TW") == 0);
-	REQUIRE(strcmp(mfd_help_lang("pl-PL"), "en") == 0); /* not one of the thirteen: English */
-	REQUIRE(strcmp(mfd_help_lang("deu"), "en") == 0);   /* "de" must be the whole language part */
-	mfd_help_desk_url("ja-JP", url, sizeof(url));
-	REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/ja/fadester-desk.html") == 0);
-	mfd_help_desk_url("en-US", url, sizeof(url));
-	REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html") == 0);
-	/* The help home's Fadester Desk page is not online yet: the dock opens its own guide until it is. When the page
-	 * is published, flip MFD_HELP_WEB_LIVE in src/core/help-url.h and this line with it (test-ui-dialog checks that
-	 * "?" opens the local guide while it is 0). */
-	REQUIRE(!mfd_help_desk_web_live());
+	REQUIRE(strcmp(mfd_help_lang("pl-PL"), "en") == 0);    /* not one of the thirteen: English */
+	REQUIRE(strcmp(mfd_help_lang("deu"), "en") == 0);      /* "de" must be the whole language part */
+	REQUIRE(strcmp(mfd_help_lang("pt_BR"), "pt-BR") == 0); /* "_" as some systems spell it */
+	REQUIRE(strcmp(mfd_help_lang("zh_CN"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh_TW"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("de_DE"), "de") == 0);
+	REQUIRE(strcmp(mfd_help_lang("pt-br"), "pt-BR") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-tw"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("uk-UA"), "en") == 0);
+	REQUIRE(strcmp(mfd_help_lang("kmr-TR"), "en") == 0); /* the country is not the language */
+
+	/* The help home's Fadester Desk page is online for all thirteen languages: the live URL for each of Midi
+	 * Fadester's (and OBS's) locale names, data/locale/<name>.ini */
+	static const char *const k_live[][2] = {
+		{"en-US", "en"}, {"de-DE", "de"},    {"es-ES", "es"},    {"fr-FR", "fr"},    {"it-IT", "it"},
+		{"ja-JP", "ja"}, {"ko-KR", "ko"},    {"nl-NL", "nl"},    {"pt-BR", "pt-BR"}, {"ru-RU", "ru"},
+		{"tr-TR", "tr"}, {"zh-CN", "zh-CN"}, {"zh-TW", "zh-TW"},
+	};
+	for (size_t i = 0U; i < sizeof(k_live) / sizeof(k_live[0]); ++i) {
+		char want[256];
+		snprintf(want, sizeof(want),
+			 "https://jbrick2070.github.io/streamdeck-fadester/help/%s/fadester-desk.html", k_live[i][1]);
+		mfd_help_desk_url(k_live[i][0], url, sizeof(url));
+		REQUIRE(strcmp(url, want) == 0);
+	}
+	/* any other language, and no locale at all: the English page */
+	static const char *const k_english[] = {"pl-PL", "sv-SE", "uk-UA", "", NULL};
+	for (size_t i = 0U; i < sizeof(k_english) / sizeof(k_english[0]); ++i) {
+		mfd_help_desk_url(k_english[i], url, sizeof(url));
+		REQUIRE(strcmp(url, "https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html") ==
+			0);
+	}
+	/* a buffer too small is cut, never overrun */
+	char tiny[8];
+	mfd_help_desk_url("ja-JP", tiny, sizeof(tiny));
+	REQUIRE(strcmp(tiny, "https:/") == 0);
+	/* the page is live: the dock's "?" opens it (test-ui-dialog checks the URL and the fallback to the guide) */
+	REQUIRE(mfd_help_desk_web_live());
 	return 0;
 }
 

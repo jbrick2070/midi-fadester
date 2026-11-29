@@ -43,6 +43,7 @@ static const char *lang_locale_text(const char *key)
 #include <QCheckBox>
 #include <QComboBox>
 #include <QCoreApplication>
+#include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -68,6 +69,7 @@ static const char *lang_locale_text(const char *key)
 #include <QRegularExpression>
 #include <QWidget>
 #include <QTimer>
+#include <QUrl>
 
 #include <algorithm>
 #include <cmath>
@@ -85,6 +87,16 @@ static const char *lang_locale_text(const char *key)
 			std::exit(1);                                                        \
 		}                                                                            \
 	} while (0)
+
+/* Stands in for the browser: QDesktopServices::setUrlHandler sends every https link the plugin opens here, so the
+ * test sees the URL and no browser starts. */
+class UrlCatcher : public QObject {
+	Q_OBJECT
+public:
+	QStringList urls;
+public Q_SLOTS:
+	void open(const QUrl &url) { urls << url.toString(); }
+};
 
 namespace {
 
@@ -2622,13 +2634,27 @@ int main(int argc, char **argv)
 				auto *help_btn = sd->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpBtn"));
 				REQUIRE(help_btn && help_btn->isVisible() && help_btn->text() == QStringLiteral("?"));
 				REQUIRE(help_btn->mapTo(sd, QPoint(0, 0)).y() < on_air->mapTo(sd, QPoint(0, 0)).y());
-				/* the help home's Fadester Desk page is not online yet (MFD_HELP_WEB_LIVE 0 in
-				 * src/core/help-url.h): "?" opens the dock's own guide, never a browser. Flip this check with
-				 * the flag. */
-				REQUIRE(!mfd_help_desk_web_live());
-				REQUIRE(help_btn->toolTip() == QStringLiteral("What the pads do"));
+				/* the help home's Fadester Desk page is online (MFD_HELP_WEB_LIVE 1 in src/core/help-url.h):
+				 * "?" opens it in the browser, in OBS's language (English here: no OBS core runs in this test;
+				 * test-presence checks the URL for all thirteen languages), and no guide window opens */
+				REQUIRE(mfd_help_desk_web_live());
+				REQUIRE(help_btn->toolTip() == QStringLiteral("Help for the Fadester Desk"));
+				UrlCatcher browser;
+				QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "open");
 				help_btn->click();
 				pump_ui();
+				QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+				REQUIRE(browser.urls ==
+					QStringList{QStringLiteral(
+						"https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html")});
+				REQUIRE(sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog")) ==
+					nullptr);
+				/* when no browser can be opened, "?" falls back to the dock's own guide (a handler without
+				 * that slot makes QDesktopServices::openUrl fail, as a missing browser does) */
+				QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "no_such_slot");
+				help_btn->click();
+				pump_ui();
+				REQUIRE(browser.urls.size() == 1);
 				auto *help = sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog"));
 				REQUIRE(help && help->isVisible());
 				REQUIRE(help->windowTitle() ==
@@ -2649,6 +2675,7 @@ int main(int argc, char **argv)
 				REQUIRE(sd->window()
 						->findChildren<QDialog *>(QStringLiteral("mfdDeskHelpDialog"))
 						.size() == 1);
+				QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
 				help->close();
 				pump_ui();
 				std::unique_ptr<QDialog> adlg(mfd_ui_create_settings_dialog(&eng, nullptr));
@@ -3131,3 +3158,5 @@ int main(int argc, char **argv)
 		screenshot_dir.toUtf8().constData());
 	return 0;
 }
+
+#include "test-ui-dialog.moc"

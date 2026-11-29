@@ -996,13 +996,15 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	refresh();
 }
 
-/* The "?" button: the help home's Fadester Desk page once it is online (mfd_help_desk_web_live), the dock's own guide
- * until then, and whenever the browser cannot be opened. */
+/* The "?" button: the help home's Fadester Desk page (online, mfd_help_desk_web_live) in the language OBS and so the
+ * dock run in (English for a language the help is not written in), or the dock's own guide whenever the browser cannot
+ * be opened. */
 void MfdDeskDock::openHelp()
 {
 	if (mfd_help_desk_web_live()) {
 		char url[256];
-		mfd_help_desk_url(obs_get_locale(), url, sizeof(url));
+		/* obs_get_locale reads OBS's core, which a test program without OBS running does not have: English then */
+		mfd_help_desk_url(obs_initialized() ? obs_get_locale() : nullptr, url, sizeof(url));
 		if (QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)))) {
 			return;
 		}
