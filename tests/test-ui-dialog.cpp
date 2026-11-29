@@ -53,6 +53,7 @@ static const char *lang_locale_text(const char *key)
 #include <QImage>
 #include <QLabel>
 #include <QPixmap>
+#include <QPointer>
 #include <QProgressBar>
 #include <QPushButton>
 #include <QSet>
@@ -2641,9 +2642,15 @@ int main(int argc, char **argv)
 				REQUIRE(help_btn->toolTip() == QStringLiteral("Help for the Fadester Desk"));
 				const QString help_base =
 					QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/");
+				/* no guide anywhere: not under the dock's window, and not as a window of its own */
 				auto no_guide = [&]() {
-					return sd->window()->findChild<QDialog *>(
-						       QStringLiteral("mfdDeskHelpDialog")) == nullptr;
+					if (sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog"))) {
+						return false;
+					}
+					const QWidgetList tops = QApplication::topLevelWidgets();
+					return std::none_of(tops.begin(), tops.end(), [](QWidget *w) {
+						return w->objectName() == QStringLiteral("mfdDeskHelpDialog");
+					});
 				};
 				/* German OBS, through the dock's real browser call: QDesktopServices::openUrl, which
 				 * setUrlHandler sends to UrlCatcher::open (it records the URL; no browser starts) */
@@ -2702,15 +2709,73 @@ int main(int argc, char **argv)
 						->text()
 						.contains(QStringLiteral("Blackout (Session)")));
 				REQUIRE(help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpSpeed")) != nullptr);
-				help_btn->click(); /* a second click raises the same window */
+				/* a second click (the browser still fails) brings back the same window, also from minimized */
+				QPointer<QDialog> help_ptr(help);
+				help->showMinimized();
 				pump_ui();
+				help_btn->click();
+				pump_ui();
+				REQUIRE(help_ptr == help && help_ptr->isVisible() && !help_ptr->isMinimized());
 				REQUIRE(sd->window()
 						->findChildren<QDialog *>(QStringLiteral("mfdDeskHelpDialog"))
 						.size() == 1);
-				REQUIRE(opened_urls.size() == 4); /* it tried the browser again first */
-				mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+				REQUIRE(opened_urls.size() == 4 && /* it tried the browser again first */
+					opened_urls.back() == help_base + QStringLiteral("de/fadester-desk.html"));
+				/* closing it deletes it (WA_DeleteOnClose), and the next click opens a new one cleanly */
 				help->close();
 				pump_ui();
+				REQUIRE(help_ptr.isNull() && no_guide());
+				help_btn->click();
+				pump_ui();
+				REQUIRE(opened_urls.size() == 5);
+				QPointer<QDialog> help_again(
+					sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog")));
+				REQUIRE(help_again && help_again->isVisible());
+				help_again->close();
+				pump_ui();
+				REQUIRE(help_again.isNull() && no_guide());
+
+				/* a dock inside a window (as OBS docks it): the guide's parent is that window, and it goes
+				 * when the dock is deleted while it is open */
+				{
+					auto *host = new QWidget();
+					host->resize(600, 560);
+					QWidget *hd = mfd_desk_dock_create(&eng, host);
+					host->show();
+					pump_ui();
+					auto *hbtn = hd->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpBtn"));
+					REQUIRE(hbtn);
+					hbtn->click(); /* the browser still fails: the guide */
+					pump_ui();
+					REQUIRE(opened_urls.size() == 6);
+					QPointer<QDialog> hguide(
+						host->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog")));
+					REQUIRE(hguide && hguide->isVisible() && hguide->parentWidget() == host);
+					delete hd;
+					pump_ui();
+					REQUIRE(hguide.isNull() && no_guide());
+					/* the dock deleted while the browser is being opened (window messages can run then):
+					 * "?" stops there, no guide and no use of the deleted dock */
+					static QPointer<QWidget> doomed;
+					doomed = mfd_desk_dock_create(&eng, host);
+					doomed->show();
+					pump_ui();
+					auto delete_dock = [](const char *url) {
+						opened_urls << QString::fromUtf8(url);
+						delete doomed.data();
+						return false;
+					};
+					mfd_desk_dock_set_help_hooks_for_test([]() { return help_locale; },
+									      delete_dock);
+					doomed->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpBtn"))->click();
+					pump_ui();
+					REQUIRE(doomed.isNull() && opened_urls.size() == 7 && no_guide());
+					delete host;
+					pump_ui();
+					/* the deleted docks told the engine the desk is hidden: sd is still on screen */
+					mfd_engine_set_desk_visible(&eng, sd->isVisible());
+				}
+				mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
 				std::unique_ptr<QDialog> adlg(mfd_ui_create_settings_dialog(&eng, nullptr));
 				REQUIRE(adlg->findChild<QLabel *>(QStringLiteral("mfdAdvVjLegend")) == nullptr);
 				REQUIRE(adlg->findChild<QLabel *>(QStringLiteral("mfdAdvVjScenesLegend")) == nullptr);

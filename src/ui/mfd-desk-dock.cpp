@@ -449,6 +449,12 @@ public:
 	{
 		releaseHolds();
 		mfd_engine_set_desk_visible(eng_, false); /* deleted while shown (no hide): the engine stops asking */
+		/* the guide's parent is the window the dock is in (OBS's main window when docked), which outlives the
+		 * dock: the guide goes with the dock */
+		if (help_) {
+			help_->close();
+			delete help_.data();
+		}
 	}
 
 protected:
@@ -1032,7 +1038,9 @@ void MfdDeskDock::openHelp()
 	if (mfd_help_desk_web_live()) {
 		char url[256];
 		mfd_help_desk_url(help_locale(), url, sizeof(url));
-		if (help_open_url(url)) {
+		/* opening a browser can run window messages (ShellExecute on Windows): the dock may be gone after it */
+		QPointer<MfdDeskDock> self(this);
+		if (help_open_url(url) || !self) {
 			return;
 		}
 	}
@@ -1043,6 +1051,9 @@ void MfdDeskDock::openHelp()
 void MfdDeskDock::showHelp()
 {
 	if (help_) {
+		if (help_->isMinimized()) {
+			help_->showNormal();
+		}
 		help_->show();
 		help_->raise();
 		help_->activateWindow();

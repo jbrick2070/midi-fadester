@@ -140,7 +140,6 @@ add_executable(
   "${_core}/slot-messages.c"
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
-  "${_core}/help-url.c"
 )
 target_include_directories(test-vendor-api PRIVATE "${CMAKE_SOURCE_DIR}/src")
 # the engine's *_for_test hooks exist only in the test programs, never in the plugin

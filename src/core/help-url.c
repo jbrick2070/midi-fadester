@@ -5,38 +5,51 @@
  */
 
 #include "core/help-url.h"
-#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
 #define MFD_HELP_BASE "https://jbrick2070.github.io/streamdeck-fadester/help/"
+
+/* ASCII only: locale tags are ASCII, and tolower() follows the C library's locale (a Turkish one folds 'I' to a
+ * dotless i, so "IT-IT" would not be Italian). */
+static char ascii_lower(char c)
+{
+	return (c >= 'A' && c <= 'Z') ? (char)(c + ('a' - 'A')) : c;
+}
+
+/* The end of the tag proper: a POSIX locale may go on with ".UTF-8" (a charset) or "@euro" (a modifier). */
+static bool tag_end(char c)
+{
+	return c == '\0' || c == '.' || c == '@';
+}
 
 /* The thirteen languages of the suite, named as the existing guides are (tourbox/guide, docs/quickstart). */
 static bool same_language(const char *locale, const char *lang)
 {
 	size_t n = strlen(lang);
 	for (size_t i = 0U; i < n; ++i) {
-		if (tolower((unsigned char)locale[i]) != lang[i]) {
+		if (ascii_lower(locale[i]) != lang[i]) {
 			return false;
 		}
 	}
-	return locale[n] == '\0' || locale[n] == '-' || locale[n] == '_';
+	return tag_end(locale[n]) || locale[n] == '-' || locale[n] == '_';
 }
 
-/* True when one of the "-" or "_" separated subtags after the language is tag (any case): "zh-Hant-TW" has "Hant" and
- * "TW", "zh-CN" has neither ("CN" is not "MO" and no subtag such as "TWX" counts as "TW"). */
+/* True when one of the "-" or "_" separated subtags after the language is tag (any case), up to a POSIX ".charset" or
+ * "@modifier": "zh-Hant-TW" and "zh_TW.UTF-8" have "TW", "zh-CN" has neither ("CN" is not "MO", and no subtag such as
+ * "TWX" counts as "TW"). */
 static bool has_subtag(const char *rest, const char *tag)
 {
 	size_t n = strlen(tag);
-	while (*rest) {
+	while (!tag_end(*rest)) {
 		while (*rest == '-' || *rest == '_') {
 			++rest;
 		}
-		size_t len = strcspn(rest, "-_");
+		size_t len = strcspn(rest, "-_.@");
 		if (len == n) {
 			bool same = true;
 			for (size_t i = 0U; i < n; ++i) {
-				if (tolower((unsigned char)rest[i]) != tolower((unsigned char)tag[i])) {
+				if (ascii_lower(rest[i]) != ascii_lower(tag[i])) {
 					same = false;
 					break;
 				}
@@ -56,10 +69,15 @@ const char *mfd_help_lang(const char *obs_locale)
 		return "en";
 	}
 	if (same_language(obs_locale, "zh")) {
-		/* Traditional for Taiwan, Hong Kong, Macao and an explicit Hant; Simplified otherwise */
+		/* The script decides first (as the help home's own language pick does): Hans is Simplified and Hant is
+		 * Traditional whatever the region; without one, Traditional for Taiwan, Hong Kong and Macao, Simplified
+		 * otherwise. */
 		const char *rest = obs_locale + 2;
-		if (has_subtag(rest, "TW") || has_subtag(rest, "HK") || has_subtag(rest, "MO") ||
-		    has_subtag(rest, "Hant")) {
+		if (has_subtag(rest, "Hans")) {
+			return "zh-CN";
+		}
+		if (has_subtag(rest, "Hant") || has_subtag(rest, "TW") || has_subtag(rest, "HK") ||
+		    has_subtag(rest, "MO")) {
 			return "zh-TW";
 		}
 		return "zh-CN";
