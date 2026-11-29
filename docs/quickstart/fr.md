@@ -4,11 +4,11 @@
 
 ## Midi Fadester
 
-Midi Fadester transforme les faders et les boutons d'un contrôleur MIDI en commandes en direct pour OBS Studio : passer d'une scène à l'autre en fondu avec un vrai crossfader, mélanger deux calques, faire apparaître une caméra en fondu, doser un volume, balayer n'importe quel réglage d'un filtre. Il est conçu pour l'Akai APC40 mkII et fonctionne avec d'autres contrôleurs grâce à MIDI Learn.
+Midi Fadester transforme les faders et les boutons d'un contrôleur MIDI en commandes en direct pour OBS Studio : passer d'une scène à l'autre en fondu avec un vrai crossfader, mélanger deux calques, faire apparaître une caméra en fondu, doser un volume, balayer n'importe quel réglage d'un filtre. Il fonctionne avec n’importe quel contrôleur MIDI : un Akai APC40 mkII se configure tout seul, quatre autres surfaces ont des dispositions prêtes, et toute autre fonctionne avec « Apprendre ». Un contrôleur MIDI est facultatif : le dock Fadester Desk, un Stream Deck ou OpenDeck avec Fadester for OBS et Fadester Companion pilotent les mêmes commandes. Pas à pas : [Aide Fadester](https://jbrick2070.github.io/streamdeck-fadester/help/fr/midi.html).
 
 ### Démarrage rapide
 
-<img src="../../docs/quick-start.svg" alt="Midi Fadester en trois étapes : 1, lancez l'installateur de la dernière version et démarrez OBS ; 2, branchez le contrôleur (un APC40 mkII se configure tout seul) ; 3, activez le mode studio et poussez le crossfader : le Programme passe en fondu à l'Aperçu." width="900">
+<img src="../../docs/quick-start.svg" alt="Midi Fadester en trois étapes : 1, lancez l'installateur de la dernière version et démarrez OBS ; 2, branchez le contrôleur (un APC40 mkII se configure tout seul) ; 3, activez le mode studio et poussez le crossfader : l’Aperçu passe en fondu au Programme." width="900">
 
 1. **Installez-le.** Depuis la [dernière version](https://github.com/jbrick2070/midi-fadester/releases/latest), lancez `midi-fadester-<version>-windows-x64-Installer.exe` (Windows) ou `midi-fadester-<version>-macos-universal.pkg` (Mac), puis démarrez OBS Studio 33 ou plus récent. Autres fichiers et avertissements : [Install](../../README.md#install) (en anglais).
 2. **Branchez le contrôleur.** Un APC40 mkII se configure tout seul et le dock **Fadester Desk** s'ouvre. Un autre contrôleur : ouvrez **Outils → Midi Fadester** (barre de menus d'OBS, en haut) et cliquez sur **Changer de contrôleur** dans l'onglet **Tranches**.

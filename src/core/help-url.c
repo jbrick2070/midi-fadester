@@ -94,12 +94,17 @@ const char *mfd_help_lang(const char *obs_locale)
 	return "en";
 }
 
-void mfd_help_desk_url(const char *obs_locale, char *out, size_t out_size)
+void mfd_help_page_url(const char *obs_locale, const char *page, char *out, size_t out_size)
 {
 	if (!out || out_size == 0U) {
 		return;
 	}
-	snprintf(out, out_size, MFD_HELP_BASE "%s/fadester-desk.html", mfd_help_lang(obs_locale));
+	snprintf(out, out_size, MFD_HELP_BASE "%s/%s.html", mfd_help_lang(obs_locale), page ? page : "index");
+}
+
+void mfd_help_desk_url(const char *obs_locale, char *out, size_t out_size)
+{
+	mfd_help_page_url(obs_locale, "fadester-desk", out, out_size);
 }
 
 bool mfd_help_desk_web_live(void)

@@ -2,12 +2,12 @@
 
 Midi Fadester verifies every engine invariant, T-bar state transition, pick-up rail rule, filter parameter modulation & shared-filter `bypass_at_zero` lease contract, concurrency contract, plain-English UI sentence, and rendered Qt6 dialog state across two complementary suites:
 
-1. **Automated `ctest` Suite (80 headless tests, about 25 s: 36 for Midi Fadester and 44 for Visual Sidechain, which is part of Midi Fadester since 0.9.0)** — runs on every local build and every GitHub Actions `windows-2022` CI push without requiring OBS Studio or physical MIDI hardware.
+1. **Automated `ctest` Suite (headless, about 25 s: Midi Fadester's and Visual Sidechain's, which is part of Midi Fadester since 0.9.0)** — runs on every local build and every GitHub Actions `windows-2022` CI push without requiring OBS Studio or physical MIDI hardware.
 2. **Live Portable OBS 33 + `loopMIDI` Hardware-Loopback Suite (`MFD_SELF_TEST=1`)** — boots real `obs64.exe` in Studio Mode, renders HLSL `mfd_layer_mixer.effect` composites and live `color_filter_v2` `filter_param` sweeps on the GPU, checks `GetSourceScreenshot` pixel samples, verifies live scene-item reorder stack-order inversion, live filter/host rename + remove/re-add + external OBS `"update"` Pick-up + `reset_fx`, drives 8 physical-timing `loopMIDI` cases through WinMM `midiInOpen`, and asserts `Number of memory leaks: 0` on clean exit.
 
 ---
 
-## 1. Automated `ctest` Suite (`80/80` tests)
+## 1. Automated `ctest` Suite
 
 Run locally from a configured preset:
 
@@ -35,7 +35,7 @@ ctest --preset windows-x64 -C RelWithDebInfo --output-on-failure
 | 14 | `check-locale-keys` | Verifies every `obs_module_text(...)` key in `src/` exists in `data/locale/en-US.ini` with non-empty text and no `"OBS"` prefix violation. |
 | 15 | `check-locale-keys-fails-on-missing-key` | Negative mutation check proving `check-locale-keys` fails immediately when a locale key is missing. |
 
-The table lists Midi Fadester's core targets; the rest of its 36 tests are `test-mfd-text`, `test-vj-pads`, the three `test-shader-syntax-guard-*` fixture tests of row 13, four more cases of `check-locale-keys` (a call wrapped over lines, changed English twice, a key built at run time) and `check-locale-files` with its eleven fixture cases. **Visual Sidechain's 42 tests** (`tests/vs`, all named `vs-*`) came with it in 0.9.0, and several have gained cases since: audio analysis (FFT, onsets, spectrum, envelope, tempo), the modulator and its baseline protection, the fader bridge, the shader parser and the photosensitivity flash limit, the Tape Deck (core, HTTP, listener, link), its vendor API, its own locale and product-naming checks and, on macOS only, a 43rd, `vs-test-shader-gpu`, which compiles every built-in shader with OBS's GLSL and Metal translators. Their history is in [Visual Sidechain's TESTING.md](https://github.com/jbrick2070/visual-sidechain/blob/main/TESTING.md).
+The table lists Midi Fadester's core targets; the rest of its tests are `test-mfd-text`, `test-vj-pads`, the three `test-shader-syntax-guard-*` fixture tests of row 13, four more cases of `check-locale-keys` (a call wrapped over lines, changed English twice, a key built at run time) and `check-locale-files` with its eleven fixture cases. **Visual Sidechain's 42 tests** (`tests/vs`, all named `vs-*`) came with it in 0.9.0, and several have gained cases since: audio analysis (FFT, onsets, spectrum, envelope, tempo), the modulator and its baseline protection, the fader bridge, the shader parser and the photosensitivity flash limit, the Tape Deck (core, HTTP, listener, link), its vendor API, its own locale and product-naming checks and, on macOS only, a 43rd, `vs-test-shader-gpu`, which compiles every built-in shader with OBS's GLSL and Metal translators. Their history is in [Visual Sidechain's TESTING.md](https://github.com/jbrick2070/visual-sidechain/blob/main/TESTING.md).
 
 ---
 

@@ -4,7 +4,9 @@ param(
     [string] $Target = 'x64',
     [ValidateSet('Debug', 'RelWithDebInfo', 'Release', 'MinSizeRel')]
     [string] $Configuration = 'RelWithDebInfo',
-    [switch] $BuildInstaller = $false
+    [switch] $BuildInstaller = $false,
+    # only the installer, leaving the zips alone (CI's compile check on runs that do not package)
+    [switch] $InstallerOnly = $false
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,8 +61,13 @@ function Package {
         )
     }
 
+    if ( $InstallerOnly ) {
+        $BuildInstaller = $true
+        $RemoveArgs.Path = @("${ProjectRoot}/release/${ProductName}-*-windows-*.exe")
+    }
     Remove-Item @RemoveArgs
 
+    if ( ! $InstallerOnly ) {
     Log-Group "Archiving ${ProductName}..."
     $CompressArgs = @{
         Path = (Get-ChildItem -Path "${ProjectRoot}/release/${Configuration}" -Exclude "${OutputName}*.*")
@@ -87,6 +94,7 @@ function Package {
     }
     Compress-Archive -Force @CompressArgs
     Log-Group
+    }
 
     if ( ( $BuildInstaller ) ) {
         $IsccFile = "${ProjectRoot}/build_${Target}/installer-Windows.generated.iss"
@@ -100,7 +108,9 @@ function Package {
         Ensure-Location -Path "${ProjectRoot}/release"
         Remove-Item -Path Package -Recurse -Force -ErrorAction SilentlyContinue
         Copy-Item -Path "${Configuration}/${ProductName}" -Destination Package -Recurse
-        Invoke-External iscc ${IsccFile} /O"${ProjectRoot}/release" /F"${OutputName}-Installer"
+        # CI's pinned Inno Setup (INNO_ISCC, build-project.yaml), else the one on PATH
+        $Iscc = if ( $env:INNO_ISCC ) { $env:INNO_ISCC } else { 'iscc' }
+        Invoke-External $Iscc ${IsccFile} /O"${ProjectRoot}/release" /F"${OutputName}-Installer"
         Remove-Item -Path Package -Recurse
         Pop-Location -Stack BuildTemp
 

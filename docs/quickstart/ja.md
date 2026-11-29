@@ -4,11 +4,11 @@
 
 ## Midi Fadester
 
-Midi Fadester は、MIDI コントローラーのフェーダーとノブを OBS Studio のライブ操作に変えます。本物のクロスフェーダーでシーンをフェードし、2 つのレイヤーをミックスし、カメラをフェードし、音量を操作し、どのフィルタ設定でも動かせます。Akai APC40 mkII 向けに作られており、ほかのコントローラーでも MIDI Learn で使えます。
+Midi Fadester は、MIDI コントローラーのフェーダーとノブを OBS Studio のライブ操作に変えます。本物のクロスフェーダーでシーンをフェードし、2 つのレイヤーをミックスし、カメラをフェードし、音量を操作し、どのフィルタ設定でも動かせます。どの MIDI コントローラーでも使えます。Akai APC40 mkII は自動で設定され、ほかの 4 機種には用意済みのレイアウトがあり、それ以外は「学習」で使えます。MIDI コントローラーはなくてもかまいません。Fadester Desk ドック、Fadester for OBS を入れた Stream Deck や OpenDeck、Fadester Companion から同じ操作ができます。手順は [Fadester ヘルプ](https://jbrick2070.github.io/streamdeck-fadester/help/ja/midi.html) をご覧ください。
 
 ### クイックスタート
 
-<img src="../../docs/quick-start.svg" alt="Midi Fadester の 3 ステップ: 1、最新リリースのインストーラーを実行して OBS を起動; 2、コントローラーを接続 (APC40 mkII は自動で設定); 3、スタジオモードをオンにしてクロスフェーダーを動かす: プログラムがプレビューへフェード。" width="900">
+<img src="../../docs/quick-start.svg" alt="Midi Fadester の 3 ステップ: 1、最新リリースのインストーラーを実行して OBS を起動; 2、コントローラーを接続 (APC40 mkII は自動で設定); 3、スタジオモードをオンにしてクロスフェーダーを動かす: プレビューがプログラムへフェード。" width="900">
 
 1. **インストールする。** [最新リリース](https://github.com/jbrick2070/midi-fadester/releases/latest) から `midi-fadester-<version>-windows-x64-Installer.exe` (Windows) または `midi-fadester-<version>-macos-universal.pkg` (Mac) を実行し、OBS Studio 33 以降を起動します。ほかのファイルと注意点: [Install](../../README.md#install) (英語)。
 2. **コントローラーを接続する。** APC40 mkII は自動で設定され、**Fadester Desk** ドックが開きます。ほかのコントローラーの場合: **ツール → Midi Fadester** (OBS 上部のメニューバー) を開き、**ストリップ** タブの **コントローラーを変更** をクリックします。

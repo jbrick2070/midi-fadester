@@ -4,11 +4,11 @@
 
 ## Midi Fadester
 
-Midi Fadester, bir MIDI kontrolcüsündeki fader'ları ve düğmeleri OBS Studio için canlı denetimlere dönüştürür: gerçek bir crossfader ile sahneler arasında geçiş yapın, iki katmanı karıştırın, bir kamerayı yavaşça açıp kapatın, bir ses düzeyini ayarlayın, herhangi bir filtre ayarını değiştirin. Akai APC40 mkII için yapılmıştır ve diğer kontrolcülerle MIDI Learn üzerinden çalışır.
+Midi Fadester, bir MIDI kontrolcüsündeki fader'ları ve düğmeleri OBS Studio için canlı denetimlere dönüştürür: gerçek bir crossfader ile sahneler arasında geçiş yapın, iki katmanı karıştırın, bir kamerayı yavaşça açıp kapatın, bir ses düzeyini ayarlayın, herhangi bir filtre ayarını değiştirin. Her MIDI denetleyicisiyle çalışır: Akai APC40 mkII kendini kurar, dört başka cihazın hazır düzeni vardır, diğerleri de 'Öğren' ile çalışır. MIDI denetleyicisi isteğe bağlıdır: Fadester Desk paneli, Fadester for OBS yüklü bir Stream Deck veya OpenDeck ve Fadester Companion aynı kontrolleri yönetir. Adım adım: [Fadester Yardım](https://jbrick2070.github.io/streamdeck-fadester/help/tr/midi.html).
 
 ### Hızlı başlangıç
 
-<img src="../../docs/quick-start.svg" alt="Üç adımda Midi Fadester: 1, son sürümdeki yükleyiciyi çalıştırın ve OBS'i başlatın; 2, kontrolcüyü takın (APC40 mkII kendini ayarlar); 3, Stüdyo Modunu açın ve crossfader'ı itin: Program, Önizleme'ye geçer." width="900">
+<img src="../../docs/quick-start.svg" alt="Üç adımda Midi Fadester: 1, son sürümdeki yükleyiciyi çalıştırın ve OBS'i başlatın; 2, kontrolcüyü takın (APC40 mkII kendini ayarlar); 3, Stüdyo Modunu açın ve crossfader'ı itin: Önizleme, Program'a geçer." width="900">
 
 1. **Yükleyin.** [Son sürümden](https://github.com/jbrick2070/midi-fadester/releases/latest) `midi-fadester-<version>-windows-x64-Installer.exe` (Windows) veya `midi-fadester-<version>-macos-universal.pkg` (Mac) dosyasını çalıştırın, ardından OBS Studio 33 veya daha yenisini başlatın. Diğer dosyalar ve uyarılar: [Install](../../README.md#install) (İngilizce).
 2. **Kontrolcüyü takın.** APC40 mkII kendini ayarlar ve **Fadester Desk** paneli açılır. Başka bir kontrolcü için: **Araçlar → Midi Fadester**'ı açın (OBS'in üstteki menü çubuğu) ve **Şeritler** sekmesinde **Kontrolcüyü değiştir**'e tıklayın.

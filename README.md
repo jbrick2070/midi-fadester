@@ -1,12 +1,12 @@
 # Midi Fadester
 
-> **Setting up the Fadester Suite?** Start with **[START-HERE.md](https://github.com/jbrick2070/streamdeck-fadester/blob/main/docs/START-HERE.md)** for what to install for your controller, which video player to pick, first-run OBS settings, and the compatibility matrix.
+> **Setting up the Fadester Suite?** Start with **[Fadester Help](https://jbrick2070.github.io/streamdeck-fadester/help/)**, in 13 languages: what to install for your controller, the OBS settings to turn on, and step-by-step pages for MIDI, Stream Deck, OpenDeck, TourBox and the Fadester Desk. The **Help** button in **Tools → Midi Fadester** opens Midi Fadester's page in OBS's language.
 
 [![Latest release](https://img.shields.io/github/v/release/jbrick2070/midi-fadester?label=release)](https://github.com/jbrick2070/midi-fadester/releases/latest)
 [![Build](https://github.com/jbrick2070/midi-fadester/actions/workflows/push.yaml/badge.svg)](https://github.com/jbrick2070/midi-fadester/actions/workflows/push.yaml)
 [![License: GPL-2.0-or-later](https://img.shields.io/badge/license-GPL--2.0--or--later-blue.svg)](LICENSE)
 
-Midi Fadester turns the faders and knobs on a MIDI controller into live controls for OBS Studio: fade between scenes with a real crossfader, mix two layers, fade a camera, ride a volume, sweep any filter setting. It is made for the Akai APC40 mkII and works with other controllers through MIDI Learn.
+Midi Fadester turns the faders and knobs on a MIDI controller into live controls for OBS Studio: fade between scenes with a real crossfader, mix two layers, fade a camera, ride a volume, sweep any filter setting. It works with any MIDI controller: the Akai APC40 mkII sets itself up, four more desks have ready-made layouts, and any other works through Learn. A MIDI controller is optional: the Fadester Desk dock, a Stream Deck or OpenDeck with Fadester for OBS, and Fadester Companion work the same strips.
 
 [![Demo: the APC40's top row fades and cuts between VJ scenes in time with the beat, Session blacks Program out, and the Fadester Desk dock follows](docs/demo/Midi-Fadester-0.9.1-demo-preview.webp)](docs/demo/Midi-Fadester-0.9.1-demo.mp4)
 
@@ -16,7 +16,7 @@ Midi Fadester turns the faders and knobs on a MIDI controller into live controls
 
 ## Quick start
 
-<img src="docs/quick-start.svg" alt="Midi Fadester in three steps: 1, run the installer from the latest release and start OBS; 2, plug in the controller (an APC40 mkII sets itself up); 3, turn on Studio Mode and throw the crossfader: Program fades to Preview." width="900">
+<img src="docs/quick-start.svg" alt="Midi Fadester in three steps: 1, run the installer from the latest release and start OBS; 2, plug in the controller (an APC40 mkII sets itself up); 3, turn on Studio Mode and throw the crossfader: Preview fades into Program." width="900">
 
 1. **Install it.** From the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest), run `midi-fadester-<version>-windows-x64-Installer.exe` (Windows) or `midi-fadester-<version>-macos-universal.pkg` (Mac), then start OBS Studio 33 or newer. Other files and warnings: [Install](#install).
 2. **Plug in the controller.** An APC40 mkII sets itself up and the **Fadester Desk** dock opens. Another desk: open **Tools → Midi Fadester** (OBS's menu bar, top) and click **Change controller** on the Strips screen.
@@ -52,11 +52,11 @@ There are 18 slots: a crossfader, eight channel faders, a master and eight FX kn
 ## You need
 
 - **OBS Studio 33.0.0 or newer** on 64-bit Windows or macOS 13.0 or newer. It does not load in older versions.
-- **A USB MIDI controller** with faders or knobs. The Akai APC40 mkII is set up out of the box and has been tested with a real desk on Windows (last recorded 2026-11-08). Four more desks have ready-made layouts; any other works through Learn (see [Controllers](#controllers)).
+- **A USB MIDI controller** with faders or knobs, if you want one (optional: see above). The Akai APC40 mkII is set up out of the box and has been tested with a real desk on Windows (last recorded 2026-11-08). Four more desks have ready-made layouts; any other works through Learn (see [Controllers](#controllers)).
 - **Studio Mode**, for scene switching only.
 - **The obs-websocket server** (it ships with OBS), only if you also use Fadester for OBS or scripts.
 
-No internet connection, account or other software is needed.
+No internet connection, account or other software is needed. Only **Help** needs the internet: it opens Fadester Help on the web. When no browser can open, the Fadester Desk dock's **?** shows its own guide, *What the pads do*, which is built in and needs no connection.
 
 ## Install
 
@@ -76,7 +76,7 @@ Download one file from the [latest release](https://github.com/jbrick2070/midi-f
 - **Mac warning.** The `.pkg` is not signed or notarized by Apple. Right-click (or Control-click) it and choose **Open**, then **Open** again; or try to open it once, then click **Open Anyway** in **System Settings → Privacy & Security**.
 - **The Mac build is new.** On 2026-11-17 it was checked in OBS 33.0.1 on an Apple Silicon Mac: it loads, its vendor requests answer, and OBS quits with 0 memory leaks. The full hands-on test with a controller is still to come, so please report what you find.
 - **Check that it loaded.** On Windows you end up with `plugins\midi-fadester\midi-fadester.dll` and `plugins\midi-fadester\data\`. The **Tools** menu has a **Midi Fadester** entry, and **Tools → Plugin Manager** lists it without a *Legacy* badge (that badge marks the old folder layout). Every Midi Fadester window shows the version in its title bar; the commit is on the last line of the **Advanced** tab.
-- **Update or remove.** Install the new version over the old one. To remove it, delete the `midi-fadester` folder.
+- **Update or remove.** Install the new version over the old one. To remove it, close OBS, then on Windows open **Settings → Apps → Installed apps**, click **…** beside **Midi Fadester** and choose **Uninstall** (installed from a `.zip`: delete the `midi-fadester` folder; on a Mac: delete `midi-fadester.plugin` from OBS's plugins folder).
 
 ## The first five minutes
 
@@ -154,7 +154,7 @@ Had the separate Visual Sidechain plugin? Close OBS and run the Midi Fadester in
 
 ## Works with
 
-**[Fadester for OBS](https://github.com/jbrick2070/streamdeck-fadester)**, a plugin for the Stream Deck and Stream Deck +, moves the same slots: a dial nudges a fader or FX knob, a key starts a timed fade or presses Clean / All FX Off. It talks through the obs-websocket server, not MIDI: turn the server on in OBS (**Tools → WebSocket Server Settings**); the Stream Deck plugin fills in the password OBS saved on the same computer. The dialog shows a *Use a Stream Deck?* card until you click **Hide**, and keeps a **Fadester for OBS...** button on the Strips screen. Midi Fadester works without a Stream Deck; the FX bank and Clean / All FX Off need Midi Fadester 0.6.0 or later.
+**[Fadester for OBS](https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html)** ([source](https://github.com/jbrick2070/streamdeck-fadester)), a plugin for the Stream Deck, Stream Deck + and OpenDeck, moves the same slots: a dial nudges a fader or FX knob, a key starts a timed fade or presses Clean / All FX Off. It talks through the obs-websocket server, not MIDI: turn the server on in OBS (**Tools → WebSocket Server Settings**); the Stream Deck plugin fills in the password OBS saved on the same computer. The settings window shows a *Use a Stream Deck?* line until you click **Hide** (it stays hidden while a Stream Deck or OpenDeck with Fadester for OBS is connected), and keeps a **Fadester for OBS...** button on the Strips screen; both open Fadester Help's Stream Deck page. Midi Fadester works without a Stream Deck; the FX bank and Clean / All FX Off need Midi Fadester 0.6.0 or later.
 
 ## Control it from scripts and other programs
 
@@ -163,7 +163,7 @@ Midi Fadester registers an obs-websocket 5 vendor API, `vendorName` `"midi-fades
 ### Set up the shared mix for MIDI
 
 1. **Start Fadester Companion** on the OBS computer. In OBS, enable **Tools → WebSocket Server Settings** with authentication, and use the same port in Fadester Companion (it can read OBS's saved password).
-2. **Turn on the mix.** In Fadester Companion's **Setup** tab, check **Enable All OBS mixer inputs** and, for MIDI use, **Run for Stream Deck, OpenDeck or MIDI only (no TourBox shortcuts)**. Click **Save & start controls** and leave it running. It moves the mixer inputs together, keeping their relative levels.
+2. **Turn on the mix.** In Fadester Companion's **Setup** tab, click **Show** on the folded **Optional   Fade all OBS mixer inputs** line, check **Enable All OBS mixer inputs** and, for MIDI use, **Use only Stream Deck, OpenDeck or MIDI (no TourBox, no game controller, no VJster)**. Click **Start** and leave it running. It moves the mixer inputs together, keeping their relative levels.
 3. **Give the fader the job.** In **Tools → Midi Fadester**, choose **Master → Set up → Whole mix** and learn the fader if needed.
 
 The bottom requests silence, the middle about −18.1 dB, the top unity. The strip reads *Needs Fadester Companion* until the first request, **Requested** while it waits, **Confirmed** when Fadester Companion replies, and *No answer from Fadester Companion* after ten seconds; then start Fadester Companion and move the fader again.
@@ -221,7 +221,7 @@ Full notes and every earlier release: **[docs/RELEASES.md](docs/RELEASES.md)**. 
 
 ## Building from source
 
-Visual Studio 2022 Build Tools and CMake 3.28 or newer; then `cmake --preset windows-x64`, build, and run `ctest` (81 tests, no OBS or hardware needed). Steps, tests and the live self-test: [docs/BUILDING.md](docs/BUILDING.md).
+Visual Studio 2022 Build Tools and CMake 3.28 or newer; then `cmake --preset windows-x64`, build, and run `ctest` (no OBS or hardware needed). Steps, tests and the live self-test: [docs/BUILDING.md](docs/BUILDING.md).
 
 ## Documents
 

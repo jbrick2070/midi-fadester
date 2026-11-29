@@ -235,6 +235,31 @@ static void answer_next_confirm(bool yes, int tries_left = 200)
 		Qt::QueuedConnection);
 }
 
+/* The settings window's "no browser opened" box: its text is kept, then it is closed (retried as answer_next_confirm,
+ * for macOS's late sheet). */
+static QString g_help_box_text;
+static void close_next_help_box(int tries_left = 200)
+{
+	QMetaObject::invokeMethod(
+		qApp,
+		[tries_left]() {
+			QMessageBox *box = nullptr;
+			for (QWidget *w : QApplication::topLevelWidgets()) {
+				if (w->objectName() == QStringLiteral("mfdHelpNoBrowserBox") && w->isVisible()) {
+					box = qobject_cast<QMessageBox *>(w);
+				}
+			}
+			if (!box && tries_left > 0) {
+				QTimer::singleShot(10, qApp, [tries_left]() { close_next_help_box(tries_left - 1); });
+				return;
+			}
+			REQUIRE(box != nullptr);
+			g_help_box_text = box->text();
+			box->accept();
+		},
+		Qt::QueuedConnection);
+}
+
 static void pump_ui()
 {
 	QCoreApplication::processEvents();
@@ -1084,6 +1109,23 @@ int main(int argc, char **argv)
 	auto *fr_text = must_find<QLabel>(dlg.get(), QStringLiteral("mfdFirstRunText"));
 	auto *fr_yes = must_find<QPushButton>(dlg.get(), QStringLiteral("mfdFirstRunYesBtn"));
 	auto *fr_custom = must_find<QPushButton>(dlg.get(), QStringLiteral("mfdFirstRunCustomBtn"));
+	/* the optional "Show me the Fadester Desk": Fadester Help's Fadester Desk page (onboarding design v2) */
+	auto *fr_desk = must_find<QPushButton>(dlg.get(), QStringLiteral("mfdFirstRunShowDeskBtn"));
+	REQUIRE(fr_desk->text() == QStringLiteral("Show me the Fadester Desk"));
+	REQUIRE(fr_desk->property("destinationUrl").toString() ==
+		QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html"));
+	{
+		static QString desk_opened;
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, [](const char *url) {
+			desk_opened = QString::fromUtf8(url);
+			return true;
+		});
+		fr_desk->click();
+		pump_ui();
+		REQUIRE(desk_opened ==
+			QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html"));
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+	}
 	auto *sd_card = must_find<QWidget>(dlg.get(), QStringLiteral("mfdStreamDeckCompanionCard"));
 	auto *studio_bar = must_find<QWidget>(dlg.get(), QStringLiteral("mfdStudioNote"));
 	REQUIRE(!fr_banner->isHidden());
@@ -1177,8 +1219,94 @@ int main(int argc, char **argv)
 	REQUIRE(sd_dismiss->accessibleName() == QStringLiteral("Hide"));
 	REQUIRE(!sd_card->styleSheet().contains(QStringLiteral("#172554"))); /* no filled card */
 	REQUIRE(sd_card->height() < fr_yes->sizeHint().height() + 24);
+	/* Fadester Help's Stream Deck page in OBS's language (no OBS here: English), not the developers' GitHub page */
 	REQUIRE(sd_learn->property("destinationUrl").toString() ==
-		QStringLiteral("https://github.com/jbrick2070/streamdeck-fadester"));
+		QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html"));
+	/* a Stream Deck (or OpenDeck) with Fadester for OBS connected: no "Use a Stream Deck?"; back when its hello
+	 * ends */
+	{
+		struct mfd_presence_request hello = {};
+		hello.app = MFD_PRESENCE_OPENDECK;
+		hello.ttl_ms = 30000;
+		mfd_engine_note_presence(&eng, &hello);
+		pump_ui();
+		REQUIRE(sd_card->isHidden());
+		mfd_engine_lock(&eng);
+		mfd_presence_init(&eng.presence);
+		mfd_engine_unlock(&eng);
+		mfd_engine_tick(&eng, 0.016f);
+		pump_ui();
+		REQUIRE(!sd_card->isHidden());
+		/* the Stream Deck app hides it the same way */
+		hello.app = MFD_PRESENCE_STREAMDECK;
+		mfd_engine_note_presence(&eng, &hello);
+		pump_ui();
+		REQUIRE(sd_card->isHidden());
+		mfd_engine_lock(&eng);
+		mfd_presence_init(&eng.presence);
+		mfd_engine_unlock(&eng);
+		mfd_engine_tick(&eng, 0.016f);
+		pump_ui();
+		REQUIRE(!sd_card->isHidden());
+		/* Fadester Companion alone does not hide it: it is not a Stream Deck */
+		hello.app = MFD_PRESENCE_COMPANION;
+		mfd_engine_note_presence(&eng, &hello);
+		pump_ui();
+		REQUIRE(!sd_card->isHidden());
+		mfd_engine_lock(&eng);
+		mfd_presence_init(&eng.presence);
+		mfd_engine_unlock(&eng);
+		mfd_engine_tick(&eng, 0.016f);
+		pump_ui();
+	}
+
+	/* Help one click away (owner rule), at the top right on both tabs: Midi Fadester's page of Fadester Help in
+	 * OBS's language; when no browser opens, a box gives the address */
+	{
+		auto *help = must_find<QPushButton>(dlg.get(), QStringLiteral("mfdBtnHelp"));
+		auto *tabs_widget = must_find<QTabWidget>(dlg.get(), QStringLiteral("mfdMainTabs"));
+		REQUIRE(tabs_widget->cornerWidget(Qt::TopRightCorner) == help && help->isVisible());
+		REQUIRE(help->text() == QStringLiteral("Help"));
+		REQUIRE(help->property("destinationUrl").toString() ==
+			QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/midi.html"));
+		static QStringList help_opened;
+		static bool help_browser_opens = true;
+		help_opened.clear();
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, [](const char *url) {
+			help_opened.append(QString::fromUtf8(url));
+			return help_browser_opens;
+		});
+		help->click();
+		pump_ui();
+		REQUIRE(help_opened == QStringList{QStringLiteral(
+					       "https://jbrick2070.github.io/streamdeck-fadester/help/en/midi.html")});
+		REQUIRE(dlg->findChild<QMessageBox *>(QStringLiteral("mfdHelpNoBrowserBox")) == nullptr);
+		/* the Learn link goes the same way */
+		sd_learn->click();
+		pump_ui();
+		REQUIRE(help_opened.size() == 2 &&
+			help_opened.back() ==
+				QStringLiteral(
+					"https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html"));
+		/* the Strips tab's Fadester for OBS... button opens the same Stream Deck page */
+		must_find<QPushButton>(dlg.get(), QStringLiteral("mfdBtnStreamDeckCompanion"))->click();
+		pump_ui();
+		REQUIRE(help_opened.size() == 3 &&
+			help_opened.back() ==
+				QStringLiteral(
+					"https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html"));
+		/* no browser: the box names the page, and closes */
+		help_browser_opens = false;
+		g_help_box_text.clear();
+		close_next_help_box();
+		help->click();
+		pump_ui();
+		REQUIRE(g_help_box_text ==
+			QStringLiteral("No web browser opened. The help is at "
+				       "https://jbrick2070.github.io/streamdeck-fadester/help/en/midi.html"));
+		help_browser_opens = true;
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+	}
 	sd_dismiss->click();
 	pump_ui();
 	REQUIRE(sd_card->isHidden());
@@ -1744,9 +1872,11 @@ int main(int argc, char **argv)
 	auto *stream_deck_companion = must_find<QPushButton>(dlg.get(), QStringLiteral("mfdBtnStreamDeckCompanion"));
 	REQUIRE(stream_deck_companion->text() == QStringLiteral("Fadester for OBS..."));
 	REQUIRE(stream_deck_companion->toolTip() ==
-		QStringLiteral("Learn about the optional Fadester for OBS Stream Deck plugin."));
+		QStringLiteral("Learn about Fadester for OBS, the optional plugin for Stream Deck and OpenDeck."));
 	REQUIRE(stream_deck_companion->property("destinationUrl").toString() ==
-		QStringLiteral("https://github.com/jbrick2070/streamdeck-fadester"));
+		QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/stream-deck.html"));
+	/* Help on this tab too */
+	REQUIRE(must_find<QPushButton>(dlg.get(), QStringLiteral("mfdBtnHelp"))->isVisible());
 	/* U1-17: the table is a map with one way in. Seven columns; the job is the strip's own sentence; no list, no
 	 * Finish now, no Refresh Sources and no help box on this tab. */
 	REQUIRE(table->columnCount() == 7);
@@ -2389,6 +2519,86 @@ int main(int argc, char **argv)
 			std::fprintf(stderr, "mode card text cut off: %s\n", f.toUtf8().constData());
 		}
 		REQUIRE(cut.isEmpty());
+	}
+
+	/* --- Every language: the settings window's Help button names its page in that language (de-DE: .../de/...)
+	 * and shows its whole word on the tab bar; the first-run notice (text, three buttons) fits too --- */
+	{
+		/* the first-run notice shows: an APC40 mkII seen, OBS loaded, the notice not yet dismissed */
+		const bool was_dismissed = eng.first_run_offer_dismissed;
+		const bool was_loaded = eng.frontend_finished_loading;
+		const bool was_apc40 = eng.apc40_controller_detected;
+		const enum mfd_controller_profile was_profile = mfd_engine_get_active_profile(&eng);
+		eng.first_run_offer_dismissed = false;
+		eng.frontend_finished_loading = true;
+		eng.apc40_controller_detected = true;
+		REQUIRE(mfd_engine_select_profile(&eng, MFD_PROFILE_APC40_MK2, false));
+		const QDir locale_dir = QFileInfo(QString::fromUtf8(MFD_TEST_LOCALE_FILE)).dir();
+		const QStringList files = locale_dir.entryList({QStringLiteral("*.ini")}, QDir::Files, QDir::Name);
+		REQUIRE(files.size() == 13);
+		static QByteArray help_tag;
+		QStringList bad_help;
+		for (const QString &file : files) {
+			g_lang_lookup = text_lookup_create(locale_dir.filePath(file).toUtf8().constData());
+			REQUIRE(g_lang_lookup != nullptr);
+			mfd_text_set_lookup(lang_locale_text);
+			help_tag = QFileInfo(file).completeBaseName().toUtf8();
+			mfd_desk_dock_set_help_hooks_for_test([]() { return help_tag.constData(); }, nullptr);
+			std::unique_ptr<QDialog> hdlg(mfd_ui_create_settings_dialog(&eng, nullptr));
+			REQUIRE(hdlg != nullptr);
+			hdlg->setAttribute(Qt::WA_DontShowOnScreen, true);
+			hdlg->show();
+			pump_ui();
+			auto *help = must_find<QPushButton>(hdlg.get(), QStringLiteral("mfdBtnHelp"));
+			const QString want =
+				QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/%1/midi.html")
+					.arg(QString::fromUtf8(mfd_help_lang(help_tag.constData())));
+			if (help->property("destinationUrl").toString() != want)
+				bad_help << QStringLiteral("%1: %2").arg(file,
+									 help->property("destinationUrl").toString());
+			const int text_px = help->fontMetrics().horizontalAdvance(help->text());
+			if (!help->isVisible() || help->width() < text_px + 20 ||
+			    help->text() != QString::fromUtf8(mfd_text("Dialog.Help", "Help")))
+				bad_help << QStringLiteral("%1: Help is %2 px for %3 px of text")
+						    .arg(file)
+						    .arg(help->width())
+						    .arg(text_px);
+			auto *banner = must_find<QWidget>(hdlg.get(), QStringLiteral("mfdFirstRunBanner"));
+			if (!banner->isVisible())
+				bad_help << QStringLiteral("%1: the first-run notice is not shown").arg(file);
+			for (const char *name :
+			     {"mfdFirstRunShowDeskBtn", "mfdFirstRunYesBtn", "mfdFirstRunCustomBtn"}) {
+				auto *btn = must_find<QPushButton>(hdlg.get(), QString::fromLatin1(name));
+				const int need = btn->fontMetrics().horizontalAdvance(btn->text());
+				if (!btn->isVisible() || btn->width() < need ||
+				    btn->width() < btn->minimumSizeHint().width())
+					bad_help << QStringLiteral("%1: %2 is %3 px for %4 px of text")
+							    .arg(file, QString::fromLatin1(name))
+							    .arg(btn->width())
+							    .arg(need);
+			}
+			auto *fr_text = must_find<QLabel>(hdlg.get(), QStringLiteral("mfdFirstRunText"));
+			if (fr_text->text().isEmpty() || fr_text->height() < fr_text->heightForWidth(fr_text->width()))
+				bad_help << QStringLiteral("%1: the first-run text is cut (%2 px of %3)")
+						    .arg(file)
+						    .arg(fr_text->height())
+						    .arg(fr_text->heightForWidth(fr_text->width()));
+			hdlg->close();
+			hdlg.reset();
+			pump_ui();
+			mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+			mfd_text_set_lookup(test_locale_text);
+			text_lookup_destroy(g_lang_lookup);
+			g_lang_lookup = nullptr;
+		}
+		eng.first_run_offer_dismissed = was_dismissed;
+		eng.frontend_finished_loading = was_loaded;
+		eng.apc40_controller_detected = was_apc40;
+		REQUIRE(mfd_engine_select_profile(&eng, was_profile, false));
+		for (const QString &b : bad_help) {
+			std::fprintf(stderr, "help button / first-run notice: %s\n", b.toUtf8().constData());
+		}
+		REQUIRE(bad_help.isEmpty());
 	}
 
 	{

@@ -1,8 +1,17 @@
-#define MyAppName "@CMAKE_PROJECT_NAME@"
+﻿#define MyAppName "@CMAKE_PROJECT_NAME@"
 #define MyAppDisplayName "@PLUGIN_DISPLAY_NAME@"
 #define MyAppVersion "@CMAKE_PROJECT_VERSION@"
 #define MyAppPublisher "@PLUGIN_AUTHOR@"
 #define MyAppURL "@PLUGIN_WEBSITE@"
+; The suite's installer art and its Chinese and Korean page files, copied from streamdeck-fadester installer/art and
+; installer/lang (keep them the same)
+#define Res "@MFD_INSTALLER_RESOURCES@"
+
+; Every Fadester installer has the Windows 11 look (WizardStyle=modern dynamic windows11, as Fadester Suite Setup and the
+; Fadester Companion installer), which needs Inno Setup 6.7.0 or later. CI installs the pinned 6.7.1.
+#if Ver < EncodeVer(6, 7, 0)
+  #error Midi Fadester setup needs Inno Setup 6.7.0 or later.
+#endif
 
 [Setup]
 AppId={{@UUID_APP@}
@@ -20,17 +29,278 @@ SolidCompression=yes
 DirExistsWarning=no
 AlwaysShowDirOnReadyPage=yes
 DisableDirPage=yes
+; No Start menu folder page: one help shortcut needs no question (as Fadester Suite Setup and the Companion installer)
+DisableProgramGroupPage=yes
+; Setup never closes OBS (owner rule: a live show is never cut). Restart Manager stays off; OBS running is refused
+; instead, with a Try again button (NextButtonClick, PrepareToInstall and InitializeUninstall below).
+CloseApplications=no
+RestartApplications=no
+; The suite's look: the Windows 11 style, following Windows' light or dark setting, with the three-fader pictures on a
+; transparent background ("none" keeps the transparency) and no colours of its own (streamdeck-fadester installer/README.md).
+WizardStyle=modern dynamic windows11
+SetupIconFile={#Res}\art\fadester-suite.ico
+WizardImageFile={#Res}\art\wizard-100.png,{#Res}\art\wizard-125.png,{#Res}\art\wizard-150.png,{#Res}\art\wizard-175.png,{#Res}\art\wizard-200.png,{#Res}\art\wizard-225.png,{#Res}\art\wizard-250.png
+WizardSmallImageFile={#Res}\art\wizard-small-100.png,{#Res}\art\wizard-small-125.png,{#Res}\art\wizard-small-150.png,{#Res}\art\wizard-small-175.png,{#Res}\art\wizard-small-200.png,{#Res}\art\wizard-small-225.png,{#Res}\art\wizard-small-250.png
+WizardImageFileDynamicDark={#Res}\art\wizard-dark-100.png,{#Res}\art\wizard-dark-125.png,{#Res}\art\wizard-dark-150.png,{#Res}\art\wizard-dark-175.png,{#Res}\art\wizard-dark-200.png,{#Res}\art\wizard-dark-225.png,{#Res}\art\wizard-dark-250.png
+WizardSmallImageFileDynamicDark={#Res}\art\wizard-small-dark-100.png,{#Res}\art\wizard-small-dark-125.png,{#Res}\art\wizard-small-dark-150.png,{#Res}\art\wizard-small-dark-175.png,{#Res}\art\wizard-small-dark-200.png,{#Res}\art\wizard-small-dark-225.png,{#Res}\art\wizard-small-dark-250.png
+WizardImageBackColor=none
+WizardImageBackColorDynamicDark=none
+WizardSmallImageBackColor=none
+WizardSmallImageBackColorDynamicDark=none
+; The Windows display language when it is one of the suite's 13, else English (the first listed); never a question.
+ShowLanguageDialog=no
 
 [Languages]
-Name: "english"; MessagesFile: "compiler:Default.isl"
+; The suite's 13 languages, as Fadester Suite Setup lists them. Inno Setup's own pages come from its language files; an
+; Inno Setup without a Chinese (or Korean) file gets the suite's page files on top of English.
+Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
+#if FileExists(CompilerPath + "Languages\Korean.isl")
+Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
+#else
+Name: "ko"; MessagesFile: "compiler:Default.isl,{#Res}\lang\ko-options.isl"
+#endif
+Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
+Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
+Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
+Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
+#if FileExists(CompilerPath + "Languages\ChineseSimplified.isl")
+Name: "zhcn"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"
+#else
+Name: "zhcn"; MessagesFile: "compiler:Default.isl,{#Res}\lang\zh-CN-pages.isl"
+#endif
+#if FileExists(CompilerPath + "Languages\ChineseTraditional.isl")
+Name: "zhtw"; MessagesFile: "compiler:Languages\ChineseTraditional.isl"
+#else
+Name: "zhtw"; MessagesFile: "compiler:Default.isl,{#Res}\lang\zh-TW-pages.isl"
+#endif
+
+[CustomMessages]
+; HelpLang: the help home's folder for setup's language (https://jbrick2070.github.io/streamdeck-fadester/help/)
+en.HelpLang=en
+de.HelpLang=de
+es.HelpLang=es
+fr.HelpLang=fr
+it.HelpLang=it
+ja.HelpLang=ja
+ko.HelpLang=ko
+nl.HelpLang=nl
+ptbr.HelpLang=pt-BR
+ru.HelpLang=ru
+tr.HelpLang=tr
+zhcn.HelpLang=zh-CN
+zhtw.HelpLang=zh-TW
+; The Start menu shortcut to Midi Fadester's help page (the help home's own name in each language)
+en.IconHelp=Fadester Help - Midi Fadester
+de.IconHelp=Fadester-Hilfe - Midi Fadester
+es.IconHelp=Ayuda de Fadester - Midi Fadester
+fr.IconHelp=Aide Fadester - Midi Fadester
+it.IconHelp=Guida Fadester - Midi Fadester
+ja.IconHelp=Fadester ヘルプ - Midi Fadester
+ko.IconHelp=Fadester 도움말 - Midi Fadester
+nl.IconHelp=Fadester Help - Midi Fadester
+ptbr.IconHelp=Ajuda do Fadester - Midi Fadester
+ru.IconHelp=Справка Fadester - Midi Fadester
+tr.IconHelp=Fadester Yardım - Midi Fadester
+zhcn.IconHelp=Fadester 帮助 - Midi Fadester
+zhtw.IconHelp=Fadester 說明 - Midi Fadester
+en.OldVsLeft=The old Visual Sidechain plugin could not be removed (it is part of Midi Fadester now). Close OBS and run this installer again.
+de.OldVsLeft=Das alte Plugin Visual Sidechain konnte nicht entfernt werden (es ist jetzt Teil von Midi Fadester). Schließen Sie OBS und führen Sie dieses Installationsprogramm erneut aus.
+es.OldVsLeft=No se pudo quitar el antiguo plugin Visual Sidechain (ahora forma parte de Midi Fadester). Cierra OBS y vuelve a ejecutar este instalador.
+fr.OldVsLeft=L'ancien plugin Visual Sidechain n'a pas pu être supprimé (il fait maintenant partie de Midi Fadester). Fermez OBS et relancez ce programme d'installation.
+it.OldVsLeft=Non è stato possibile rimuovere il vecchio plugin Visual Sidechain (ora fa parte di Midi Fadester). Chiudi OBS ed esegui di nuovo questo programma di installazione.
+ja.OldVsLeft=古い Visual Sidechain プラグインを削除できませんでした (現在は Midi Fadester に含まれています)。OBS を閉じてから、このインストーラーをもう一度実行してください。
+ko.OldVsLeft=이전 Visual Sidechain 플러그인을 제거하지 못했습니다(이제 Midi Fadester에 포함되어 있습니다). OBS를 닫고 이 설치 프로그램을 다시 실행하세요.
+nl.OldVsLeft=De oude plug-in Visual Sidechain kon niet worden verwijderd (die zit nu in Midi Fadester). Sluit OBS en voer dit installatieprogramma opnieuw uit.
+ptbr.OldVsLeft=Não foi possível remover o antigo plugin Visual Sidechain (agora ele faz parte do Midi Fadester). Feche o OBS e execute este instalador novamente.
+ru.OldVsLeft=Не удалось удалить старый плагин Visual Sidechain (теперь он входит в Midi Fadester). Закройте OBS и снова запустите этот установщик.
+tr.OldVsLeft=Eski Visual Sidechain eklentisi kaldırılamadı (artık Midi Fadester'ın bir parçası). OBS'yi kapatın ve bu yükleyiciyi yeniden çalıştırın.
+zhcn.OldVsLeft=无法移除旧的 Visual Sidechain 插件（它现在是 Midi Fadester 的一部分）。请关闭 OBS，然后重新运行此安装程序。
+zhtw.OldVsLeft=無法移除舊的 Visual Sidechain 外掛（它現在是 Midi Fadester 的一部分）。請關閉 OBS，然後重新執行此安裝程式。
+
+; OBS running: setup and uninstall refuse until it is closed. The box's own buttons are BtnTryAgain and BtnCancel,
+; and the text names BtnTryAgain (%1), so it always says the button the box shows.
+en.ObsOpenTitle=OBS Studio is open
+de.ObsOpenTitle=OBS Studio ist geöffnet
+es.ObsOpenTitle=OBS Studio está abierto
+fr.ObsOpenTitle=OBS Studio est ouvert
+it.ObsOpenTitle=OBS Studio è aperto
+ja.ObsOpenTitle=OBS Studio が開いています
+ko.ObsOpenTitle=OBS Studio가 열려 있습니다
+nl.ObsOpenTitle=OBS Studio is geopend
+ptbr.ObsOpenTitle=O OBS Studio está aberto
+ru.ObsOpenTitle=OBS Studio открыт
+tr.ObsOpenTitle=OBS Studio açık
+zhcn.ObsOpenTitle=OBS Studio 正在运行
+zhtw.ObsOpenTitle=OBS Studio 正在執行
+en.BtnTryAgain=Try again
+de.BtnTryAgain=Erneut versuchen
+es.BtnTryAgain=Reintentar
+fr.BtnTryAgain=Réessayer
+it.BtnTryAgain=Riprova
+ja.BtnTryAgain=再試行
+ko.BtnTryAgain=다시 시도
+nl.BtnTryAgain=Opnieuw proberen
+ptbr.BtnTryAgain=Tentar novamente
+ru.BtnTryAgain=Повторить
+tr.BtnTryAgain=Yeniden dene
+zhcn.BtnTryAgain=重试
+zhtw.BtnTryAgain=重試
+en.BtnCancel=Cancel
+de.BtnCancel=Abbrechen
+es.BtnCancel=Cancelar
+fr.BtnCancel=Annuler
+it.BtnCancel=Annulla
+ja.BtnCancel=キャンセル
+ko.BtnCancel=취소
+nl.BtnCancel=Annuleren
+ptbr.BtnCancel=Cancelar
+ru.BtnCancel=Отмена
+tr.BtnCancel=İptal
+zhcn.BtnCancel=取消
+zhtw.BtnCancel=取消
+en.ObsOpen=Close OBS with File > Exit, then click %1. Setup never closes OBS for you, so a live show is never cut.
+de.ObsOpen=Schließen Sie OBS mit Datei > Beenden und klicken Sie dann auf „%1“. Setup schließt OBS nie selbst, damit keine laufende Sendung abbricht.
+es.ObsOpen=Cierra OBS con Archivo > Salir y haz clic en «%1». El instalador nunca cierra OBS por ti, para no cortar una emisión en directo.
+fr.ObsOpen=Fermez OBS avec Fichier > Quitter, puis cliquez sur « %1 ». Le programme d'installation ne ferme jamais OBS à votre place, pour ne jamais couper un direct.
+it.ObsOpen=Chiudi OBS con Archivio > Esci, poi fai clic su «%1». Il programma di installazione non chiude mai OBS al posto tuo, così una diretta non si interrompe.
+ja.ObsOpen=OBS の「ファイル」>「終了」で OBS を閉じてから、「%1」をクリックしてください。ライブ配信を止めないよう、セットアップが OBS を閉じることはありません。
+ko.ObsOpen=OBS에서 파일 > 끝내기로 OBS를 닫은 다음 '%1'을(를) 클릭하세요. 진행 중인 방송이 끊기지 않도록 설치 프로그램은 OBS를 직접 닫지 않습니다.
+nl.ObsOpen=Sluit OBS met Bestand > Afsluiten en klik daarna op %1. Setup sluit OBS nooit zelf, zodat een live-uitzending nooit wordt onderbroken.
+ptbr.ObsOpen=Feche o OBS em Arquivo > Encerrar OBS e clique em %1. A instalação nunca fecha o OBS por você, para não cortar uma transmissão ao vivo.
+ru.ObsOpen=Закройте OBS через «Файл» > «Выход», затем нажмите «%1». Установщик никогда не закрывает OBS сам, чтобы не прервать эфир.
+tr.ObsOpen=OBS'yi Dosya > Çıkış ile kapatın, ardından '%1' düğmesine tıklayın. Kurulum, canlı yayını kesmemek için OBS'yi asla kendisi kapatmaz.
+zhcn.ObsOpen=请用“文件”>“退出”关闭 OBS，然后点击“%1”。安装程序绝不会替你关闭 OBS，以免中断正在进行的直播。
+zhtw.ObsOpen=請以「檔案」>「離開」關閉 OBS，然後按一下「%1」。安裝程式絕不會替您關閉 OBS，以免中斷進行中的直播。
+en.ObsOpenUninst=Close OBS with File > Exit, then click %1 to remove Midi Fadester. Nothing has been removed yet.
+de.ObsOpenUninst=Schließen Sie OBS mit Datei > Beenden und klicken Sie dann auf „%1“, um Midi Fadester zu entfernen. Es wurde noch nichts entfernt.
+es.ObsOpenUninst=Cierra OBS con Archivo > Salir y haz clic en «%1» para quitar Midi Fadester. Todavía no se ha quitado nada.
+fr.ObsOpenUninst=Fermez OBS avec Fichier > Quitter, puis cliquez sur « %1 » pour supprimer Midi Fadester. Rien n'a encore été supprimé.
+it.ObsOpenUninst=Chiudi OBS con Archivio > Esci, poi fai clic su «%1» per rimuovere Midi Fadester. Non è ancora stato rimosso nulla.
+ja.ObsOpenUninst=OBS の「ファイル」>「終了」で OBS を閉じてから、「%1」をクリックすると Midi Fadester を削除します。まだ何も削除していません。
+ko.ObsOpenUninst=OBS에서 파일 > 끝내기로 OBS를 닫은 다음 '%1'을(를) 클릭하면 Midi Fadester를 제거합니다. 아직 아무것도 제거하지 않았습니다.
+nl.ObsOpenUninst=Sluit OBS met Bestand > Afsluiten en klik daarna op %1 om Midi Fadester te verwijderen. Er is nog niets verwijderd.
+ptbr.ObsOpenUninst=Feche o OBS em Arquivo > Encerrar OBS e clique em %1 para remover o Midi Fadester. Nada foi removido ainda.
+ru.ObsOpenUninst=Закройте OBS через «Файл» > «Выход», затем нажмите «%1», чтобы удалить Midi Fadester. Пока ничего не удалено.
+tr.ObsOpenUninst=OBS'yi Dosya > Çıkış ile kapatın, ardından Midi Fadester'ı kaldırmak için '%1' düğmesine tıklayın. Henüz hiçbir şey kaldırılmadı.
+zhcn.ObsOpenUninst=请用“文件”>“退出”关闭 OBS，然后点击“%1”以移除 Midi Fadester。目前尚未移除任何内容。
+zhtw.ObsOpenUninst=請以「檔案」>「離開」關閉 OBS，然後按一下「%1」以移除 Midi Fadester。目前尚未移除任何內容。
+; After Cancel in that box: the Preparing page's text (no Try again button there, so it says to run setup again)
+en.ObsStopped=OBS Studio is open, so setup stopped before changing anything. Close OBS with File > Exit, then run setup again.
+de.ObsStopped=OBS Studio ist geöffnet, daher hat Setup angehalten, bevor etwas geändert wurde. Schließen Sie OBS mit Datei > Beenden und führen Sie Setup dann erneut aus.
+es.ObsStopped=OBS Studio está abierto, así que el instalador se detuvo sin cambiar nada. Cierra OBS con Archivo > Salir y vuelve a ejecutar el instalador.
+fr.ObsStopped=OBS Studio est ouvert : l'installation s'est arrêtée sans rien modifier. Fermez OBS avec Fichier > Quitter, puis relancez l'installation.
+it.ObsStopped=OBS Studio è aperto, quindi l'installazione si è fermata senza modificare nulla. Chiudi OBS con Archivio > Esci, poi esegui di nuovo l'installazione.
+ja.ObsStopped=OBS Studio が開いているため、何も変更せずにセットアップを中止しました。OBS の「ファイル」>「終了」で閉じてから、セットアップをもう一度実行してください。
+ko.ObsStopped=OBS Studio가 열려 있어 아무것도 바꾸지 않고 설치를 중단했습니다. OBS에서 파일 > 끝내기로 닫은 다음 설치 프로그램을 다시 실행하세요.
+nl.ObsStopped=OBS Studio is geopend, dus Setup is gestopt zonder iets te wijzigen. Sluit OBS met Bestand > Afsluiten en voer Setup daarna opnieuw uit.
+ptbr.ObsStopped=O OBS Studio está aberto, então a instalação parou sem alterar nada. Feche o OBS em Arquivo > Encerrar OBS e execute a instalação novamente.
+ru.ObsStopped=OBS Studio открыт, поэтому установка остановлена, ничего не изменив. Закройте OBS через «Файл» > «Выход» и снова запустите установщик.
+tr.ObsStopped=OBS Studio açık olduğu için kurulum hiçbir şeyi değiştirmeden durdu. OBS'yi Dosya > Çıkış ile kapatın, ardından kurulumu yeniden çalıştırın.
+zhcn.ObsStopped=OBS Studio 正在运行，安装程序已停止，未做任何更改。请用“文件”>“退出”关闭 OBS，然后重新运行安装程序。
+zhtw.ObsStopped=OBS Studio 正在執行，安裝程式已停止，未做任何變更。請以「檔案」>「離開」關閉 OBS，然後重新執行安裝程式。
 
 [Files]
 Source: "..\release\Package\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
+[InstallDelete]
+; The shortcut of setups up to 1.5.1 (English only): Inno Setup's "Midi Fadester on the Web", to the GitHub page
+Type: files; Name: "{group}\Midi Fadester on the Web.url"
+; The help shortcut under each of setup's 13 language names: installing in another language leaves no second one
+Type: files; Name: "{group}\Fadester Help - Midi Fadester.url"
+Type: files; Name: "{group}\Fadester-Hilfe - Midi Fadester.url"
+Type: files; Name: "{group}\Ayuda de Fadester - Midi Fadester.url"
+Type: files; Name: "{group}\Aide Fadester - Midi Fadester.url"
+Type: files; Name: "{group}\Guida Fadester - Midi Fadester.url"
+Type: files; Name: "{group}\Fadester ヘルプ - Midi Fadester.url"
+Type: files; Name: "{group}\Fadester 도움말 - Midi Fadester.url"
+Type: files; Name: "{group}\Ajuda do Fadester - Midi Fadester.url"
+Type: files; Name: "{group}\Справка Fadester - Midi Fadester.url"
+Type: files; Name: "{group}\Fadester Yardım - Midi Fadester.url"
+Type: files; Name: "{group}\Fadester 帮助 - Midi Fadester.url"
+Type: files; Name: "{group}\Fadester 說明 - Midi Fadester.url"
+
 [Icons]
-Name: "{group}\{cm:ProgramOnTheWeb,{#MyAppDisplayName}}"; Filename: "{#MyAppURL}"
+; Midi Fadester's page of the suite's help home, in setup's language. Uninstall is Windows Settings, Installed apps.
+Name: "{group}\{cm:IconHelp}"; Filename: "https://jbrick2070.github.io/streamdeck-fadester/help/{cm:HelpLang}/midi.html"
 
 [Code]
+
+{ ---------- OBS must be closed: setup and uninstall never close it (owner rule), they ask, with Try again ---------- }
+function ProcessRunning(const Name: String): Boolean;
+var
+  Locator, Service, Found: Variant;
+begin
+  Result := False;
+  try
+    Locator := CreateOleObject('WbemScripting.SWbemLocator');
+    Service := Locator.ConnectServer('.', 'root\CIMV2');
+    Found := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''' + Name + '''');
+    Result := Found.Count > 0;
+  except
+    Log('Could not check running processes: ' + GetExceptionMessage);
+  end;
+end;
+
+function ObsRunning(): Boolean;
+begin
+  Result := ProcessRunning('obs64.exe') or ProcessRunning('obs32.exe');
+end;
+
+{ True once OBS is closed. Interactive: a box with the setup's own Try again and Cancel buttons, in setup's language;
+  False on Cancel. Silent (WizardSilent / UninstallSilent): never a box, whatever /SUPPRESSMSGBOXES says: False at
+  once, logged, so an unattended run stops instead of waiting for a click. }
+function WaitForObsClosed(const Message: String; Silent: Boolean): Boolean;
+begin
+  Result := True;
+  while ObsRunning() do
+  begin
+    if Silent then
+    begin
+      Log('OBS-RUNNING: silent run, OBS is open: stopping without a box.');
+      Result := False;
+      Exit;
+    end;
+    Log('OBS-RUNNING: asked to close OBS.');
+    if TaskDialogMsgBox(CustomMessage('ObsOpenTitle'), FmtMessage(Message, [CustomMessage('BtnTryAgain')]), mbError,
+                        MB_RETRYCANCEL, [CustomMessage('BtnTryAgain'), CustomMessage('BtnCancel')], 0) <> IDRETRY then
+    begin
+      Result := False;
+      Exit;
+    end;
+  end;
+end;
+
+{ A silent install while OBS runs stops before any page: setup exits with a non-zero code and changes nothing. }
+function InitializeSetup(): Boolean;
+begin
+  Result := True;
+  if WizardSilent and ObsRunning() then
+  begin
+    Log('OBS-RUNNING: silent setup stopped before changing anything.');
+    Result := False;
+  end;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+begin
+  Result := True;
+  if CurPageID = wpReady then
+    Result := WaitForObsClosed(CustomMessage('ObsOpen'), WizardSilent);
+end;
+
+{ The uninstaller, also as Windows' quiet uninstall (/SILENT): refuses while OBS runs, and a silent one exits at once. }
+function InitializeUninstall(): Boolean;
+begin
+  Result := WaitForObsClosed(CustomMessage('ObsOpenUninst'), UninstallSilent);
+  if not Result then
+    Log('UNINSTALL-OBS-RUNNING: nothing was removed.');
+end;
+
 { Visual Sidechain is part of Midi Fadester since 0.9.0. The old standalone plugin would load next to it and register
   the same effects, so it is uninstalled (its own uninstaller, quietly) and any folder it left is removed before Midi
   Fadester is installed. OBS must be closed: a plugin file in use cannot be removed. }
@@ -85,6 +355,12 @@ var
   Code: Integer;
 begin
   Result := '';
+  if not WaitForObsClosed(CustomMessage('ObsOpen'), WizardSilent) then
+  begin
+    Log('OBS-RUNNING: setup stopped before changing anything.');
+    Result := CustomMessage('ObsStopped');
+    Exit;
+  end;
   if OldVsUninstaller(Cmd) then
   begin
     Cmd := RemoveQuotes(Cmd);
@@ -94,6 +370,5 @@ begin
       Log('Old Visual Sidechain uninstaller did not start: ' + SysErrorMessage(Code));
   end;
   if not RemoveOldPaths then
-    Result := 'The old Visual Sidechain plugin could not be removed (it is part of Midi Fadester now). ' +
-              'Close OBS and run this installer again.';
+    Result := CustomMessage('OldVsLeft');
 end;

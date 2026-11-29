@@ -68,5 +68,5 @@
   <path class="ink" d="M700 192 h80" marker-end="url(#tip)"/>
   <text class="h" x="750" y="222" text-anchor="middle">Throw the crossfader</text>
   <text class="s" x="750" y="246" text-anchor="middle">With Studio Mode on,</text>
-  <text class="s" x="750" y="266" text-anchor="middle">Program fades to Preview</text>
+  <text class="s" x="750" y="266" text-anchor="middle">Preview fades into Program</text>
 </svg>

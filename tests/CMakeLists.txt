@@ -5,7 +5,7 @@
 # H-04: the test programs can be built with AddressSanitizer (Clang and GCC). They run the engine, the parsers and the
 # listener against stand-ins for OBS; under the sanitizer a use after free or an overrun in them fails the test instead
 # of passing by luck. Only the tests are instrumented, never the plugin. macOS CI runs them this way in a job of its
-# own that does not gate the build (.github/workflows/build-project.yaml, macos-asan).
+# own, which fails the workflow like any other test (.github/workflows/build-project.yaml, macos-asan).
 option(MIDI_FADESTER_SANITIZE "Build the test programs with AddressSanitizer" OFF)
 if(MIDI_FADESTER_SANITIZE AND NOT MSVC)
   add_compile_options(-fsanitize=address -fno-omit-frame-pointer)
@@ -337,6 +337,69 @@ foreach(
   )
   set_tests_properties(check-locale-files-catches-${_name} PROPERTIES PASS_REGULAR_EXPRESSION "${_expected}")
 endforeach()
+
+# the texts that name an OBS label use OBS's own words in all 13 languages, and no translation keeps English button
+# names or "on air" (tests/fixtures/obs-labels.json is the suite's OBS 33 snapshot). Each kind of fault must be caught.
+add_test(
+  NAME check-obs-labels
+  COMMAND
+    "${CMAKE_COMMAND}" "-DLOCALE_DIR=${CMAKE_SOURCE_DIR}/data/locale"
+    "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
+)
+# Each kind of fault fails the check with a non-zero exit and says so (check-obs-labels-fails.cmake checks both). The
+# fourth part, when there is one, is a Russian form added to the check's list for that case.
+foreach(
+  _case
+  IN
+  ITEMS
+    "wrong-label|obs-labels-bad|it-IT.ini: Desk.VsNoAnswer does not say OBSWebSocket.Settings.DialogTitle as OBS does"
+    "english-on-air|obs-labels-bad|nl-NL.ini: Desk.BlackoutNoSource keeps the English \"on air\""
+    "english-button|obs-labels-bad|nl-NL.ini: Desk.WhyLearn keeps the English \"set up\""
+    "own-button|obs-labels-bad|nl-NL.ini: Desk.WhyLearn does not name its own Learn.Button"
+    "missing-own-key|obs-labels-bad|tr-TR.ini: no Learn.Button, which Desk.WhyLearn must name"
+    "russian-form|obs-labels-bad|ru-RU.ini: Setup.StudioModeOn does not say StudioMode.Program as the listed form"
+    "russian-not-a-form|obs-labels-bad|(listed for Setup.StudioModeOn) is not a form of|Setup.StudioModeOn|ru|StudioMode.Program|Программу"
+)
+  string(REPLACE "|" ";" _parts "${_case}")
+  list(GET _parts 0 _name)
+  list(GET _parts 1 _dir)
+  list(GET _parts 2 _expected)
+  list(LENGTH _parts _count)
+  set(_extra "")
+  if(_count GREATER 3)
+    list(SUBLIST _parts 3 -1 _inflected)
+    list(JOIN _inflected "|" _inflected)
+    set(_extra "-DEXTRA_INFLECTED=${_inflected}")
+  endif()
+  add_test(
+    NAME check-obs-labels-catches-${_name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
+      "-DLOCALE_DIR=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/${_dir}"
+      "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json" "-DEXPECT=${_expected}" ${_extra} -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels-fails.cmake"
+  )
+endforeach()
+# a real, empty folder (made at test time in the build folder): no language file is a fault, not a pass
+add_test(
+  NAME check-obs-labels-catches-no-files
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels.cmake"
+    "-DLOCALE_DIR=${CMAKE_CURRENT_BINARY_DIR}/obs-labels-empty"
+    "-DLABELS_FILE=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/obs-labels.json"
+    "-DEXPECT=obs-labels-empty: no language file to check" -DMAKE_DIR=ON -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-obs-labels-fails.cmake"
+)
+
+# the installer's Chinese page files hold every Inno Setup message its pages and boxes can show
+add_test(
+  NAME check-installer-zh
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_SOURCE_DIR}/cmake/windows/resources/installer-Windows.iss.in"
+    "-DLANG_DIR=${CMAKE_SOURCE_DIR}/cmake/windows/resources/installer/lang" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-installer-zh.cmake"
+)
 
 # Visual Sidechain's suite (part of Midi Fadester since 0.9.0)
 add_subdirectory(vs)

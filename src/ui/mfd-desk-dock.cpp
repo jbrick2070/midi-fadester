@@ -1715,6 +1715,16 @@ void on_frontend_event(enum obs_frontend_event event, void *unused)
 
 } // namespace
 
+const char *mfd_help_locale_qt(void)
+{
+	return help_locale();
+}
+
+bool mfd_help_open_url_qt(const char *url)
+{
+	return help_open_url(url);
+}
+
 void mfd_desk_dock_init(void)
 {
 	if (g_registered || !QApplication::instance()) {

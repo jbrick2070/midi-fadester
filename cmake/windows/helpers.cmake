@@ -66,6 +66,8 @@ function(set_target_properties_plugin target)
     set(UUID_APP ${_windowsAppUUID})
   endif()
 
+  # the installer's art and page files, as a Windows path: Inno Setup's comma lists then hold no "/" mix-ups
+  file(TO_NATIVE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake/windows/resources/installer" MFD_INSTALLER_RESOURCES)
   configure_file(
     cmake/windows/resources/installer-Windows.iss.in
     "${CMAKE_CURRENT_BINARY_DIR}/installer-Windows.generated.iss"
