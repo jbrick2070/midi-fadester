@@ -40,7 +40,6 @@
 #include <QColor>
 #include <QComboBox>
 #include <QCoreApplication>
-#include <QDesktopServices>
 #include <QDialog>
 #include <QDir>
 #include <QDoubleSpinBox>
@@ -66,7 +65,6 @@
 #include <QStringList>
 #include <QTabWidget>
 #include <QTableWidget>
-#include <QUrl>
 #include <QVBoxLayout>
 #include <QWidget>
 

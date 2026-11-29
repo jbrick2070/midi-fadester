@@ -28,11 +28,9 @@ bool mfd_desk_dock_show(void);
 void mfd_desk_dock_set_settings_opener(void (*open_settings)(void));
 
 /* The help home, shared by the dock's guide ("More help on the web") and the settings window's Help: the language OBS
- * runs in (NULL without OBS's core, read as English), and opening a page in the browser (false when no browser could be
- * opened). UI thread. */
+ * runs in (NULL without OBS's core, read as English), and opening a page in the browser: when none opens, a box over
+ * parent says "No web browser opened. The help is at <url>" (parent may be deleted while it is open). UI thread. */
 const char *mfd_help_locale_qt(void);
-bool mfd_help_open_url_qt(const char *url);
-/* Opens url in the browser; when none opens, a box over parent says "No web browser opened. The help is at <url>". */
 void mfd_help_open_page_qt(QWidget *parent, const char *url);
 
 #ifdef MFD_ENGINE_TEST_HOOKS /* defined for the test programs only (tests/CMakeLists.txt): never in the plugin */

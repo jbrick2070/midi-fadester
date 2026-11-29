@@ -1,6 +1,6 @@
 # Midi Fadester
 
-> **Setting up the Fadester Suite?** Start with **[Fadester Help](https://jbrick2070.github.io/streamdeck-fadester/help/)**, in 13 languages: what to install for your controller, the OBS settings to turn on, and step-by-step pages for MIDI, Stream Deck, OpenDeck, TourBox and the Fadester Desk. The **Help** button in **Tools → Midi Fadester** opens Midi Fadester's page in OBS's language.
+> **Setting up the Fadester Suite?** Start with **[Fadester Help](https://jbrick2070.github.io/streamdeck-fadester/help/)**, in 13 languages: what to install for your controller, the OBS settings to turn on, and step-by-step pages for MIDI, Stream Deck, OpenDeck, TourBox and the Fadester Desk. The **Help** button at the top right of **Tools → Midi Fadester** opens Midi Fadester's page in OBS's language.
 
 [![Latest release](https://img.shields.io/github/v/release/jbrick2070/midi-fadester?label=release)](https://github.com/jbrick2070/midi-fadester/releases/latest)
 [![Build](https://github.com/jbrick2070/midi-fadester/actions/workflows/push.yaml/badge.svg)](https://github.com/jbrick2070/midi-fadester/actions/workflows/push.yaml)
@@ -56,7 +56,7 @@ There are 18 slots: a crossfader, eight channel faders, a master and eight FX kn
 - **Studio Mode**, for scene switching only.
 - **The obs-websocket server** (it ships with OBS), only if you also use Fadester for OBS or scripts.
 
-No internet connection, account or other software is needed. Only Fadester Help needs the internet. The Fadester Desk dock's **?** always opens the dock's own guide, *What the pads do*, which is built in and needs no connection; the **More help on the web** link at its top, and the **Help** button in the settings window, open Fadester Help in your browser.
+No internet connection, account or other software is needed. Only Fadester Help needs the internet. The **?** at the top right of the Fadester Desk dock opens the dock's built-in guide, *What the pads do*, which works offline. Two links open Fadester Help in your browser: **More help on the web** at the top of that guide, and the **Help** button at the top right of **Tools → Midi Fadester**.
 
 ## Install
 
