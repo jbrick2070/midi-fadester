@@ -2635,26 +2635,58 @@ int main(int argc, char **argv)
 				REQUIRE(help_btn && help_btn->isVisible() && help_btn->text() == QStringLiteral("?"));
 				REQUIRE(help_btn->mapTo(sd, QPoint(0, 0)).y() < on_air->mapTo(sd, QPoint(0, 0)).y());
 				/* the help home's Fadester Desk page is online (MFD_HELP_WEB_LIVE 1 in src/core/help-url.h):
-				 * "?" opens it in the browser, in OBS's language (English here: no OBS core runs in this test;
-				 * test-presence checks the URL for all thirteen languages), and no guide window opens */
+				 * "?" opens it in the browser, in the language OBS runs in, and no guide window opens
+				 * (test-presence checks the URL for all thirteen languages) */
 				REQUIRE(mfd_help_desk_web_live());
 				REQUIRE(help_btn->toolTip() == QStringLiteral("Help for the Fadester Desk"));
+				const QString help_base =
+					QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/");
+				auto no_guide = [&]() {
+					return sd->window()->findChild<QDialog *>(
+						       QStringLiteral("mfdDeskHelpDialog")) == nullptr;
+				};
+				/* German OBS, through the dock's real browser call: QDesktopServices::openUrl, which
+				 * setUrlHandler sends to UrlCatcher::open (it records the URL; no browser starts) */
+				static const char *help_locale = "de-DE";
+				mfd_desk_dock_set_help_hooks_for_test([]() { return help_locale; }, nullptr);
 				UrlCatcher browser;
 				QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "open");
 				help_btn->click();
 				pump_ui();
 				QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
 				REQUIRE(browser.urls ==
-					QStringList{QStringLiteral(
-						"https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html")});
-				REQUIRE(sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog")) ==
-					nullptr);
-				/* when no browser can be opened, "?" falls back to the dock's own guide (a handler without
-				 * that slot makes QDesktopServices::openUrl fail, as a missing browser does) */
-				QDesktopServices::setUrlHandler(QStringLiteral("https"), &browser, "no_such_slot");
+					QStringList{help_base + QStringLiteral("de/fadester-desk.html")});
+				REQUIRE(no_guide());
+				/* from here the browser is a test function that records the URL and says whether it opened
+				 * (the second hook), so a failed open can be forced without depending on how Qt fails */
+				static QStringList opened_urls;
+				static bool browser_opens = true;
+				auto record_url = [](const char *url) {
+					opened_urls << QString::fromUtf8(url);
+					return browser_opens;
+				};
+				help_locale = "zh-TW"; /* Traditional Chinese OBS: the zh-TW page */
+				mfd_desk_dock_set_help_hooks_for_test([]() { return help_locale; }, record_url);
 				help_btn->click();
 				pump_ui();
-				REQUIRE(browser.urls.size() == 1);
+				REQUIRE(opened_urls ==
+					QStringList{help_base + QStringLiteral("zh-TW/fadester-desk.html")});
+				REQUIRE(no_guide());
+				/* OBS's own locale (no OBS core runs in this test program: English) */
+				mfd_desk_dock_set_help_hooks_for_test(nullptr, record_url);
+				help_btn->click();
+				pump_ui();
+				REQUIRE(opened_urls.size() == 2 &&
+					opened_urls.back() == help_base + QStringLiteral("en/fadester-desk.html"));
+				REQUIRE(no_guide());
+				/* when no browser can be opened, "?" falls back to the dock's own guide */
+				browser_opens = false;
+				help_locale = "de-DE";
+				mfd_desk_dock_set_help_hooks_for_test([]() { return help_locale; }, record_url);
+				help_btn->click();
+				pump_ui();
+				REQUIRE(opened_urls.size() == 3 &&
+					opened_urls.back() == help_base + QStringLiteral("de/fadester-desk.html"));
 				auto *help = sd->window()->findChild<QDialog *>(QStringLiteral("mfdDeskHelpDialog"));
 				REQUIRE(help && help->isVisible());
 				REQUIRE(help->windowTitle() ==
@@ -2675,7 +2707,8 @@ int main(int argc, char **argv)
 				REQUIRE(sd->window()
 						->findChildren<QDialog *>(QStringLiteral("mfdDeskHelpDialog"))
 						.size() == 1);
-				QDesktopServices::unsetUrlHandler(QStringLiteral("https"));
+				REQUIRE(opened_urls.size() == 4); /* it tried the browser again first */
+				mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
 				help->close();
 				pump_ui();
 				std::unique_ptr<QDialog> adlg(mfd_ui_create_settings_dialog(&eng, nullptr));

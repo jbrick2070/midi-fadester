@@ -198,6 +198,16 @@ static int test_help_url(void)
 	REQUIRE(strcmp(mfd_help_lang("zh"), "zh-CN") == 0);
 	REQUIRE(strcmp(mfd_help_lang("uk-UA"), "en") == 0);
 	REQUIRE(strcmp(mfd_help_lang("kmr-TR"), "en") == 0); /* the country is not the language */
+	/* Traditional Chinese by a whole region or script subtag, never by part of one */
+	REQUIRE(strcmp(mfd_help_lang("zh-Hant"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh_Hant_TW"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-hk"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-MO"), "zh-TW") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-Hans-CN"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-SG"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-TWX"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-MOO"), "zh-CN") == 0);
+	REQUIRE(strcmp(mfd_help_lang("zh-Hants"), "zh-CN") == 0);
 
 	/* The help home's Fadester Desk page is online for all thirteen languages: the live URL for each of Midi
 	 * Fadester's (and OBS's) locale names, data/locale/<name>.ini */
@@ -224,6 +234,9 @@ static int test_help_url(void)
 	char tiny[8];
 	mfd_help_desk_url("ja-JP", tiny, sizeof(tiny));
 	REQUIRE(strcmp(tiny, "https:/") == 0);
+	char one[1] = {'x'};
+	mfd_help_desk_url("ja-JP", one, sizeof(one)); /* room for the NUL only: the empty string */
+	REQUIRE(one[0] == '\0');
 	/* the page is live: the dock's "?" opens it (test-ui-dialog checks the URL and the fallback to the guide) */
 	REQUIRE(mfd_help_desk_web_live());
 	return 0;

@@ -23,6 +23,33 @@ static bool same_language(const char *locale, const char *lang)
 	return locale[n] == '\0' || locale[n] == '-' || locale[n] == '_';
 }
 
+/* True when one of the "-" or "_" separated subtags after the language is tag (any case): "zh-Hant-TW" has "Hant" and
+ * "TW", "zh-CN" has neither ("CN" is not "MO" and no subtag such as "TWX" counts as "TW"). */
+static bool has_subtag(const char *rest, const char *tag)
+{
+	size_t n = strlen(tag);
+	while (*rest) {
+		while (*rest == '-' || *rest == '_') {
+			++rest;
+		}
+		size_t len = strcspn(rest, "-_");
+		if (len == n) {
+			bool same = true;
+			for (size_t i = 0U; i < n; ++i) {
+				if (tolower((unsigned char)rest[i]) != tolower((unsigned char)tag[i])) {
+					same = false;
+					break;
+				}
+			}
+			if (same) {
+				return true;
+			}
+		}
+		rest += len;
+	}
+	return false;
+}
+
 const char *mfd_help_lang(const char *obs_locale)
 {
 	if (!obs_locale || obs_locale[0] == '\0') {
@@ -31,8 +58,8 @@ const char *mfd_help_lang(const char *obs_locale)
 	if (same_language(obs_locale, "zh")) {
 		/* Traditional for Taiwan, Hong Kong, Macao and an explicit Hant; Simplified otherwise */
 		const char *rest = obs_locale + 2;
-		if (strstr(rest, "TW") || strstr(rest, "tw") || strstr(rest, "HK") || strstr(rest, "hk") ||
-		    strstr(rest, "MO") || strstr(rest, "mo") || strstr(rest, "Hant") || strstr(rest, "hant")) {
+		if (has_subtag(rest, "TW") || has_subtag(rest, "HK") || has_subtag(rest, "MO") ||
+		    has_subtag(rest, "Hant")) {
 			return "zh-TW";
 		}
 		return "zh-CN";

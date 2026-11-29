@@ -996,6 +996,34 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	refresh();
 }
 
+#ifdef MFD_ENGINE_TEST_HOOKS
+static const char *(*g_help_locale_for_test)(void) = nullptr;
+static bool (*g_help_open_url_for_test)(const char *url) = nullptr; /* mfd_desk_dock_set_help_hooks_for_test */
+#endif
+
+/* The language OBS, and so the dock, runs in. obs_get_locale reads OBS's core, which a test program without OBS
+ * running does not have: NULL (English) then. */
+static const char *help_locale()
+{
+#ifdef MFD_ENGINE_TEST_HOOKS
+	if (g_help_locale_for_test) {
+		return g_help_locale_for_test();
+	}
+#endif
+	return obs_initialized() ? obs_get_locale() : nullptr;
+}
+
+/* Opens url in the browser; false when none could be opened. */
+static bool help_open_url(const char *url)
+{
+#ifdef MFD_ENGINE_TEST_HOOKS
+	if (g_help_open_url_for_test) {
+		return g_help_open_url_for_test(url);
+	}
+#endif
+	return QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)));
+}
+
 /* The "?" button: the help home's Fadester Desk page (online, mfd_help_desk_web_live) in the language OBS and so the
  * dock run in (English for a language the help is not written in), or the dock's own guide whenever the browser cannot
  * be opened. */
@@ -1003,9 +1031,8 @@ void MfdDeskDock::openHelp()
 {
 	if (mfd_help_desk_web_live()) {
 		char url[256];
-		/* obs_get_locale reads OBS's core, which a test program without OBS running does not have: English then */
-		mfd_help_desk_url(obs_initialized() ? obs_get_locale() : nullptr, url, sizeof(url));
-		if (QDesktopServices::openUrl(QUrl(QString::fromUtf8(url)))) {
+		mfd_help_desk_url(help_locale(), url, sizeof(url));
+		if (help_open_url(url)) {
 			return;
 		}
 	}
@@ -1719,6 +1746,14 @@ void mfd_desk_dock_set_settings_opener(void (*open_settings)(void))
 {
 	g_open_settings = open_settings;
 }
+
+#ifdef MFD_ENGINE_TEST_HOOKS
+void mfd_desk_dock_set_help_hooks_for_test(const char *(*locale)(void), bool (*open_url)(const char *url))
+{
+	g_help_locale_for_test = locale;
+	g_help_open_url_for_test = open_url;
+}
+#endif
 
 void mfd_desk_dock_shutdown(void)
 {
