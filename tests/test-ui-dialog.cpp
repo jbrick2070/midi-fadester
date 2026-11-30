@@ -11,6 +11,7 @@
 #include "obs/mfd-engine.h"
 #include "obs/mfd-blackout.h"
 #include "obs/mfd-vendor-api.h"
+#include "obs/mfd-help-open.h"
 #include "core/help-url.h"
 #include "core/mixer-math.h"
 #include "core/tbar-logic.h"
@@ -1202,6 +1203,32 @@ int main(int argc, char **argv)
 		pump_ui();
 		REQUIRE(desk_opened ==
 			QStringLiteral("https://jbrick2070.github.io/streamdeck-fadester/help/en/fadester-desk.html"));
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+	}
+	/* The filters' Help buttons (mfd-help-open.c): mfd_desk_dock_init registers the Qt opener, which opens the page
+	 * through mfd_help_open_page_qt (the browser hook here), and mfd_desk_dock_shutdown takes it away again. Without a
+	 * frontend the dock itself is not adopted (obs_frontend_add_dock_by_id fails), but the opener is registered. */
+	{
+		static QString filter_opened;
+		static int filter_opens = 0;
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, [](const char *url) {
+			filter_opened = QString::fromUtf8(url);
+			++filter_opens;
+			return true;
+		});
+		mfd_help_set_opener(nullptr);
+		mfd_help_open_page(MFD_HELP_FILTERS_PAGE, "fade");
+		REQUIRE(filter_opens == 0);                       /* no opener: only logged */
+		REQUIRE(mfd_engine_init_mutex(mfd_engine_get())); /* the dock built by init reads the module's engine */
+		mfd_desk_dock_init();
+		mfd_help_open_page(MFD_HELP_FILTERS_PAGE, "tubester");
+		REQUIRE(filter_opens == 1);
+		REQUIRE(filter_opened ==
+			QStringLiteral(
+				"https://jbrick2070.github.io/streamdeck-fadester/help/en/obs-filters.html#tubester"));
+		mfd_desk_dock_shutdown();
+		mfd_help_open_page(MFD_HELP_FILTERS_PAGE, "shader");
+		REQUIRE(filter_opens == 1); /* taken away: only logged */
 		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
 	}
 	auto *sd_card = must_find<QWidget>(dlg.get(), QStringLiteral("mfdStreamDeckCompanionCard"));

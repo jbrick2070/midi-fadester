@@ -62,6 +62,10 @@ set(
   "Setup.Card.Tbar.Description|StudioMode.Preview,StudioMode.Program"
   "Setup.StudioModeOn|Basic.TogglePreviewProgramMode,StudioMode.Preview,StudioMode.Program"
   "Desk.WhyLearn|=Learn.Button,=Strip.SetUp"
+  "Dialog.Help|Basic.MainMenu.Help"
+  "Dialog.HelpTip|Basic.MainMenu.Help"
+  "Dialog.HelpNoBrowser|Basic.MainMenu.Help"
+  "Filter.HelpTip|Basic.MainMenu.Help"
 )
 
 # "<key>|<lang>|<label>|<form>": Russian bends a label's words in a sentence (Передача → в «Передачу»; Микшер звука →
@@ -74,6 +78,8 @@ set(
   "Setup.Card.Tbar.Description|ru|StudioMode.Program|Передачу"
   "Setup.StudioModeOn|ru|StudioMode.Program|Передачу"
   "AudioTap.ReactWhenMuted.Tooltip|ru|Mixer|микшере звука"
+  "Dialog.HelpTip|ru|Basic.MainMenu.Help|справку"
+  "Filter.HelpTip|ru|Basic.MainMenu.Help|справку"
 )
 # a negative ctest adds a form that is not OBS's word bent, to prove is_form_of() refuses it
 if(EXTRA_INFLECTED)

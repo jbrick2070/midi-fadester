@@ -35,7 +35,7 @@ static bool help_clicked(obs_properties_t *props, obs_property_t *property, void
 	return false; /* nothing in the window changes */
 }
 
-obs_property_t *mfd_properties_add_help(obs_properties_t *props, const char *anchor)
+obs_property_t *mfd_properties_add_help_literal(obs_properties_t *props, const char *anchor)
 {
 	if (!props) {
 		return NULL;

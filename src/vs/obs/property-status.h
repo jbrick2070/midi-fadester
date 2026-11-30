@@ -72,11 +72,9 @@ static inline void vs_properties_add_version(obs_properties_t *props)
 }
 
 /* The Help button, right after the version row: opens the filter's topic of Fadester Help's obs-filters page in OBS's
- * language (anchor: "shader", "modulator", "tubester"; a literal). It is the very last row of the window. */
-static inline void vs_properties_add_help(obs_properties_t *props, const char *anchor)
-{
-	mfd_properties_add_help(props, anchor);
-}
+ * language (anchor: "shader", "modulator", "tubester"; a string literal, as mfd_properties_add_help enforces). It is
+ * the very last row of the window. */
+#define vs_properties_add_help(props, anchor) ((void)mfd_properties_add_help(props, anchor))
 
 static inline const char *vs_property_string_choice_name(obs_property_t *property, const char *value)
 {

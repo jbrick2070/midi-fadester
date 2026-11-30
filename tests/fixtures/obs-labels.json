@@ -1,5 +1,5 @@
 {
-  "_about": "OBS Studio's and obs-websocket's own on-screen words that Midi Fadester's texts name, in the suite's 13 languages, with Qt mnemonics removed. A subset of streamdeck-fadester tests/fixtures/obs-labels.json (the suite's snapshot): every label taken from there has the same words; Basic.AdvAudio and Basic.AdvAudio.AudioTracks are added here from the same OBS 33.0.1 files (see _source). tests/check-obs-labels.cmake holds data/locale/*.ini to these words.",
+  "_about": "OBS Studio's and obs-websocket's own on-screen words that Midi Fadester's texts name, in the suite's 13 languages, with Qt mnemonics removed. A subset of streamdeck-fadester tests/fixtures/obs-labels.json (the suite's snapshot): every label taken from there has the same words; Basic.AdvAudio, Basic.AdvAudio.AudioTracks and Basic.MainMenu.Help are added here from the same OBS 33.0.1 files (see _source). tests/check-obs-labels.cmake holds data/locale/*.ini to these words.",
   "_source": {
     "OBS Studio": "33.0.1 (frontend/data/locale/<lang>.ini; the same as obsproject/obs-studio master e7f0b0d43c538f5d108aa4cbea473d57b3012a1a); Basic.AdvAudio and Basic.AdvAudio.AudioTracks were added here from the same OBS 33.0.1 files",
     "obs-studio transitions": "plugins/obs-transitions/data/locale/<lang>.ini at obsproject/obs-studio e7f0b0d43c538f5d108aa4cbea473d57b3012a1a",
@@ -8,6 +8,21 @@
   },
   "_quirks": "These are OBS's real words, odd ones included; do not correct them here or in the apps: tr OBSWebSocket.Settings.DialogTitle says 'Suncusu' (a typo for Sunucusu) and tr ServerEnable 'sunucuyu'; ru AuthRequired is 'Включить вход в аккаунт'; ja puts a space in 'WebSocket サーバー設定' but none in 'WebSocketサーバーを有効にする'; it File is 'Archivio'; de Fade is 'Überblende' (not Überblenden); ko Fade is '서서히 사라지기' and Transition '화면 전환'; zh-TW Program is '展示' (its scene-name label above the pane says '節目：' — OBS itself is inconsistent; the apps and help use 展示); zh-CN and zh-TW name the Scene Transitions dock with the Transition word (转场动画 / 轉場特效); nl, de and fr keep some English (Tools, Docks, Transition, Sources, Hotkeys) because OBS has no translation there; Qt's own OK button is not in OBS's files and is not snapshotted.",
   "labels": {
+    "Basic.MainMenu.Help": {
+      "en": "Help",
+      "de": "Hilfe",
+      "es": "Ayuda",
+      "fr": "Aide",
+      "it": "Aiuto",
+      "ja": "ヘルプ",
+      "ko": "도움말",
+      "nl": "Hulp",
+      "pt-BR": "Ajuda",
+      "ru": "Справка",
+      "tr": "Yardım",
+      "zh-CN": "帮助",
+      "zh-TW": "說明"
+    },
     "Basic.MainMenu.Tools": {
       "en": "Tools",
       "de": "Werkzeuge",

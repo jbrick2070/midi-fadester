@@ -35,9 +35,11 @@ void mfd_help_set_opener(mfd_help_opener f);
  * through the registered opener, else it logs the URL. UI thread (OBS calls a Properties button on it). */
 void mfd_help_open_page(const char *page, const char *anchor);
 
-/* Adds the Help button as the next row of props: a click opens MFD_HELP_FILTERS_PAGE at anchor, which must be a string
- * that lives as long as the module (a literal). Add it last. Returns the button (NULL without props). */
-obs_property_t *mfd_properties_add_help(obs_properties_t *props, const char *anchor);
+/* Adds the Help button as the next row of props: a click opens MFD_HELP_FILTERS_PAGE at anchor. The button keeps the
+ * anchor pointer, so it must live as long as the module: the macro takes only a string literal ("" anchor "" does not
+ * compile for anything else). Add it last. Returns the button (NULL without props). */
+#define mfd_properties_add_help(props, anchor) mfd_properties_add_help_literal((props), "" anchor "")
+obs_property_t *mfd_properties_add_help_literal(obs_properties_t *props, const char *anchor);
 
 #ifdef __cplusplus
 }
