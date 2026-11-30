@@ -1725,7 +1725,8 @@ void on_frontend_event(enum obs_frontend_event event, void *unused)
 			g_dock->hide(); /* lets go of held pads; the engine stops asking for repaints */
 		}
 		remove_dock();
-		mfd_help_set_opener(nullptr); /* no Properties window is left to click Help in */
+		/* no Properties window is left to click Help in */
+		mfd_help_set_opener(nullptr);
 		if (g_callback) { /* OBS takes its callbacks away right after EXIT, before modules unload */
 			g_callback = false;
 			obs_frontend_remove_event_callback(on_frontend_event, nullptr);
@@ -1829,6 +1830,11 @@ void mfd_desk_dock_set_help_hooks_for_test(const char *(*locale)(void), bool (*o
 {
 	g_help_locale_for_test = locale;
 	g_help_open_url_for_test = open_url;
+}
+
+void mfd_desk_dock_frontend_event_for_test(int event)
+{
+	on_frontend_event(static_cast<enum obs_frontend_event>(event), nullptr);
 }
 #endif
 

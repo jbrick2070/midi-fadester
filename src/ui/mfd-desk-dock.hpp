@@ -38,6 +38,9 @@ void mfd_help_open_page_qt(QWidget *parent, const char *url);
  * locale: NULL for OBS's own (obs_get_locale while OBS's core runs); open_url: NULL for QDesktopServices::openUrl, else
  * it is given the URL and returns whether a browser opened it (false: the "no browser" box gives the address). */
 void mfd_desk_dock_set_help_hooks_for_test(const char *(*locale)(void), bool (*open_url)(const char *url));
+/* Tests: what the dock does on an OBS frontend event (OBS_FRONTEND_EVENT_EXIT: the dock and the filters' Help opener
+ * go away), without a running frontend. */
+void mfd_desk_dock_frontend_event_for_test(int event); /* an enum obs_frontend_event */
 #endif
 
 /* Takes the dock out again (idempotent; OBS_FRONTEND_EVENT_EXIT does it first when OBS quits). */

@@ -121,20 +121,15 @@ add_test(
     "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_SOURCE_DIR}/tests/vectors/help-lang.tsv" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
 )
+# a changed copy fails with a non-zero exit and the mismatch itself reported (expect-failure.cmake)
 add_test(
   NAME check-help-vectors-catches-a-change
   COMMAND
-    "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_SOURCE_DIR}/tests/vectors/help-lang.tsv"
-    "-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000" -P
-    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+    "-DSCRIPT_ARGS=-DVECTORS_FILE=${CMAKE_SOURCE_DIR}/tests/vectors/help-lang.tsv|-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000"
+    "-DEXPECT=help-lang.tsv has SHA-256 2cc378cd|the suite's copies have 0000" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
-# the mismatch itself must be reported (CMake wraps the message at spaces, so any space may be a line break)
-set(_ws "[ \r\n]+")
-set(
-  _vectors_mismatch
-  "help-lang[.]tsv${_ws}has${_ws}SHA-256${_ws}2cc378cd[0-9a-f]+,${_ws}the${_ws}suite's${_ws}copies${_ws}have${_ws}0000"
-)
-set_tests_properties(check-help-vectors-catches-a-change PROPERTIES PASS_REGULAR_EXPRESSION "${_vectors_mismatch}")
 
 target_compile_definitions(
   test-tbar-logic

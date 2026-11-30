@@ -20,6 +20,7 @@
 #include "ui/mfd-text-qt.hpp"
 #include <plugin-support.h>
 #include <obs-module.h>
+#include <obs-frontend-api.h>
 #include <util/text-lookup.h>
 
 OBS_DECLARE_MODULE()
@@ -1229,6 +1230,14 @@ int main(int argc, char **argv)
 		mfd_desk_dock_shutdown();
 		mfd_help_open_page(MFD_HELP_FILTERS_PAGE, "shader");
 		REQUIRE(filter_opens == 1); /* taken away: only logged */
+		/* OBS quitting (OBS_FRONTEND_EVENT_EXIT, before modules unload) takes it away too */
+		mfd_desk_dock_init();
+		mfd_help_open_page(MFD_HELP_FILTERS_PAGE, "modulator");
+		REQUIRE(filter_opens == 2);
+		mfd_desk_dock_frontend_event_for_test(OBS_FRONTEND_EVENT_EXIT);
+		mfd_help_open_page(MFD_HELP_FILTERS_PAGE, "fade");
+		REQUIRE(filter_opens == 2);
+		mfd_desk_dock_shutdown();
 		mfd_engine_destroy_mutex(mfd_engine_get());
 		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
 	}
