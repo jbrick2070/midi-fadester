@@ -66,7 +66,13 @@ set(
   "Dialog.HelpTip|Basic.MainMenu.Help"
   "Dialog.HelpNoBrowser|Basic.MainMenu.Help"
   "Filter.HelpTip|Basic.MainMenu.Help"
+  "Desk.Help.Web|Basic.MainMenu.Help"
+  "Desk.Help.WebTip|Basic.MainMenu.Help"
+  "Dialog.FirstRun.ShowDeskTip|Basic.MainMenu.Help"
 )
+
+# "<key>|<label>": the text is the label itself, exactly as OBS writes it (a button named like OBS's menu)
+set(_exact "Dialog.Help|Basic.MainMenu.Help")
 
 # "<key>|<lang>|<label>|<form>": Russian bends a label's words in a sentence (Передача → в «Передачу»; Микшер звука →
 # в микшере звука; Режим студии → Включить режим студии). The text must hold <form>, and <form> must be OBS's words bent:
@@ -80,6 +86,9 @@ set(
   "AudioTap.ReactWhenMuted.Tooltip|ru|Mixer|микшере звука"
   "Dialog.HelpTip|ru|Basic.MainMenu.Help|справку"
   "Filter.HelpTip|ru|Basic.MainMenu.Help|справку"
+  "Desk.Help.Web|ru|Basic.MainMenu.Help|справка"
+  "Desk.Help.WebTip|ru|Basic.MainMenu.Help|справке"
+  "Dialog.FirstRun.ShowDeskTip|ru|Basic.MainMenu.Help|справке"
 )
 # a negative ctest adds a form that is not OBS's word bent, to prove is_form_of() refuses it
 if(EXTRA_INFLECTED)
@@ -258,6 +267,25 @@ foreach(_language IN LISTS _languages)
         list(APPEND _failures "${_file_lang}.ini: ${_key} ${_says}: \"${_word}\"")
       endif()
     endforeach()
+  endforeach()
+
+  foreach(_check IN LISTS _exact)
+    string(REPLACE "|" ";" _parts "${_check}")
+    list(GET _parts 0 _key)
+    list(GET _parts 1 _label)
+    if(NOT DEFINED _text_${_key})
+      if(NOT ONLY_PRESENT)
+        list(APPEND _failures "${_file_lang}.ini: no ${_key}")
+      endif()
+      continue()
+    endif()
+    string(JSON _word ERROR_VARIABLE _json_error GET "${_json}" labels "${_label}" "${_lang}")
+    if(_json_error)
+      message(FATAL_ERROR "${LABELS_FILE}: no ${_label} for ${_lang}")
+    endif()
+    if(NOT _text_${_key} STREQUAL _word)
+      list(APPEND _failures "${_file_lang}.ini: ${_key} is not exactly ${_label}: \"${_word}\"")
+    endif()
   endforeach()
 
   if(NOT _lang STREQUAL "en")

@@ -1229,6 +1229,7 @@ int main(int argc, char **argv)
 		mfd_desk_dock_shutdown();
 		mfd_help_open_page(MFD_HELP_FILTERS_PAGE, "shader");
 		REQUIRE(filter_opens == 1); /* taken away: only logged */
+		mfd_engine_destroy_mutex(mfd_engine_get());
 		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
 	}
 	auto *sd_card = must_find<QWidget>(dlg.get(), QStringLiteral("mfdStreamDeckCompanionCard"));

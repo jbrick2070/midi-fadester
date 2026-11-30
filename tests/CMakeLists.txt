@@ -128,7 +128,13 @@ add_test(
     "-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
 )
-set_tests_properties(check-help-vectors-catches-a-change PROPERTIES WILL_FAIL TRUE)
+# the mismatch itself must be reported (CMake wraps the message at spaces, so any space may be a line break)
+set(_ws "[ \r\n]+")
+set(
+  _vectors_mismatch
+  "help-lang[.]tsv${_ws}has${_ws}SHA-256${_ws}2cc378cd[0-9a-f]+,${_ws}the${_ws}suite's${_ws}copies${_ws}have${_ws}0000"
+)
+set_tests_properties(check-help-vectors-catches-a-change PROPERTIES PASS_REGULAR_EXPRESSION "${_vectors_mismatch}")
 
 target_compile_definitions(
   test-tbar-logic
@@ -396,6 +402,7 @@ foreach(
     "missing-own-key|obs-labels-bad|tr-TR.ini: no Learn.Button, which Desk.WhyLearn must name"
     "russian-form|obs-labels-bad|ru-RU.ini: Setup.StudioModeOn does not say StudioMode.Program as the listed form"
     "russian-not-a-form|obs-labels-bad|(listed for Setup.StudioModeOn) is not a form of|Setup.StudioModeOn|ru|StudioMode.Program|Программу"
+    "help-not-exact|obs-labels-bad|it-IT.ini: Dialog.Help is not exactly Basic.MainMenu.Help: \"Aiuto\""
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)

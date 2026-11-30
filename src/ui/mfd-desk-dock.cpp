@@ -1725,6 +1725,7 @@ void on_frontend_event(enum obs_frontend_event event, void *unused)
 			g_dock->hide(); /* lets go of held pads; the engine stops asking for repaints */
 		}
 		remove_dock();
+		mfd_help_set_opener(nullptr); /* no Properties window is left to click Help in */
 		if (g_callback) { /* OBS takes its callbacks away right after EXIT, before modules unload */
 			g_callback = false;
 			obs_frontend_remove_event_callback(on_frontend_event, nullptr);
@@ -1768,6 +1769,7 @@ void mfd_help_open_page_qt(QWidget *parent, const char *url)
 /* The filters' Help buttons (mfd-help-open.c) open their page here: OBS calls a Properties button on the UI thread, and
  * when no browser opens, a box gives the address over the window the button is in (the filter's Properties, the active
  * window then), else over OBS's main window. Registered while the dock is (mfd_desk_dock_shutdown takes it away). */
+extern "C" { /* a C function pointer (mfd_help_opener), called from C */
 static void filter_help_opener(const char *url)
 {
 	QWidget *parent = QApplication::activeWindow();
@@ -1775,6 +1777,7 @@ static void filter_help_opener(const char *url)
 		parent = static_cast<QWidget *>(obs_frontend_get_main_window());
 	}
 	mfd_help_open_page_qt(parent, url);
+}
 }
 
 void mfd_desk_dock_init(void)
