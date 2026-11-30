@@ -5,6 +5,7 @@
  */
 
 #include "obs/mfd-layer-filter.h"
+#include "obs/mfd-help-open.h"
 #include "plugin-support.h"
 #include <util/threading.h>
 #include <math.h>
@@ -113,6 +114,7 @@ static obs_properties_t *mfd_layer_filter_properties(void *data)
 	obs_property_t *p =
 		obs_properties_add_float_slider(props, PROP_OPACITY, obs_module_text("Opacity"), 0.0, 100.0, 0.1);
 	obs_property_float_set_suffix(p, " %");
+	mfd_properties_add_help(props, "fade");
 	return props;
 }
 

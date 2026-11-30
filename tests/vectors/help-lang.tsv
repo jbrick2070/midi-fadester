@@ -1,0 +1,28 @@
+# Fadester help language vectors (help everywhere, design v2, A0). The same file, byte for byte, in
+# streamdeck-fadester, midi-fadester and obs-playlister: each repo tests its own language pick against it, and
+# a check compares the SHA-256 of this file (CRLF read as LF) with a constant kept in each repo.
+# One row per line: the UI language as given, a TAB, the help folder it opens. <empty> is the empty string,
+# <null> is no language at all. Lines starting with # are comments.
+en	en
+de	de
+es	es
+fr	fr
+it	it
+ja	ja
+ko	ko
+nl	nl
+pt-BR	pt-BR
+ru	ru
+tr	tr
+zh-CN	zh-CN
+zh-TW	zh-TW
+pt-PT	pt-BR
+pt_br	pt-BR
+zh-HK	zh-TW
+zh-Hant-TW	zh-TW
+zh-Hans-TW	zh-CN
+zh-Hant-HK	zh-TW
+ZH-tw	zh-TW
+xx	en
+<empty>	en
+<null>	en

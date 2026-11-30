@@ -88,6 +88,8 @@ target_sources(
     src/midi/winmm-device.h
     src/obs/mfd-layer-filter.h
     src/obs/mfd-layer-filter.c
+    src/obs/mfd-help-open.h
+    src/obs/mfd-help-open.c
     src/obs/mfd-engine.h
     src/obs/mfd-engine.c
     src/obs/mfd-blackout.c

@@ -104,6 +104,10 @@ visual_sidechain_add_test(
   test-modulator-properties
   test-modulator-properties.c
   "${CMAKE_SOURCE_DIR}/src/vs/obs/modulator-filter.c"
+  "${CMAKE_SOURCE_DIR}/src/vs/obs/shader-filter.c"
+  "${_core}/shader-parse.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-help-open.c"
+  "${CMAKE_SOURCE_DIR}/src/core/help-url.c"
   "${CMAKE_SOURCE_DIR}/src/vs/obs/audio-tap.c"
   "${CMAKE_SOURCE_DIR}/src/vs/obs/text.c"
   "${_core}/modulation.c"
@@ -145,6 +149,8 @@ visual_sidechain_add_test(
   test-tubester-deck
   test-tubester-deck.c
   "${_tubester}/deck-filter.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-help-open.c"
+  "${CMAKE_SOURCE_DIR}/src/core/help-url.c"
   "${_tubester}/command.c"
   "${_tubester}/deck-link.c"
   "${_tubester}/http-parse.c"

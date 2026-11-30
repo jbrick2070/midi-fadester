@@ -2330,6 +2330,7 @@ static obs_properties_t *shader_filter_get_properties(void *data)
 	dstr_free(&image_filter);
 
 	vs_properties_add_version(props);
+	vs_properties_add_help(props, "shader");
 	return props;
 }
 

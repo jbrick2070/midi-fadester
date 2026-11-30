@@ -1996,6 +1996,7 @@ static obs_properties_t *modulator_get_properties(void *data)
 	}
 
 	vs_properties_add_version(props);
+	vs_properties_add_help(props, "modulator");
 	return props;
 }
 

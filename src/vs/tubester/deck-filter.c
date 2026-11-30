@@ -1853,6 +1853,7 @@ static obs_properties_t *deck_get_properties(void *data)
 
 	add_speed_fader_group(props, f);
 	vs_properties_add_version(props);
+	vs_properties_add_help(props, "tubester");
 	return props;
 }
 

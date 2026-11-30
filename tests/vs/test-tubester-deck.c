@@ -10,6 +10,7 @@
 
 #include "tubester/deck-filter.h"
 #include "obs/vendor-api.h"
+#include "help-row.h"
 
 #include <obs-module.h>
 #include <util/threading.h>
@@ -207,6 +208,11 @@ int main(void)
 	assert(obs_startup("en-US", NULL, NULL));
 	obs_register_source(&test_browser);
 	tub_register_deck_filter();
+
+	obs_properties_t *props = obs_get_source_properties(TUB_DECK_FILTER_ID);
+	assert(props);
+	vs_test_assert_help_is_last_row(props, "tubester");
+	obs_properties_destroy(props);
 
 	test_restored_deck_attaches_on_tick();
 	test_command_between_release_and_destroy();
