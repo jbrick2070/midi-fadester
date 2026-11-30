@@ -97,6 +97,39 @@ midi_fadester_add_test(test-apc40-profile test-apc40-profile.c "${_core}/apc40-p
 midi_fadester_add_test(test-tbar-logic test-tbar-logic.c "${_core}/tbar-logic.c")
 midi_fadester_add_test(test-vj-pads test-vj-pads.c "${_core}/vj-pads.c")
 midi_fadester_add_test(test-presence test-presence.c "${_core}/presence.c" "${_core}/help-url.c")
+# Fadester Help from the filters: the suite's shared language vectors, the topic URL, the opener hook and the fade
+# filter's Help button (headless libobs)
+add_executable(
+  test-help-url
+  test-help-url.c
+  "${_core}/help-url.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-help-open.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-layer-filter.c"
+)
+target_include_directories(test-help-url PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_compile_definitions(
+  test-help-url
+  PRIVATE "MFD_HELP_VECTORS_FILE=\"${CMAKE_SOURCE_DIR}/tests/vectors/help-lang.tsv\""
+)
+target_link_libraries(test-help-url PRIVATE OBS::libobs plugin-support)
+add_test(NAME test-help-url COMMAND test-help-url)
+set_tests_properties(test-help-url PROPERTIES ENVIRONMENT_MODIFICATION "${_test_environment}")
+# the vector file is the suite's shared copy (its SHA-256), and a changed copy is caught
+add_test(
+  NAME check-help-vectors
+  COMMAND
+    "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_SOURCE_DIR}/tests/vectors/help-lang.tsv" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+)
+add_test(
+  NAME check-help-vectors-catches-a-change
+  COMMAND
+    "${CMAKE_COMMAND}" "-DVECTORS_FILE=${CMAKE_SOURCE_DIR}/tests/vectors/help-lang.tsv"
+    "-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
+)
+set_tests_properties(check-help-vectors-catches-a-change PROPERTIES WILL_FAIL TRUE)
+
 target_compile_definitions(
   test-tbar-logic
   PRIVATE "MFD_TBAR_VECTORS_FILE=\"${CMAKE_SOURCE_DIR}/tests/vectors/tbar-safety.json\""
@@ -125,6 +158,7 @@ add_executable(
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-engine.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-blackout.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-layer-filter.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-help-open.c"
   "${_midi_backend}"
   "${_core}/midi-queue.c"
   "${_core}/midi-parser.c"
@@ -140,6 +174,7 @@ add_executable(
   "${_core}/slot-messages.c"
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
+  "${_core}/help-url.c"
 )
 target_include_directories(test-vendor-api PRIVATE "${CMAKE_SOURCE_DIR}/src")
 # the engine's *_for_test hooks exist only in the test programs, never in the plugin
@@ -172,6 +207,7 @@ add_executable(
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-engine.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-blackout.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-layer-filter.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-help-open.c"
   "${_midi_backend}"
   "${_core}/midi-queue.c"
   "${_core}/midi-parser.c"

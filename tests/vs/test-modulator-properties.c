@@ -12,6 +12,8 @@
 #include "obs/audio-tap.h"
 #include "obs/modulator-filter.h"
 #include "obs/vendor-api.h"
+#include "obs/shader-filter.h"
+#include "help-row.h"
 
 #include <assert.h>
 #include <math.h>
@@ -22,6 +24,18 @@
 const char *obs_module_text(const char *key)
 {
 	return key;
+}
+
+/* The Shader Filter (linked for its Help row) reads module files and texts through these: no module here. */
+obs_module_t *obs_current_module(void)
+{
+	return NULL;
+}
+
+bool obs_module_get_string(const char *lookup_string, const char **translated_string)
+{
+	*translated_string = lookup_string;
+	return false;
 }
 
 /* Property construction never ticks audio or connects websocket. */
@@ -542,6 +556,12 @@ int main(void)
 	obs_register_source(&test_color_filter);
 	obs_properties_t *props = vs_modulator_filter_info.get_properties(NULL);
 	assert(props);
+	vs_test_assert_help_is_last_row(props, "modulator");
+	vs_register_shader_filter();
+	obs_properties_t *shader_props = obs_get_source_properties("visual_sidechain_shader_filter");
+	assert(shader_props);
+	vs_test_assert_help_is_last_row(shader_props, "shader");
+	obs_properties_destroy(shader_props);
 	const char *suffixes[] = {"amount_pct", "min_value", "max_value", "custom_low_hz", "custom_high_hz"};
 	const char *labels[40];
 	size_t count = 0;

@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "obs/mfd-help-open.h"
 #include "plugin-support.h"
 #include "text.h"
 
@@ -68,6 +69,13 @@ static inline void vs_properties_add_version(obs_properties_t *props)
 		 vs_text_format("VisualSidechain.PartOf", "Visual Sidechain, part of Midi Fadester %s"),
 		 PLUGIN_VERSION);
 	vs_properties_add_info(props, "vs_version", line);
+}
+
+/* The Help button, right after the version row: opens the filter's topic of Fadester Help's obs-filters page in OBS's
+ * language (anchor: "shader", "modulator", "tubester"; a literal). It is the very last row of the window. */
+static inline void vs_properties_add_help(obs_properties_t *props, const char *anchor)
+{
+	mfd_properties_add_help(props, anchor);
 }
 
 static inline const char *vs_property_string_choice_name(obs_property_t *property, const char *value)

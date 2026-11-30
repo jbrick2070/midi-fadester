@@ -32,6 +32,11 @@ const char *mfd_help_lang(const char *obs_locale);
  * "stream-deck" for Fadester for OBS, "fadester-desk" for the dock). */
 void mfd_help_page_url(const char *obs_locale, const char *page, char *out, size_t out_size);
 
+/* A topic on a page of the help home: the page's URL as mfd_help_page_url gives it, then "#" and anchor (no "#" for
+ * NULL or ""). The filters' Help buttons use it: page "obs-filters", anchors "fade", "shader", "modulator" and
+ * "tubester". */
+void mfd_help_page_anchor_url(const char *obs_locale, const char *page, const char *anchor, char *out, size_t out_size);
+
 /* The Fadester Desk topic of the help home for that locale. */
 void mfd_help_desk_url(const char *obs_locale, char *out, size_t out_size);
 

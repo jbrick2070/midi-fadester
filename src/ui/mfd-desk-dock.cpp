@@ -14,6 +14,7 @@
 #include "core/vj-pads.h"
 #include "obs/mfd-blackout.h"
 #include "obs/mfd-engine.h"
+#include "obs/mfd-help-open.h"
 #include "ui/mfd-text-qt.hpp"
 #include "vs/vs-module.h"
 
@@ -1764,11 +1765,24 @@ void mfd_help_open_page_qt(QWidget *parent, const char *url)
 	delete box.data();
 }
 
+/* The filters' Help buttons (mfd-help-open.c) open their page here: OBS calls a Properties button on the UI thread, and
+ * when no browser opens, a box gives the address over the window the button is in (the filter's Properties, the active
+ * window then), else over OBS's main window. Registered while the dock is (mfd_desk_dock_shutdown takes it away). */
+static void filter_help_opener(const char *url)
+{
+	QWidget *parent = QApplication::activeWindow();
+	if (!parent) {
+		parent = static_cast<QWidget *>(obs_frontend_get_main_window());
+	}
+	mfd_help_open_page_qt(parent, url);
+}
+
 void mfd_desk_dock_init(void)
 {
 	if (g_registered || !QApplication::instance()) {
 		return;
 	}
+	mfd_help_set_opener(filter_help_opener);
 	auto *dock = new MfdDeskDock(mfd_engine_get());
 	if (obs_frontend_add_dock_by_id(kDockId, obs_module_text("Desk.DockTitle"), dock)) {
 		g_dock = dock;
@@ -1817,6 +1831,7 @@ void mfd_desk_dock_set_help_hooks_for_test(const char *(*locale)(void), bool (*o
 
 void mfd_desk_dock_shutdown(void)
 {
+	mfd_help_set_opener(nullptr);
 	remove_dock();
 	if (g_callback) {
 		g_callback = false;
