@@ -4,7 +4,7 @@
 
 ## Midi Fadester
 
-Midi Fadester trasforma i fader e le manopole di un controller MIDI in comandi dal vivo per OBS Studio: sfumare tra le scene con un vero crossfader, miscelare due livelli, far apparire una telecamera in dissolvenza, regolare un volume, muovere qualsiasi impostazione di un filtro. Funziona con qualsiasi controller MIDI: un Akai APC40 mkII si configura da solo, altre quattro console hanno layout pronti e qualsiasi altra funziona con Rileva. Il controller MIDI è facoltativo: il pannello Fadester Desk, uno Stream Deck o OpenDeck con Fadester for OBS e Fadester Companion comandano gli stessi controlli. Passo per passo: [Guida Fadester](https://jbrick2070.github.io/streamdeck-fadester/help/it/midi.html).
+Midi Fadester trasforma i fader e le manopole di un controller MIDI in comandi dal vivo per OBS Studio: sfumare tra le scene con un vero crossfader, miscelare due livelli, far apparire una telecamera in dissolvenza, regolare un volume, muovere qualsiasi impostazione di un filtro. Funziona con qualsiasi controller MIDI: un Akai APC40 mkII si configura da solo, altre quattro console hanno layout pronti e qualsiasi altra funziona con Rileva. Il controller MIDI è facoltativo: il pannello Fadester Desk, uno Stream Deck o OpenDeck con Fadester for OBS e Fadester Companion comandano gli stessi controlli. Passo per passo: [Aiuto Fadester](https://jbrick2070.github.io/streamdeck-fadester/help/it/midi.html).
 
 ### Guida rapida
 

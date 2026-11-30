@@ -4,7 +4,7 @@
 
 ## Midi Fadester
 
-Midi Fadester maakt van de faders en knoppen op een MIDI-controller live bediening voor OBS Studio: tussen scènes faden met een echte crossfader, twee lagen mixen, een camera in- en uitfaden, een volume regelen, elke filterinstelling verschuiven. Het werkt met elke MIDI-controller: een Akai APC40 mkII stelt zichzelf in, vier andere hebben kant-en-klare lay-outs en elke andere werkt met Leren. Een MIDI-controller is optioneel: het dock Fadester Desk, een Stream Deck of OpenDeck met Fadester for OBS en Fadester Companion bedienen dezelfde regelaars. Stap voor stap: [Fadester Help](https://jbrick2070.github.io/streamdeck-fadester/help/nl/midi.html).
+Midi Fadester maakt van de faders en knoppen op een MIDI-controller live bediening voor OBS Studio: tussen scènes faden met een echte crossfader, twee lagen mixen, een camera in- en uitfaden, een volume regelen, elke filterinstelling verschuiven. Het werkt met elke MIDI-controller: een Akai APC40 mkII stelt zichzelf in, vier andere hebben kant-en-klare lay-outs en elke andere werkt met Leren. Een MIDI-controller is optioneel: het dock Fadester Desk, een Stream Deck of OpenDeck met Fadester for OBS en Fadester Companion bedienen dezelfde regelaars. Stap voor stap: [Fadester Hulp](https://jbrick2070.github.io/streamdeck-fadester/help/nl/midi.html).
 
 ### Snelstart
 
