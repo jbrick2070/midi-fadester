@@ -126,8 +126,8 @@ add_test(
   NAME check-help-vectors-catches-a-change
   COMMAND
     "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-help-vectors.cmake"
-    "-DSCRIPT_ARGS=-DVECTORS_FILE=${CMAKE_SOURCE_DIR}/tests/vectors/help-lang.tsv|-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000"
-    "-DEXPECT=help-lang.tsv has SHA-256 2cc378cd|the suite's copies have 0000" -P
+    "-DSCRIPT_ARGS=-DVECTORS_FILE=${CMAKE_SOURCE_DIR}/tests/vectors/help-lang.tsv|||-DEXPECTED_SHA256=0000000000000000000000000000000000000000000000000000000000000000"
+    "-DEXPECT=help-lang.tsv has SHA-256 2cc378cd|||the suite's copies have 0000" -P
     "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
 
