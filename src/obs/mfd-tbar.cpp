@@ -213,13 +213,19 @@ static bool host_slider_find(void *)
 		g_slider_tbar_found.store(!g_tbar_slider.isNull(), std::memory_order_relaxed);
 	}
 	g_job_slider = g_tbar_slider.data();
-	return !g_job_slider.isNull();
+	/* a disabled slider stays the one slider (kept in the cache) but is not driven: the request is refused as if
+	 * there were none (tbar_no_slider) */
+	return !g_job_slider.isNull() && mfd_tbar_slider_drivable(g_job_slider.data());
 }
 
+/* After every call into OBS within one job: the job's slider still alive (the QPointer), still the cached one, still
+ * under OBS's main window with the class and shape, and enabled. The "only one" walk over every QSlider was made once,
+ * by host_slider_find at the start of this job; it is not repeated after every call. */
 static bool host_slider_still_ok(void *)
 {
-	return !g_job_slider.isNull() && g_job_slider.data() == g_tbar_slider.data() &&
-	       mfd_tbar_slider_passes(g_job_slider.data(), g_main_win.data());
+	QSlider *slider = g_job_slider.data();
+	return slider && slider == g_tbar_slider.data() && mfd_tbar_slider_shape_passes(slider, g_main_win.data()) &&
+	       mfd_tbar_slider_drivable(slider);
 }
 
 static int host_slider_value(void *)
@@ -440,6 +446,12 @@ static bool host_watch_stopped(void *)
 	return g_watch_stopped.load(std::memory_order_acquire);
 }
 
+static void host_names_forgotten(void *)
+{
+	g_tbar_desk.raise_epoch();
+	obs_log(LOG_INFO, "T-bar requests: the list of used throw names started over; the epoch was raised");
+}
+
 static const mfd_tbar_host *tbar_host(void)
 {
 	static const mfd_tbar_host host = {
@@ -466,6 +478,7 @@ static const mfd_tbar_host *tbar_host(void)
 		host_first_watch_end,
 		host_first_watch_one_start,
 		host_first_watch_no_start,
+		host_names_forgotten,
 	};
 	return &host;
 }
@@ -761,6 +774,13 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		if (!g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
 			obs_log(LOG_ERROR,
 				"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
+		}
+		return;
+	}
+	/* the one slider, but disabled (a theme or another plugin; OBS 33 itself never disables it): not driven */
+	if (!mfd_tbar_slider_drivable(g_tbar_slider.data())) {
+		if (!g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
+			obs_log(LOG_WARNING, "Studio Mode 'slider-tbar' QSlider is disabled: T-bar update skipped.");
 		}
 		return;
 	}

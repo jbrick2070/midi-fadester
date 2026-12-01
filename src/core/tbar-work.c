@@ -531,6 +531,21 @@ void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, con
 		return;
 	}
 
+	/* The list of used names is full and no throw is open: it starts over, and the epoch is raised in the same step
+	 * (MFD_TBAR_USED_MAX). A move or release came through the door with the old epoch, so it is refused as stale,
+	 * before any name is compared with the empty list. */
+	if (r->used_full && !r->open && h->names_forgotten) {
+		free(r->used);
+		r->used = NULL;
+		r->used_count = r->used_cap = 0;
+		r->used_full = false;
+		h->names_forgotten(h->ctx);
+		if (req->kind != MFD_TBAR_READ) {
+			a->status = MFD_TBAR_STALE;
+			return;
+		}
+	}
+
 	struct mfd_tbar_out0 o;
 	memset(&o, 0, sizeof(o));
 	h->output0(h->ctx, &o);

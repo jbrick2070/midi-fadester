@@ -42,6 +42,9 @@ public:
 	void close();
 	bool closed() const;
 	uint64_t epoch();
+	/* Raises the epoch as a fenced read does (the record's list of used names started over). Any thread; never
+	 * called with the door's mutex held. */
+	void raise_epoch();
 
 	/* The door step, the post and the waits. *answer gets the job's answer, or the door's own, and the epoch as it was
 	 * in the door step (for a fenced read, the value it raised it to). */

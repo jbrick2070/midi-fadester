@@ -2984,6 +2984,8 @@ static int test_vj_fill_follow_and_desk(void)
 	eng->vj.shift = false;
 	REQUIRE(mfd_engine_hotkey_scene(eng, 3) == MFD_DESK_REJECTED);
 	REQUIRE(mfd_engine_hotkey_scene(eng, -1) == MFD_DESK_REJECTED);
+	/* the scene already in Program: nothing is queued, so it is not accepted */
+	REQUIRE(mfd_engine_hotkey_scene(eng, 1) == MFD_DESK_REJECTED);
 	mfd_engine_flush_pending_ui_work(eng);
 	REQUIRE(g_vj_cmd_count == 1 && g_vj_cmds[0].kind == MFD_VJ_CMD_PREVIEW &&
 		strcmp(g_vj_cmds[0].scene, "Scene C") == 0);
@@ -4369,16 +4371,30 @@ static int test_midi_expectation_persistence(void)
 	REQUIRE(eng->last_device_name[0] == '\0' && eng->layout_chosen);
 	remove(tmp);
 
-	/* settings from before these keys: a layout other than the default one counts as chosen */
-	for (int k = 0; k < 3; ++k) {
+	/* settings from before these keys (1.5.1): a layout other than the default one counts as chosen only when the
+	 * saved port would not have detected it by itself; Auto-Detect (no saved port) never counts */
+	static const struct {
+		const char *device;
+		const char *profile;
+		bool chosen;
+	} legacy_cases[] = {
+		{"", "midimix", false},             /* Auto-Detect */
+		{"Akai MIDImix", "midimix", false}, /* the layout its port detects */
+		{"nanoKONTROL2", "midimix", true},  /* another desk's layout */
+		{"Some Port", "midimix", true},     /* a port that detects no desk */
+		{"Some Port", "apc40mk2", false},   /* the default layout */
+		{"Akai MIDImix", "generic", false}, /* Generic names no desk */
+		{"nanoKONTROL2", "nanokontrol2", false},
+	};
+	for (size_t k = 0; k < sizeof(legacy_cases) / sizeof(legacy_cases[0]); ++k) {
 		obs_data_t *legacy = obs_data_create();
-		obs_data_set_string(legacy, "device_name", "");
-		obs_data_set_string(legacy, "active_profile", k == 0 ? "midimix" : k == 1 ? "apc40mk2" : "generic");
+		obs_data_set_string(legacy, "device_name", legacy_cases[k].device);
+		obs_data_set_string(legacy, "active_profile", legacy_cases[k].profile);
 		REQUIRE(obs_data_save_json(legacy, tmp));
 		obs_data_release(legacy);
 		eng->layout_chosen = false;
 		REQUIRE(mfd_engine_import_config_file(eng, tmp));
-		REQUIRE(eng->layout_chosen == (k == 0));
+		REQUIRE(eng->layout_chosen == legacy_cases[k].chosen);
 		remove(tmp);
 	}
 

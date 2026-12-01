@@ -434,6 +434,33 @@ static int test_close_races()
 }
 
 /* Sonnet [MUST]: a job's answer carries the epoch of its own door step, not one a later fence raised while it waited */
+/* The record's list of used names started over: the job raises the epoch from OBS's thread while its caller waits (no
+ * deadlock), its answer keeps the door's epoch, and every move under the old epoch is stale from then on */
+static int test_raise_epoch_from_a_job()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	mfd_tbar_answer a;
+	desk.call(
+		move_req(1),
+		[&desk](mfd_tbar_answer &ans) {
+			desk.raise_epoch();
+			ans.status = MFD_TBAR_STALE;
+		},
+		a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_STALE && a.epoch == 1 && desk.epoch() == 2);
+	std::atomic<int> ran{0};
+	desk.call(move_req(1), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_STALE && ran.load() == 0);
+	desk.call(read_req(false), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2);
+	desk.call(move_req(2), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && ran.load() == 2);
+	desk.close();
+	return 0;
+}
+
 static int test_answer_epoch_is_the_door_epoch()
 {
 	FakeUiThread ui;
@@ -549,6 +576,7 @@ int main()
 	REQUIRE(test_fence_races() == 0);
 	REQUIRE(test_close_races() == 0);
 	REQUIRE(test_answer_epoch_is_the_door_epoch() == 0);
+	REQUIRE(test_raise_epoch_from_a_job() == 0);
 	REQUIRE(test_ref_scopes() == 0);
 	std::printf("test-tbar-jobs: PASS\n");
 	return 0;

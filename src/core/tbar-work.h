@@ -68,6 +68,9 @@ struct mfd_tbar_host {
 	void (*first_watch_end)(void *ctx);
 	bool (*first_watch_one_start)(void *ctx, const void *source);
 	bool (*first_watch_no_start)(void *ctx); /* mfd_tbar_first_watch_no_start */
+	/* The list of used names starts over (see MFD_TBAR_USED_MAX): raises the door's epoch, so every move and release
+	 * sent before is refused as stale. NULL: the list never starts over (every name stays used once it is full). */
+	void (*names_forgotten)(void *ctx);
 };
 
 /*
@@ -94,8 +97,11 @@ bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const 
 /* Nothing started at all, and every transition was watched: OBS really did not start (the write can be undone). */
 bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w);
 
-/* The most names of earlier throws kept for one OBS run. Beyond it (or when memory runs out) every name counts as
- * used: no new throw opens, rather than an old name becoming free again. */
+/* The most names of earlier throws kept at once. When the list is full (or memory runs out) every name counts as used:
+ * no new throw opens, rather than an old name becoming free again. At the next request with no throw open the list
+ * starts over, and in the same step the door's epoch is raised (names_forgotten): every move and release an app sent
+ * before is refused as stale, that request included unless it is a read, so the app reads again and goes by what the
+ * read shows. A name stays refused for as long as the epoch it was used in can still act. */
 #define MFD_TBAR_USED_MAX (1u << 20)
 
 /* The one throw Midi Fadester keeps: open or not, its name, and output 0's transition when it opened (3.3). */
@@ -108,7 +114,8 @@ struct mfd_tbar_record {
 	int own_expected;
 	bool own_seen;
 	bool foreign_seen; /* a slider change that was not the job's own, since the job began */
-	/* every name that has been open in this OBS run (64-bit hashes: a collision only refuses) */
+	/* every name that has been open in this OBS run, since the list last started over (64-bit hashes: a collision
+	 * only refuses) */
 	uint64_t *used;
 	size_t used_count;
 	size_t used_cap;

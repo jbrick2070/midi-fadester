@@ -87,11 +87,17 @@ struct stub {
 	/* ...or starts a transition right after the Nth first_watch_no_start check */
 	int start_after_no_start;
 	int no_start_calls;
+	int names_forgotten; /* the list of used names started over (the door's epoch raised) */
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
 };
 
 static struct stub g;
+
+static void s_names_forgotten(void *c)
+{
+	++((struct stub *)c)->names_forgotten;
+}
 
 static bool s_closed(void *c)
 {
@@ -463,6 +469,7 @@ static void reset(void)
 	g.host.first_watch_end = s_first_end;
 	g.host.first_watch_one_start = s_first_one_start;
 	g.host.first_watch_no_start = s_first_no_start;
+	g.host.names_forgotten = s_names_forgotten;
 }
 
 #define T1 "11111111-1111-4111-8111-111111111111"
@@ -1158,10 +1165,61 @@ static int test_names_never_free_again(void)
 	REQUIRE(do_move(T1, 0, 300).status == MFD_TBAR_NO_START);
 	g.same_scene = false;
 	REQUIRE(do_move(T1, 0, 300).status == MFD_TBAR_OK);
-	/* when the list cannot be kept, every name counts as used */
+	/* when the list cannot be kept, every name counts as used (a host that cannot raise the epoch: for good) */
 	reset();
+	g.host.names_forgotten = NULL;
 	g.rec.used_full = true;
 	REQUIRE(do_move(T2, 0, 300).status == MFD_TBAR_NO_THROW && g.calls == 0);
+	REQUIRE(do_read().status == MFD_TBAR_OK && g.rec.used_full);
+	REQUIRE(do_move(T2, 0, 300).status == MFD_TBAR_NO_THROW && g.calls == 0);
+	return 0;
+}
+
+/* The list of used names full: while a throw is open nothing starts over (the open throw goes on, every new name is
+ * refused); with none open, the next request starts the list over and raises the epoch in the same step, and a move
+ * or release that came through the door with the old epoch is refused as stale before any name is compared */
+static int test_names_list_starts_over(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0); /* T1 */
+	g.rec.used_full = true;
+	REQUIRE(do_move(T1, 300, 400).status == MFD_TBAR_OK && g.rec.open && g.names_forgotten == 0);
+	REQUIRE(do_read().status == MFD_TBAR_OK && g.rec.used_full && g.names_forgotten == 0);
+	REQUIRE(do_release(T1, 400, MFD_TBAR_END_CANCEL).status == MFD_TBAR_OK && !g.rec.open);
+	REQUIRE(g.rec.used_full && g.names_forgotten == 0);
+	/* none open: a move under an old name (sent before, with the old epoch) is stale, and nothing is written */
+	g.value = 0;
+	g.active = false;
+	g.tbar_active = false;
+	g.calls = g.writes = 0;
+	REQUIRE(do_move(T1, 0, 300).status == MFD_TBAR_STALE && g.calls == 0 && g.writes == 0);
+	REQUIRE(g.names_forgotten == 1 && !g.rec.used_full && g.rec.used_count == 0);
+	/* a release is refused the same way, and so is a takeover */
+	reset();
+	g.rec.used_full = true;
+	g.value = 400;
+	g.active = true;
+	REQUIRE(do_release(T1, 400, MFD_TBAR_END_TAKE).status == MFD_TBAR_STALE && g.calls == 0);
+	REQUIRE(g.names_forgotten == 1);
+	reset();
+	g.rec.used_full = true;
+	g.value = 400;
+	g.active = true;
+	REQUIRE(do_move(T1, 400, 500).status == MFD_TBAR_STALE && g.calls == 0 && !g.rec.open);
+	/* a read is answered as usual, and starts the list over */
+	reset();
+	g.rec.used_full = true;
+	struct mfd_tbar_answer a = do_read();
+	REQUIRE(a.status == MFD_TBAR_OK && a.has_state && g.names_forgotten == 1 && !g.rec.used_full);
+	/* after the read (the new epoch) new throws open again, and a name used since is refused again */
+	REQUIRE(do_move(T2, 0, 300).status == MFD_TBAR_OK && g.rec.open);
+	REQUIRE(do_release(T2, 300, MFD_TBAR_END_CANCEL).status == MFD_TBAR_OK);
+	g.value = 0;
+	g.active = false;
+	g.tbar_active = false;
+	g.calls = 0;
+	REQUIRE(do_move(T2, 0, 300).status == MFD_TBAR_NO_THROW && g.calls == 0);
+	REQUIRE(g.names_forgotten == 1);
 	return 0;
 }
 
@@ -1348,6 +1406,7 @@ int main(void)
 	REQUIRE(test_watch_failure() == 0);
 	REQUIRE(test_release_blocked_signals() == 0);
 	REQUIRE(test_names_never_free_again() == 0);
+	REQUIRE(test_names_list_starts_over() == 0);
 	REQUIRE(test_obs_own_slider_changes() == 0);
 	REQUIRE(test_first_write_replaced() == 0);
 	REQUIRE(test_first_watch_rule() == 0);

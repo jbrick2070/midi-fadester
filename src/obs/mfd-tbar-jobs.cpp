@@ -44,6 +44,12 @@ uint64_t TbarDesk::epoch()
 	return epoch_;
 }
 
+void TbarDesk::raise_epoch()
+{
+	std::lock_guard<std::mutex> lock(mutex_);
+	++epoch_;
+}
+
 void TbarDesk::run(const std::shared_ptr<Job> &job)
 {
 	{

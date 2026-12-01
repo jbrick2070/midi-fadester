@@ -6,8 +6,9 @@
  * Recognising OBS's T-bar slider (T-bar design v7, 3.5; checklist M12), against widgets made the way OBS 33 makes its
  * own: a SliderIgnoreScroll (Q_OBJECT) and the tBar itself, a SliderIgnoreClick, which adds no Q_OBJECT and so reports
  * SliderIgnoreScroll (OBS 33: shared/qt/slider-ignorewheel, frontend/widgets/OBSBasic_StudioMode.cpp). The right
- * widget passes; a subclass with its own Q_OBJECT, a plain QSlider, two matches, a changed range, a vertical or
- * disabled slider, and one outside the main window are refused; a slider that stops passing is looked up again.
+ * widget passes; a subclass with its own Q_OBJECT, a plain QSlider, two matches, a changed range, a vertical slider,
+ * and one outside the main window are refused; a slider that stops passing is looked up again. A disabled slider is
+ * still the one slider (found and passing) but is not drivable.
  */
 
 #include "obs/mfd-tbar-slider.hpp"
@@ -92,22 +93,35 @@ int main(int argc, char **argv)
 		tbar->setMinimum(0);
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
 
-		/* vertical, disabled (also through a disabled parent) */
+		/* vertical: refused */
 		tbar->setOrientation(Qt::Vertical);
 		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(!mfd_tbar_slider_shape_passes(tbar, main_win.get()));
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
 		tbar->setOrientation(Qt::Horizontal);
+		REQUIRE(mfd_tbar_slider_drivable(tbar));
+
+		/* disabled (also through a disabled parent): still the one slider, never driven */
 		tbar->setEnabled(false);
-		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
+		REQUIRE(mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(mfd_tbar_slider_shape_passes(tbar, main_win.get()));
+		REQUIRE(!mfd_tbar_slider_drivable(tbar));
 		tbar->setEnabled(true);
 		program_options->setEnabled(false);
-		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
+		REQUIRE(mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(!mfd_tbar_slider_drivable(tbar));
 		program_options->setEnabled(true);
 		REQUIRE(mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(mfd_tbar_slider_drivable(tbar));
+		REQUIRE(!mfd_tbar_slider_drivable(nullptr));
 
-		/* two matches: neither is used */
+		/* two matches: neither is used (the shape alone, without the walk, does not see the second one) */
 		SliderIgnoreClick *second = make_tbar<SliderIgnoreClick>(main_win.get());
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
 		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(mfd_tbar_slider_shape_passes(tbar, main_win.get()));
 		delete second;
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
 
@@ -121,6 +135,7 @@ int main(int argc, char **argv)
 		auto elsewhere = make_main();
 		SliderIgnoreClick *outside = make_tbar<SliderIgnoreClick>(elsewhere.get());
 		REQUIRE(!mfd_tbar_slider_passes(outside, main_win.get()));
+		REQUIRE(!mfd_tbar_slider_shape_passes(outside, main_win.get()));
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == again);
 	}
 
@@ -136,6 +151,7 @@ int main(int argc, char **argv)
 		REQUIRE(s->inherits("SliderIgnoreScroll"));
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
 		REQUIRE(!mfd_tbar_slider_passes(s, main_win.get()));
+		REQUIRE(!mfd_tbar_slider_shape_passes(s, main_win.get()));
 	}
 
 	{ /* a plain QSlider of the right shape is refused: never written by shape alone */
@@ -148,6 +164,7 @@ int main(int argc, char **argv)
 	{ /* no main window */
 		REQUIRE(mfd_tbar_find_slider(nullptr) == nullptr);
 		REQUIRE(!mfd_tbar_slider_passes(nullptr, nullptr));
+		REQUIRE(!mfd_tbar_slider_shape_passes(nullptr, nullptr));
 	}
 
 	std::printf("test-tbar-slider: PASS\n");
