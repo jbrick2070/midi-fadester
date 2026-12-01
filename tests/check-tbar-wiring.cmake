@@ -79,6 +79,7 @@ require_in_order(
   "${_watch}"
   "signal_handler_connect(sh, \"transition_start\", on_watched_transition_start"
   "signal_handler_connect(sh, \"transition_stop\", on_watched_transition_stop"
+  "signal_handler_connect(sh, \"transition_video_stop\", on_watched_transition_stop"
 )
 
 function_body("static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)" _events)
@@ -100,16 +101,18 @@ require_in_order(
   "OBS's transition stopped"
   "${_events}"
   "case OBS_FRONTEND_EVENT_TRANSITION_STOPPED: {"
+  "const size_t refs_mark = g_job_refs.mark();"
   "mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host());"
-  "release_job_refs();"
+  "g_job_refs.release_since(refs_mark);"
 )
 
 function_body("static void tbar_ops_call(const mfd_tbar_request *req, mfd_tbar_answer *answer)" _call)
 require_in_order(
   "a job's references"
   "${_call}"
+  "const size_t refs_mark = g_job_refs.mark();"
   "mfd_tbar_work(tbar_host(), &g_tbar_record, &request, &a);"
-  "release_job_refs();"
+  "g_job_refs.release_since(refs_mark);"
 )
 
 function_body("void mfd_tbar_init(void)" _init)

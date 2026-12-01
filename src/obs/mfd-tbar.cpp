@@ -13,6 +13,7 @@
 #include "core/tbar-work.h"
 #include "core/mixer-math.h"
 #include "obs/mfd-tbar-jobs.hpp"
+#include "obs/mfd-tbar-refs.hpp"
 #include "obs/mfd-tbar-slider.hpp"
 
 #include <obs-module.h>
@@ -108,9 +109,14 @@ static QMetaObject::Connection g_record_release_conn;
 static obs_source_t *g_watch_source = nullptr;   /* the record's transition, held while it is watched */
 static std::atomic<bool> g_watch_started{false}; /* transition_start on the record's transition */
 static std::atomic<bool> g_watch_stopped{false}; /* transition_stop on it */
-/* Output 0 as each read in a job (or an event) found it, held until the job is over, so the identities the work
- * compares stay alive and cannot be reused by another source meanwhile */
-static std::vector<obs_source_t *> g_job_refs;
+/* Output 0 as each read in a job (or an event) found it, held until that job or event is over, so the identities the
+ * work compares stay alive and cannot be reused by another source meanwhile. Scoped by marks (obs/mfd-tbar-refs.hpp):
+ * an event handled inside a job releases only its own. */
+static void release_source_ref(void *src)
+{
+	obs_source_release(static_cast<obs_source_t *>(src));
+}
+static mfd::RefStack g_job_refs(release_source_ref);
 
 static const mfd_tbar_host *tbar_host(void);
 
@@ -168,14 +174,6 @@ static void on_watched_transition_stop(void *data, calldata_t *cd)
 	g_watch_stopped.store(true, std::memory_order_release);
 }
 
-static void release_job_refs(void)
-{
-	for (obs_source_t *src : g_job_refs) {
-		obs_source_release(src);
-	}
-	g_job_refs.clear();
-}
-
 static bool host_closed(void *)
 {
 	return g_tbar_desk.closed();
@@ -194,13 +192,13 @@ static void host_output0(void *, mfd_tbar_out0 *out)
 		return;
 	}
 	out->present = true;
-	out->source = tr; /* held in g_job_refs until the job is over (release_job_refs) */
+	out->source = tr; /* held in g_job_refs until the job or event is over */
 	out->is_transition = obs_source_get_type(tr) == OBS_SOURCE_TYPE_TRANSITION;
 	if (out->is_transition) {
 		out->active = obs_transition_is_active(tr);
 		out->cursor = obs_transition_get_time(tr);
 	}
-	g_job_refs.push_back(tr);
+	g_job_refs.push(tr);
 }
 
 static bool host_slider_find(void *)
@@ -295,6 +293,7 @@ static void host_unwatch(void *)
 	if (sh) {
 		signal_handler_disconnect(sh, "transition_start", on_watched_transition_start, nullptr);
 		signal_handler_disconnect(sh, "transition_stop", on_watched_transition_stop, nullptr);
+		signal_handler_disconnect(sh, "transition_video_stop", on_watched_transition_stop, nullptr);
 	}
 	obs_source_release(g_watch_source);
 	g_watch_source = nullptr;
@@ -316,6 +315,8 @@ static void host_watch(void *ctx, const void *source)
 	}
 	signal_handler_connect(sh, "transition_start", on_watched_transition_start, nullptr);
 	signal_handler_connect(sh, "transition_stop", on_watched_transition_stop, nullptr);
+	/* OBS's own "transition stopped" event comes from this one: heard here, the event is not a late one */
+	signal_handler_connect(sh, "transition_video_stop", on_watched_transition_stop, nullptr);
 	g_watch_source = src;
 }
 
@@ -363,8 +364,9 @@ static void tbar_ops_call(const mfd_tbar_request *req, mfd_tbar_answer *answer)
 	g_tbar_desk.call(
 		request,
 		[request](mfd_tbar_answer &a) {
+			const size_t refs_mark = g_job_refs.mark();
 			mfd_tbar_work(tbar_host(), &g_tbar_record, &request, &a);
-			release_job_refs();
+			g_job_refs.release_since(refs_mark);
 		},
 		*answer, std::chrono::milliseconds(150), std::chrono::milliseconds(300));
 }
@@ -3180,8 +3182,9 @@ static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)
 	}
 	case OBS_FRONTEND_EVENT_TRANSITION_STOPPED: {
 		/* OBS says a transition stopped (3.3); a late one from the transition before an app's throw leaves it */
+		const size_t refs_mark = g_job_refs.mark(); /* this may run inside a job: release only its own */
 		mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host());
-		release_job_refs();
+		g_job_refs.release_since(refs_mark);
 		if (g_tbar_ui_throw_active && !g_tbar_awaiting_transition_stop && output0_transition_is_midway()) {
 			/*
 			 * C-03: OBS sends this for any transition whose video side ends, and it can arrive late: the
@@ -3439,7 +3442,8 @@ void mfd_tbar_shutdown(void)
 	mfd_vendor_set_tbar_ops(nullptr);
 	mfd_tbar_record_end(&g_tbar_record, tbar_host());
 	host_unwatch(nullptr);
-	release_job_refs();
+	g_job_refs.release_since(0);
+	mfd_tbar_record_free(&g_tbar_record);
 	QObject::disconnect(g_record_value_conn);
 	QObject::disconnect(g_record_release_conn);
 	g_record_slider.clear();

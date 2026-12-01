@@ -11,6 +11,7 @@
  */
 
 #include "obs/mfd-tbar-jobs.hpp"
+#include "obs/mfd-tbar-refs.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -493,6 +494,51 @@ static int test_answer_epoch_is_the_door_epoch()
 	return 0;
 }
 
+/* Codex r2 #3, agy r2: references are scoped. An event handled inside a job releases only its own; a release that
+ * re-enters (pushes and releases a scope of its own) never touches the slice being released twice */
+static std::vector<int> g_released;
+static mfd::RefStack *g_stack = nullptr;
+static int g_reenter_on = -1;
+static int g_token[8];
+
+static void note_release(void *p)
+{
+	const int id = static_cast<int>(static_cast<int *>(p) - g_token);
+	g_released.push_back(id);
+	if (id == g_reenter_on) { /* a source destroyed on its last reference runs code that scopes refs of its own */
+		g_reenter_on = -1;
+		const size_t inner = g_stack->mark();
+		g_stack->push(&g_token[7]);
+		g_stack->release_since(inner);
+	}
+}
+
+static int test_ref_scopes()
+{
+	mfd::RefStack refs(note_release);
+	g_stack = &refs;
+	const size_t job = refs.mark();
+	refs.push(&g_token[0]);
+	refs.push(&g_token[1]);
+	{ /* OBS's "transition stopped" event, handled inside the job */
+		const size_t event = refs.mark();
+		refs.push(&g_token[2]);
+		refs.release_since(event);
+	}
+	REQUIRE(g_released.size() == 1 && g_released[0] == 2 && refs.size() == 2); /* the job's are still held */
+	refs.push(&g_token[3]);
+	g_reenter_on = 1;
+	refs.release_since(job);
+	/* 3, 1 (whose release re-entered and released 7 alone), 0; nothing twice */
+	REQUIRE(g_released.size() == 5 && g_released[1] == 3 && g_released[2] == 1 && g_released[3] == 7 &&
+		g_released[4] == 0);
+	REQUIRE(refs.size() == 0);
+	refs.release_since(0); /* nothing left: nothing happens */
+	REQUIRE(g_released.size() == 5);
+	g_stack = nullptr;
+	return 0;
+}
+
 int main()
 {
 	REQUIRE(test_plain_call() == 0);
@@ -503,6 +549,7 @@ int main()
 	REQUIRE(test_fence_races() == 0);
 	REQUIRE(test_close_races() == 0);
 	REQUIRE(test_answer_epoch_is_the_door_epoch() == 0);
+	REQUIRE(test_ref_scopes() == 0);
 	std::printf("test-tbar-jobs: PASS\n");
 	return 0;
 }

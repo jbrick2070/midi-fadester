@@ -6,13 +6,67 @@
 
 #include "core/tbar-work.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 void mfd_tbar_record_init(struct mfd_tbar_record *r)
 {
 	if (r) {
+		free(r->used);
 		memset(r, 0, sizeof(*r));
 	}
+}
+
+void mfd_tbar_record_free(struct mfd_tbar_record *r)
+{
+	if (r) {
+		free(r->used);
+		r->used = NULL;
+		r->used_count = r->used_cap = 0;
+	}
+}
+
+/* FNV-1a, 64 bits */
+static uint64_t name_hash(const char *name)
+{
+	uint64_t h = 1469598103934665603ULL;
+	for (const unsigned char *p = (const unsigned char *)name; *p; ++p) {
+		h ^= *p;
+		h *= 1099511628211ULL;
+	}
+	return h;
+}
+
+bool mfd_tbar_record_name_used(const struct mfd_tbar_record *r, const char *name)
+{
+	if (r->used_full) {
+		return true; /* the list could not be kept: fail closed */
+	}
+	const uint64_t h = name_hash(name);
+	for (size_t i = 0; i < r->used_count; ++i) {
+		if (r->used[i] == h) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static void remember_name(struct mfd_tbar_record *r, const char *name)
+{
+	if (mfd_tbar_record_name_used(r, name)) {
+		return;
+	}
+	if (r->used_count == r->used_cap) {
+		const size_t cap = r->used_cap ? r->used_cap * 2 : 64;
+		uint64_t *grown = cap <= MFD_TBAR_USED_MAX ? realloc(r->used, cap * sizeof(*grown)) : NULL;
+		if (!grown) {
+			r->used_full = true;
+			return;
+		}
+		r->used = grown;
+		r->used_cap = cap;
+	}
+	r->used[r->used_count++] = name_hash(name);
 }
 
 void mfd_tbar_record_end(struct mfd_tbar_record *r, const struct mfd_tbar_host *h)
@@ -59,21 +113,11 @@ void mfd_tbar_record_on_transition_stopped(struct mfd_tbar_record *r, const stru
 	struct mfd_tbar_out0 o;
 	memset(&o, 0, sizeof(o));
 	h->output0(h->ctx, &o);
-	const bool still_running = o.present && o.is_transition && o.source == r->source && o.active &&
-				   o.cursor < 1.0f && !h->watch_started(h->ctx);
-	if (!still_running) {
+	const bool sent_before_this_throw = o.present && o.is_transition && o.source == r->source && o.active &&
+					    o.cursor < 1.0f && !h->watch_started(h->ctx) && !h->watch_stopped(h->ctx);
+	if (!sent_before_this_throw) {
 		mfd_tbar_record_end(r, h);
 	}
-}
-
-static bool name_was_used(const struct mfd_tbar_record *r, const char *name)
-{
-	for (int i = 0; i < MFD_TBAR_USED_NAMES; ++i) {
-		if (r->used[i][0] && strcmp(r->used[i], name) == 0) {
-			return true;
-		}
-	}
-	return false;
 }
 
 /* False when its transition could not be watched: then the record is not opened. */
@@ -83,10 +127,7 @@ static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h
 	snprintf(r->name, sizeof(r->name), "%s", name);
 	r->source = source;
 	r->open = true;
-	if (!name_was_used(r, name)) {
-		snprintf(r->used[r->used_next], sizeof(r->used[r->used_next]), "%s", name);
-		r->used_next = (r->used_next + 1) % MFD_TBAR_USED_NAMES;
-	}
+	remember_name(r, name);
 	h->watch(h->ctx, source);
 	if (h->watch_started(h->ctx)) {
 		mfd_tbar_record_end(r, h);
@@ -97,21 +138,20 @@ static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h
 
 static bool record_names(const struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name)
 {
-	return r->open && !h->watch_started(h->ctx) && strcmp(r->name, name) == 0;
+	return r->open && !h->watch_started(h->ctx) && !h->watch_stopped(h->ctx) && strcmp(r->name, name) == 0;
 }
 
 /* The checks of 3.3's last row, made at every request: the record ends when the slider is at 0, output 0 holds
- * another source or is not active, another transition started on it, or it stopped and is not short of its end. A
- * stop alone may be a late one from the transition before this throw (OBS sends it after it lets go of the
- * transition), so it ends the record only when the transition is not running part-way. */
+ * another source or is not active, or its transition started or stopped since the record opened (the watch is
+ * connected after the throw's own start, so what it hears is not this throw's beginning). */
 static void record_check(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const struct mfd_tbar_out0 *o,
 			 int value)
 {
 	if (!r->open) {
 		return;
 	}
-	if (h->watch_started(h->ctx) || value == 0 || !o->present || o->source != r->source || !o->active ||
-	    (h->watch_stopped(h->ctx) && !(o->cursor < 1.0f))) {
+	if (h->watch_started(h->ctx) || h->watch_stopped(h->ctx) || value == 0 || !o->present ||
+	    o->source != r->source || !o->active) {
 		mfd_tbar_record_end(r, h);
 	}
 }
@@ -219,7 +259,7 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 				a->status = MFD_TBAR_NO_THROW;
 				return;
 			}
-		} else if (o->active && !name_was_used(r, req->throw_name)) {
+		} else if (o->active && !mfd_tbar_record_name_used(r, req->throw_name)) {
 			/* a throw someone else opened, under a new name; a throw that ended (a hand, the MIDI path, another
 			 * transition) is not taken back under its old name */
 			if (!record_open(r, h, req->throw_name, o->source)) {
@@ -232,6 +272,11 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 			return;
 		}
 	} else {
+		/* a new throw takes a new name: a name that was open before never opens again */
+		if (mfd_tbar_record_name_used(r, req->throw_name)) {
+			a->status = MFD_TBAR_NO_THROW;
+			return;
+		}
 		/* 9. from 0: nothing may be running (a Fade, a Cut, an audio tail), no MIDI command parked */
 		if (o->active || h->midi_parked(h->ctx)) {
 			a->status = MFD_TBAR_BUSY;
