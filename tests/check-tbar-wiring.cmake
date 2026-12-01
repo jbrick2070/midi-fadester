@@ -69,8 +69,8 @@ require_in_order(
 require_in_order(
   "the MIDI path's decision"
   "${_exec}"
-  "const bool new_throw = epoch > g_tbar_midi_scanned_epoch;"
-  "mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), new_throw);"
+  "QSlider *now = mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), true);"
+  "g_slider_tbar_found.store(now != nullptr, std::memory_order_relaxed);"
   "connect_record_signals(now);"
   "before.last_released_epoch = g_tbar_ui_last_released_epoch;"
   "before.throw_active = g_tbar_ui_throw_active;"
@@ -140,6 +140,41 @@ if(NOT _left_writes EQUAL -1 OR NOT _left_releases EQUAL -1)
     "${_faults}\n  a disabled slider on the MIDI path: the throw left to the operator must not write or release"
   )
 endif()
+
+# The walk runs for every MIDI command, with nothing that can skip it (Codex round 7)
+string(FIND "${_exec}" "mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), true)" _scan_at)
+string(FIND "${_exec}" "mfd_tbar_midi_decide_before(&before, &decision);" _decide_at)
+string(SUBSTRING "${_exec}" 0 ${_scan_at} _before_scan)
+if(_scan_at EQUAL -1 OR _decide_at LESS _scan_at OR _before_scan MATCHES "mfd_tbar_slider_refresh")
+  set(_faults "${_faults}\n  the MIDI path's decision: the walk must come once, before the decision, for every command")
+endif()
+# A refused MIDI command asks OBS's thread to look for the slider again (Codex round 7)
+string(FIND "${_src}" "\nbool mfd_tbar_driver_apply(" _drv_at)
+set(_drv "")
+if(NOT _drv_at EQUAL -1)
+  string(SUBSTRING "${_src}" ${_drv_at} -1 _drv_rest)
+  string(FIND "${_drv_rest}" "\n}\n" _drv_end)
+  string(SUBSTRING "${_drv_rest}" 0 ${_drv_end} _drv)
+endif()
+require_in_order("the look again" "${_drv}" "if (act.report_missing_slider_error) {" "request_slider_reresolve();")
+function_body("static void request_slider_reresolve(void)" _rr)
+require_in_order(
+  "the look again"
+  "${_rr}"
+  "mfd_tbar_midi_reresolve_due("
+  "g_reresolve_queued.exchange(true, std::memory_order_acq_rel)"
+  "refresh_studio_mode_state_on_ui_thread();"
+  "Qt::QueuedConnection"
+)
+# Another slider for the record's signals ends a throw open on the old one (agy round 7)
+function_body("static void connect_record_signals(QSlider *slider)" _conn2)
+require_in_order(
+  "the record's slider"
+  "${_conn2}"
+  "if (g_record_slider.data() == slider) {"
+  "mfd_tbar_record_end(&g_tbar_record, tbar_host());"
+  "QObject::disconnect(g_record_value_conn);"
+)
 
 # The T-bar host hands the work the list-start-over and the fence-out hooks, and the slider rule's "enabled" part is
 # applied in a job (round 3)

@@ -267,12 +267,37 @@ static int test_sequences(void)
 	return 0;
 }
 
+/* The refused MIDI path asks OBS's thread to look for the slider again: at once the first time, then at most one
+ * request queued and one per gap, so an ambiguity that goes away is noticed without a request every video frame */
+static int test_reresolve_rate(void)
+{
+	const uint64_t gap = 250;
+	REQUIRE(mfd_tbar_midi_reresolve_due(1000, 0, false, gap));     /* never asked: at once */
+	REQUIRE(!mfd_tbar_midi_reresolve_due(1000, 0, true, gap));     /* one already queued */
+	REQUIRE(!mfd_tbar_midi_reresolve_due(1100, 1000, false, gap)); /* too soon */
+	REQUIRE(mfd_tbar_midi_reresolve_due(1250, 1000, false, gap));  /* a gap later */
+	REQUIRE(!mfd_tbar_midi_reresolve_due(1250, 1000, true, gap));
+	REQUIRE(mfd_tbar_midi_reresolve_due(500, 1000, false, gap)); /* a clock that went back does not block it */
+	/* a refused command every 16 ms for one second asks at most five times */
+	uint64_t last = 0;
+	int asked = 0;
+	for (uint64_t t = 16; t <= 1000; t += 16) {
+		if (mfd_tbar_midi_reresolve_due(t, last, false, gap)) {
+			last = t;
+			++asked;
+		}
+	}
+	REQUIRE(asked >= 3 && asked <= 5);
+	return 0;
+}
+
 int main(void)
 {
 	REQUIRE(test_before() == 0);
 	REQUIRE(test_after() == 0);
 	REQUIRE(test_engine_reset() == 0);
 	REQUIRE(test_sequences() == 0);
+	REQUIRE(test_reresolve_rate() == 0);
 	printf("test-tbar-midi: PASS\n");
 	return 0;
 }

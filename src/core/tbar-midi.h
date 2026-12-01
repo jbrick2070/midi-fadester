@@ -60,6 +60,10 @@ struct mfd_tbar_midi_after {
 /* Whether the command may go on (to its release, or end as written). False: the throw is left to the operator. */
 bool mfd_tbar_midi_may_go_on(const struct mfd_tbar_midi_after *in);
 
+/* Whether a look for the slider on OBS's thread may be asked for now: none queued, and at least gap_ns since the
+ * last one was asked for (the first one at once). */
+bool mfd_tbar_midi_reresolve_due(uint64_t now_ns, uint64_t last_ns, bool queued, uint64_t gap_ns);
+
 /* The MIDI path's own throw state on OBS's thread (obs/mfd-tbar.cpp keeps it in globals and passes it through these). */
 struct mfd_tbar_midi_ui_state {
 	bool throw_active;            /* a MIDI throw is under way */

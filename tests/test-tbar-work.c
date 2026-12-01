@@ -1356,13 +1356,14 @@ static int test_throw_bound_to_its_slider(void)
 	g.listener_at = 1;
 	a = do_move(T1, 300, 400);
 	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open);
-	/* a first move whose slider is replaced inside its write opens nothing */
+	/* a first move whose slider is replaced inside its write opens nothing: its re-check compares the slider the job
+	 * started on, before any record exists */
 	reset();
 	g.listener = L_REPLACE_SLIDER;
 	g.listener_at = 1;
 	a = do_move(T1, 0, 300);
-	REQUIRE(a.status == MFD_TBAR_OK || a.status == MFD_TBAR_UNCONFIRMED);
-	REQUIRE(!g.rec.open || g.rec.slider_gen == g.slider_gen);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 0);
+	REQUIRE(!mfd_tbar_record_name_used(&g.rec, T1)); /* never opened */
 	return 0;
 }
 
@@ -1580,9 +1581,9 @@ int main(void)
 {
 #ifdef MFD_TEST_SMALL_LIST
 	REQUIRE(test_small_list_fills_and_starts_over() == 0);
+	mfd_tbar_record_free(&g.rec);
 	printf("test-tbar-work (list of %u): PASS\n", (unsigned)MFD_TBAR_USED_MAX);
-	return 0;
-#endif
+#else
 	REQUIRE(test_throw_bound_to_its_slider() == 0);
 	REQUIRE(test_answers_carry_state() == 0);
 	REQUIRE(test_move_order() == 0);
@@ -1614,5 +1615,6 @@ int main(void)
 	REQUIRE(test_first_watch_rule() == 0);
 	mfd_tbar_record_free(&g.rec);
 	printf("test-tbar-work: PASS\n");
+#endif
 	return 0;
 }

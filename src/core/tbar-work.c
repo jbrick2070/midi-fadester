@@ -256,6 +256,10 @@ static bool recheck(const struct mfd_tbar_host *h, const struct mfd_tbar_record 
 	if (h->job_fenced_out && h->job_fenced_out(h->ctx)) {
 		return false;
 	}
+	/* the slider was replaced during the call (also before a first move's record opens) */
+	if (current_slider(h) != r->job_slider_gen) {
+		return false;
+	}
 	if (h->slider_value(h->ctx) != expected) {
 		return false;
 	}
@@ -611,6 +615,7 @@ static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, c
 		fill_state(a, r, &o);
 		return;
 	}
+	r->job_slider_gen = current_slider(h); /* the slider this job works on, for every re-check */
 	record_check(r, h, &o, h->slider_value(h->ctx));
 	fill_state(a, r, &o);
 

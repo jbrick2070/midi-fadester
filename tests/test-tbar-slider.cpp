@@ -152,6 +152,18 @@ int main(int argc, char **argv)
 		REQUIRE(mfd_tbar_slider_refresh(nullptr, main_win.get(), false) == nullptr);
 		delete dup;
 		REQUIRE(mfd_tbar_slider_refresh(nullptr, main_win.get(), true) == tbar);
+		/* Codex round 7: the MIDI path walks for every command (full_scan), so a duplicate that appears between two
+		 * commands of the same throw is refused at the next command, and once it is gone the next command (or the
+		 * look the refusal asks OBS's thread for) finds the one slider again */
+		cached = mfd_tbar_slider_refresh(tbar, main_win.get(), true);
+		REQUIRE(cached == tbar);
+		dup = make_tbar<SliderIgnoreClick>(program_options);
+		cached = mfd_tbar_slider_refresh(cached, main_win.get(), true);
+		REQUIRE(cached == nullptr);
+		REQUIRE(mfd_tbar_slider_refresh(cached, main_win.get(), true) == nullptr); /* still ambiguous */
+		delete dup;
+		cached = mfd_tbar_slider_refresh(cached, main_win.get(), true);
+		REQUIRE(cached == tbar); /* recovered */
 		/* a cached slider that fails the cheap check is looked up again even mid-throw (and a disabled one is not) */
 		tbar->setMaximum(1000);
 		REQUIRE(mfd_tbar_slider_refresh(tbar, main_win.get(), false) == nullptr);

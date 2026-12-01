@@ -124,7 +124,8 @@ struct mfd_tbar_record {
 	bool open;
 	char name[MFD_TBAR_THROW_BUF];
 	const void *source;
-	uint64_t slider_gen; /* the slider it opened on (mfd_tbar_host.slider_generation) */
+	uint64_t slider_gen;     /* the slider it opened on (mfd_tbar_host.slider_generation) */
+	uint64_t job_slider_gen; /* the slider the job under way found at its start */
 	/* The job's own write: the first valueChanged with the value it set is its own; any other is foreign. */
 	bool own_write;
 	int own_expected;

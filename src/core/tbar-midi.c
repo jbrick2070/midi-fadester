@@ -73,6 +73,11 @@ void mfd_tbar_midi_mark_released(struct mfd_tbar_midi_ui_state *st, uint64_t epo
 	released(st, epoch);
 }
 
+bool mfd_tbar_midi_reresolve_due(uint64_t now_ns, uint64_t last_ns, bool queued, uint64_t gap_ns)
+{
+	return !queued && (last_ns == 0 || now_ns < last_ns || now_ns - last_ns >= gap_ns);
+}
+
 bool mfd_tbar_midi_engine_reset_applies(bool throw_active_now, uint64_t throw_epoch_now, uint64_t queued_epoch)
 {
 	return !throw_active_now && throw_epoch_now <= queued_epoch;
