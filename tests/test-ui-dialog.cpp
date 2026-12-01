@@ -2162,7 +2162,7 @@ int main(int argc, char **argv)
 	REQUIRE(mfd_engine_select_profile(&eng, MFD_PROFILE_AKAI_MIDIMIX, false));
 	pump_ui();
 	REQUIRE(!beta_badge->isHidden());
-	REQUIRE(beta_badge->text() == QStringLiteral("BETA: MIDImix (untested spec)"));
+	REQUIRE(beta_badge->text() == QStringLiteral("BETA: MIDImix"));
 	REQUIRE(must_find<QWidget>(dlg.get(), QStringLiteral("mfdStrip_0"))->isHidden());
 	for (int i = 1; i <= 9; ++i) {
 		REQUIRE(!must_find<QWidget>(dlg.get(), QStringLiteral("mfdStrip_%1").arg(i))->isHidden());
@@ -2201,7 +2201,7 @@ int main(int argc, char **argv)
 	REQUIRE(mfd_engine_select_profile(&eng, MFD_PROFILE_KORG_NANOKONTROL2, false));
 	pump_ui();
 	REQUIRE(!beta_badge->isHidden());
-	REQUIRE(beta_badge->text() == QStringLiteral("BETA: nanoKONTROL2 (untested spec)"));
+	REQUIRE(beta_badge->text() == QStringLiteral("BETA: nanoKONTROL2"));
 	REQUIRE(must_find<QWidget>(dlg.get(), QStringLiteral("mfdStrip_0"))->isHidden());
 	REQUIRE(must_find<QWidget>(dlg.get(), QStringLiteral("mfdStrip_9"))->isHidden());
 	for (int i = 1; i <= 8; ++i) {
@@ -2212,7 +2212,7 @@ int main(int argc, char **argv)
 	must_find<QPushButton>(dlg.get(), QStringLiteral("mfdBtnOpenAdvanced"))->click();
 	pump_ui();
 	REQUIRE(!adv_beta_note->isHidden());
-	REQUIRE(adv_beta_note->text().contains(QStringLiteral("Beta (untested on hardware)")));
+	REQUIRE(adv_beta_note->text().contains(QStringLiteral("Beta: mapped from")));
 	REQUIRE(adv_defaults_btn->text() == QStringLiteral("Reset all strips to the nanoKONTROL2 layout"));
 
 	/* Verify SVG validity across every registered controller profile (including Generic, APC mini mk2, LCXL) */

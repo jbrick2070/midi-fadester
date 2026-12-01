@@ -95,7 +95,7 @@ int main(void)
 			++verified_count;
 		} else if (def->tier == MFD_PROFILE_TIER_BETA_UNTESTED) {
 			++beta_count;
-			REQUIRE(strstr(def->spec_note, "Beta (untested on hardware)") != NULL);
+			REQUIRE(strstr(def->spec_note, "Beta: mapped from") != NULL);
 		}
 
 		/* Verify canonical 10 slot IDs & zero duplicate MIDI CC bindings within any profile */

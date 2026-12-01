@@ -1,5 +1,3 @@
-> Questa pagina è una traduzione delle guide rapide in inglese, fatta con un modello di IA e controllata da un secondo modello di IA. Nessun madrelingua l'ha ancora rivista.
-
 # Guida rapida: Midi Fadester e Visual Sidechain
 
 ## Midi Fadester

@@ -1,5 +1,3 @@
-> このページは英語のクイックスタートの翻訳です。AI モデルで作成し、2 つ目の AI モデルで確認しました。ネイティブスピーカーによる確認はまだです。
-
 # クイックスタート: Midi Fadester と Visual Sidechain
 
 ## Midi Fadester

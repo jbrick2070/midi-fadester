@@ -1,5 +1,7 @@
 # Midi Fadester 0.2.0 — Whole-Dialog UI Plan (`PLAN-UI.md`)
 
+> **Historical plan** (2026-10-28, for 0.2.0). Since then Midi Fadester also runs on macOS (CoreMIDI), and the Advanced tab has 7 columns (`On`, `Strip`, `MIDI Control`, `Reverse`, `What it does`, `Output`, `Edit...`), not the 10-column table named here. Where this plan and the code differ, the code, [README.md](README.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [TESTING.md](TESTING.md) describe Midi Fadester today.
+
 **Date:** 2026-10-28 (Hardened via 4-round `kibitz` campaign `r1 -> r2 -> r3 -> r4`, driver `antigravity` + `codex`)
 **Platform Scope:** Windows x64 OBS Studio 33+ (`WinMM` MIDI In, `WM_DEVICECHANGE`, `Qt6Core` / `Qt6Gui` / `Qt6Widgets` / `Qt6Svg` — verified present in OBS 33 `bin\64bit`; `Qt6SvgWidgets.dll` and `qoffscreen.dll` are absent in OBS 33 / `obs-deps-qt6` and MUST NOT be depended upon).
 **Baseline (`0.1.3`, `commit d7c6488`):** Per-mode precondition checks (`available` + canonical `reason`), `libobs` scene/source signals (`item_add`, `item_remove`, `reorder`, `source_create`, `source_remove`, `source_destroy`, `source_rename`), automatic `crossfade_ab` stack-order inversion (`a_is_above_b`), `6%` T-bar start band, exact calibrated readout (`mfd_calibrated_percent`), and mode-switch takeover reset (`mfd_engine_reset_slot_mode_state`).

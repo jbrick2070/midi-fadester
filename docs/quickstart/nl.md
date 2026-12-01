@@ -1,5 +1,3 @@
-> Deze pagina is een vertaling van de Engelse snelstarts, gemaakt met een AI-model en gecontroleerd door een tweede AI-model. Een moedertaalspreker heeft haar nog niet nagekeken.
-
 # Snelstart: Midi Fadester en Visual Sidechain
 
 ## Midi Fadester
