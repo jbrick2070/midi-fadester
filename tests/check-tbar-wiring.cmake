@@ -80,6 +80,7 @@ require_in_order(
   "a disabled slider on the MIDI path"
   "${_left}"
   "g_tbar_ui_throw_active = false;"
+  "g_tbar_awaiting_transition_stop = false;"
   "g_pending_deferred_tbar.active = false;"
   "g_tbar_ui_last_released_epoch = epoch;"
   "Qt::QueuedConnection"
@@ -87,6 +88,7 @@ require_in_order(
 require_in_order(
   "a disabled slider on the MIDI path"
   "${_left}"
+  "g_tbar_throw_epoch.load(std::memory_order_acquire) <= epoch"
   "mfd_engine_on_external_tbar_reset(mfd_engine_get());"
 )
 string(FIND "${_left}" "setValue" _left_writes)

@@ -758,9 +758,11 @@ static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)
 	if (main_win) {
 		QMetaObject::invokeMethod(
 			main_win,
-			[]() {
-				/* a throw that started after this was queued is a new one: leave it */
-				if (!g_tbar_ui_throw_active) {
+			[epoch]() {
+				/* a throw that started after this was queued is a new one: leave it. Its first command may still
+				 * be queued (g_tbar_ui_throw_active not yet set), but the engine let go of the latch for it, which
+				 * raised the throw epoch past this one. */
+				if (!g_tbar_ui_throw_active && g_tbar_throw_epoch.load(std::memory_order_acquire) <= epoch) {
 					mfd_engine_on_external_tbar_reset(mfd_engine_get());
 				}
 			},
@@ -794,9 +796,11 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		if (main_win && (do_set || do_release)) {
 			QMetaObject::invokeMethod(
 				main_win,
-				[]() {
-					/* a throw that started after this was queued is the next collection's: leave it (QA-07) */
-					if (!g_tbar_ui_throw_active) {
+				[epoch]() {
+					/* a throw that started after this was queued is the next collection's: leave it (QA-07),
+					 * also while its first command is still queued (its throw epoch is higher) */
+					if (!g_tbar_ui_throw_active &&
+					    g_tbar_throw_epoch.load(std::memory_order_acquire) <= epoch) {
 						mfd_engine_on_external_tbar_reset(mfd_engine_get());
 					}
 				},
