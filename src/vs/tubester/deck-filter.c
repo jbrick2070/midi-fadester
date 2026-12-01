@@ -1857,6 +1857,44 @@ static obs_properties_t *deck_get_properties(void *data)
 	return props;
 }
 
+/* ---- File > Missing Files (OBS's relocation dialog) ---- */
+
+/* A tape on a \\server\share path is never asked about: asking would hold up the UI while the share is offline. */
+static bool tape_is_network_path(const char *path)
+{
+	return (path[0] == '\\' || path[0] == '/') && (path[1] == '\\' || path[1] == '/');
+}
+
+/* OBS's Missing Files dialog chose a new place for the tape (or none: the tape is cleared). UI thread. */
+static void deck_missing_file_found(void *data, const char *new_path, void *param)
+{
+	UNUSED_PARAMETER(param);
+	struct tub_deck_filter *f = data;
+	if (!f || !f->context)
+		return;
+	obs_data_t *change = obs_data_create();
+	obs_data_set_string(change, TUB_SETTING_TAPE, new_path ? new_path : "");
+	obs_source_update(f->context, change);
+	obs_data_release(change);
+}
+
+static obs_missing_files_t *deck_missing_files(void *data)
+{
+	struct tub_deck_filter *f = data;
+	obs_missing_files_t *files = obs_missing_files_create();
+	if (!f || !f->context)
+		return files;
+	obs_data_t *settings = obs_source_get_settings(f->context);
+	const char *tape = obs_data_get_string(settings, TUB_SETTING_TAPE);
+	if (tape && tape[0] != '\0' && tub_path_is_usable(tape) && !tape_is_network_path(tape) &&
+	    !os_file_exists(tape)) {
+		obs_missing_files_add_file(files, obs_missing_file_create(tape, deck_missing_file_found,
+									  OBS_MISSING_FILE_SOURCE, f->context, NULL));
+	}
+	obs_data_release(settings);
+	return files;
+}
+
 struct obs_source_info tub_deck_filter_info = {
 	.id = TUB_DECK_FILTER_ID,
 	.type = OBS_SOURCE_TYPE_FILTER,
@@ -1872,6 +1910,7 @@ struct obs_source_info tub_deck_filter_info = {
 	.video_render = deck_video_render,
 	.filter_add = deck_filter_add,
 	.filter_remove = deck_filter_remove,
+	.missing_files = deck_missing_files,
 };
 
 void tub_register_deck_filter(void)

@@ -867,6 +867,10 @@ enum mfd_desk_press_result mfd_engine_desk_scene(struct mfd_engine *eng, int sce
 /* The dock's Fade button: Preview to Program with OBS's transition (Studio Mode), with or without an APC40. */
 void mfd_engine_desk_fade(struct mfd_engine *eng);
 
+/* A top-row scene fade without the desk (the 1.6.0 hotkeys): pad 0 cuts Preview on air, pads 1..7 fade it over 32, 16,
+ * 8, 4, 2, 1 or 1/2 beats. Studio Mode only; does nothing while OBS loads or during a crossfader throw. */
+void mfd_engine_desk_scene_fade(struct mfd_engine *eng, int pad);
+
 /* The dock's Blackout button: Program to black, or back, with or without an APC40 (always reachable, so a
  * blackout can always be ended). */
 void mfd_engine_desk_blackout(struct mfd_engine *eng);

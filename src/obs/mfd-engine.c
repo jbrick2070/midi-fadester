@@ -7859,6 +7859,19 @@ void mfd_engine_desk_fade(struct mfd_engine *eng)
 	mfd_engine_unlock(eng);
 }
 
+void mfd_engine_desk_scene_fade(struct mfd_engine *eng, int pad)
+{
+	if (!eng || pad < 0 || pad >= (int)MFD_VJ_STRIPS) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	if (eng->frontend_finished_loading) {
+		vj_scene_fade_locked(eng, pad == 0 ? -1 : pad); /* pad 0 is the yellow cut, as on the top row */
+		mfd_engine_mark_ui_dirty(eng, false);           /* under the lock: the unlock wakes the UI thread */
+	}
+	mfd_engine_unlock(eng);
+}
+
 void mfd_engine_desk_blackout(struct mfd_engine *eng)
 {
 	if (!eng) {

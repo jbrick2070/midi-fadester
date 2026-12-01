@@ -105,6 +105,8 @@ target_sources(
     src/obs/mfd-call-gate.c
     src/obs/mfd-module-pin.h
     src/obs/mfd-module-pin.c
+    src/obs/mfd-hotkeys.h
+    src/obs/mfd-hotkeys.cpp
     src/ui/mfd-text-qt.hpp
     src/ui/mfd-text-qt.cpp
     src/ui/mfd-svg-canvas.hpp
