@@ -214,7 +214,7 @@ jobs:
 
   ubuntu-build:
     name: Build for Ubuntu 🐧
-    # midi-fadester is Windows-only (REQUIREMENTS R-PLAT-1); remove this line to re-enable
+    # off: no Linux build; CMakeLists.txt stops on anything but Windows or macOS (REQUIREMENTS R-PLAT-1)
     if: false
     strategy:
       matrix:

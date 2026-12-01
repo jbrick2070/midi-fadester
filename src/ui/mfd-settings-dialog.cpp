@@ -1405,8 +1405,7 @@ private:
 			const QString display = QString::fromUtf8(mfd_profile_ui_display_name(def));
 			const QString name =
 				(def->tier == MFD_PROFILE_TIER_BETA_UNTESTED)
-					? mfdFill(mfdText("Dialog.Profile.BetaName", "%1 (Beta \xE2\x80\x94 untested)"),
-						  {display})
+					? mfdFill(mfdText("Dialog.Profile.BetaName", "%1 (Beta)"), {display})
 					: display;
 			cb->addItem(name, static_cast<int>(def->id));
 		}
@@ -1621,9 +1620,8 @@ private:
 		}
 		if (z1_beta_badge_) {
 			if (pdef && pdef->tier == MFD_PROFILE_TIER_BETA_UNTESTED) {
-				z1_beta_badge_->setText(
-					mfdFill(mfdText("Dialog.Controller.BetaBadge", "BETA: %1 (untested spec)"),
-						{QString::fromUtf8(mfd_profile_ui_short_name(pdef))}));
+				z1_beta_badge_->setText(mfdFill(mfdText("Dialog.Controller.BetaBadge", "BETA: %1"),
+								{QString::fromUtf8(mfd_profile_ui_short_name(pdef))}));
 				z1_beta_badge_->setToolTip(QString::fromUtf8(mfd_profile_ui_spec_note(pdef)));
 				z1_beta_badge_->show();
 			} else {

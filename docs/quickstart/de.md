@@ -1,5 +1,3 @@
-> Diese Seite ist eine Übersetzung der englischen Schnellstarts, erstellt mit einem KI-Modell und von einem zweiten KI-Modell geprüft. Ein Muttersprachler hat sie noch nicht durchgesehen.
-
 # Schnellstart: Midi Fadester und Visual Sidechain
 
 ## Midi Fadester

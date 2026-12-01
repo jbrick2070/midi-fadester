@@ -1,5 +1,7 @@
 # Fadester Ecosystem Plan — Dedicated FX Bank, Numeric Filter Controls & Live Performance Safety (`PLAN-FX.md`)
 
+> **Historical plan** (2026-10-28, for 0.4.0). Since then Midi Fadester also runs on macOS (CoreMIDI), and the Advanced tab has 7 columns (`On`, `Strip`, `MIDI Control`, `Reverse`, `What it does`, `Output`, `Edit...`) with no section divider, not the 10 columns named here. Where this plan and the code differ, the code, [README.md](README.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [TESTING.md](TESTING.md) describe Midi Fadester today.
+
 **Date:** 2026-10-28 (Post-Round-4 Converged & Build-Ready)
 **Target Releases:**
 1. **`C:\midi-fadester` `0.4.0`** (Windows x64 OBS Studio 33+ C17/C++20 plugin, baseline `0.3.0` at `commit 642d6b7`)
