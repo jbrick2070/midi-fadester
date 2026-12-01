@@ -44,6 +44,7 @@ enum listener_kind {
 	L_START_OTHER, /* another of OBS's transitions starts */
 	L_STOP_ONLY,   /* a stop on output 0's transition that leaves it looking active */
 	L_START_STOP,  /* the transition the write started is ended at once: not active any more */
+	L_SWAP_START,  /* another transition is started and put on output 0 (a replacement on another source) */
 };
 
 struct stub {
@@ -76,6 +77,8 @@ struct stub {
 	struct mfd_tbar_first_watch fw;
 	/* another thread acts on the transition while the record's watch is being connected */
 	enum { H_NONE, H_BEFORE, H_AFTER_STOP, H_AFTER_REPLACE } handoff;
+	/* another thread starts output 0's transition during the undo's write (1) or OBS's cancel (2) */
+	int start_during_undo;
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
 };
@@ -253,6 +256,12 @@ static void maybe_listener(struct stub *s, bool emits_event)
 	case L_STOP_ONLY:
 		emit_stop(s, s->out_src);
 		break;
+	case L_SWAP_START:
+		s->out_src = &SRC_C;
+		s->active = true;
+		s->cursor = 0.5f;
+		emit_start(s, &SRC_C);
+		break;
 	case L_START_STOP:
 		emit_stop(s, s->out_src);
 		s->active = false;
@@ -285,6 +294,9 @@ static void s_write(void *c, int v, bool block)
 	s->value = v;
 	if (block) {
 		++s->blocked_writes;
+		if (s->start_during_undo == 1) {
+			emit_start(s, s->out_src);
+		}
 		return; /* no signal: OBS hears nothing, no listener runs */
 	}
 	++s->writes;
@@ -308,6 +320,9 @@ static void s_release(void *c)
 	++s->calls;
 	++s->release_calls;
 	obs_tbar_released(s);
+	if (s->start_during_undo == 2) {
+		emit_start(s, s->out_src);
+	}
 	maybe_listener(s, false);
 }
 static bool s_midi_throw(void *c)
@@ -1200,6 +1215,27 @@ static int test_first_write_replaced(void)
 	g.first_watch_fails = true;
 	a = do_move(T1, 0, 300);
 	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
+
+	/* Codex final r2 #3: the write's transition replaced by one on another source: refused before the corrective
+	 * position is written to it */
+	reset();
+	g.listener = L_SWAP_START;
+	g.listener_at = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 0 && g.release_calls == 0);
+
+	/* Codex final r2 #4: OBS did not start, but a start comes from another thread after that check: during the
+	 * undo's write (OBS's cancel is not called), or during the cancel (not reported as "did not start") */
+	reset();
+	g.obs_starts = false;
+	g.start_during_undo = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.blocked_writes == 1 && g.release_calls == 0);
+	reset();
+	g.obs_starts = false;
+	g.start_during_undo = 2;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 1);
 
 	/* the transitions could not all be watched: nothing to confirm with */
 	reset();

@@ -376,17 +376,25 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 			}
 			/* undo in the same job: slider back to 0 with its signals blocked, then OBS's own cancel */
 			own_write(h, r, 0, true);
-			if (!recheck(h, r, 0, NULL)) {
+			/* a start since the check (another thread) is not cancelled: OBS's cancel would end it */
+			if (!recheck(h, r, 0, NULL) || !h->first_watch_no_start(h->ctx)) {
 				unconfirmed(a, r, h);
 				return;
 			}
 			h->release_tbar(h->ctx);
-			if (!recheck(h, r, 0, NULL)) {
+			/* ...and one during the cancel leaves "did not start" unsure */
+			if (!recheck(h, r, 0, NULL) || !h->first_watch_no_start(h->ctx)) {
 				unconfirmed(a, r, h);
 				return;
 			}
 			a->status = MFD_TBAR_NO_START;
 			refresh_state(a, r, h);
+			return;
+		}
+		/* exactly the one start the write made, on the transition now there, before anything more is written to
+		 * it: a listener that replaced it (on another transition too) gets no corrective position */
+		if (!h->first_watch_one_start(h->ctx, after.source)) {
+			unconfirmed(a, r, h);
 			return;
 		}
 		/* 12. OBS swapped in a scene's own transition and gave the position to the old one: once more */
@@ -404,8 +412,8 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 				return;
 			}
 		}
-		/* exactly the one start the write made, on this transition, and nothing since: a listener inside the
-		 * write that stopped it and started another (also on the same transition) leaves no throw to name */
+		/* and still so after the corrective position: a listener inside it that stopped the transition and started
+		 * another (also on the same transition) leaves no throw to name */
 		if (!h->first_watch_one_start(h->ctx, after.source)) {
 			unconfirmed(a, r, h);
 			return;
