@@ -94,3 +94,10 @@ Every answer has `ok` and `epoch`, the fence counter as it was when the request 
 | `tbar_unconfirmed` | The slider was written and the request did not end cleanly (another plugin acted from inside OBS's T-bar code, OBS took more than 300 ms more, or OBS began to close) | maybe |
 
 After `tbar_unconfirmed`, the app does not know where the T-bar is or whether its throw is still open: a request OBS had already started may still finish after the answer. It sends a fenced read before anything else and goes by what that read shows (`throw`, `tick`, `active`).
+
+**What Midi Fadester cannot rule out.** OBS 33 has no call that acts only on a transition its caller has checked: OBS's own cancel acts on whatever transition is on output 0 when it runs. Two moments of a first move (`tbar_move` from 0) are affected, each a few instructions long on OBS's own thread:
+
+- When OBS did not start the transition, Midi Fadester puts the slider back and calls OBS's cancel only if no transition has started since and output 0 still holds the same transition, not running. Another plugin that starts a transition from another thread in the instant between that check and the cancel could have it cancelled. Whenever something has changed, the cancel is not called: the answer is `tbar_unconfirmed`, and OBS's T-bar is left to the operator (drag it and let go near the bottom to put it back).
+- When OBS swapped in a scene's own transition, Midi Fadester sets that transition's position itself, on the transition it checked; a transition put on output 0 since is never touched. If that same transition is stopped and started again from another thread in that instant, the answer is `tbar_unconfirmed`.
+
+Fadester's own apps start no transitions from another thread; these moments matter only with another plugin that does.

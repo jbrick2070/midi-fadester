@@ -200,6 +200,15 @@ static void record_check(struct mfd_tbar_record *r, const struct mfd_tbar_host *
 	}
 }
 
+/* Output 0 still holds `source`, a transition that is not running */
+static bool output0_idle_on(const struct mfd_tbar_host *h, const void *source)
+{
+	struct mfd_tbar_out0 o;
+	memset(&o, 0, sizeof(o));
+	h->output0(h->ctx, &o);
+	return o.present && o.is_transition && o.source == source && !o.active;
+}
+
 static void fill_state(struct mfd_tbar_answer *a, const struct mfd_tbar_record *r, const struct mfd_tbar_out0 *o)
 {
 	a->has_state = true;
@@ -223,8 +232,8 @@ static void refresh_state(struct mfd_tbar_answer *a, const struct mfd_tbar_recor
 }
 
 /*
- * After every call into OBS (3.4): OBS calls other plugins from inside setValue, obs_frontend_set_tbar_position and
- * obs_frontend_release_tbar, and one of them could do anything. The slider must still be alive and still pass 3.5,
+ * After every call into OBS (3.4): OBS calls other plugins from inside setValue and obs_frontend_release_tbar, and one
+ * of them could do anything; another thread can act during any call, the corrective position included. The slider must still be alive and still pass 3.5,
  * the requests not closed, Studio Mode on, the slider at the value this job set, and the record (when it must be
  * open) open with the same name. Any miss: tbar_unconfirmed, and the job makes no further call.
  */
@@ -376,8 +385,13 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 			}
 			/* undo in the same job: slider back to 0 with its signals blocked, then OBS's own cancel */
 			own_write(h, r, 0, true);
-			/* a start since the check (another thread) is not cancelled: OBS's cancel would end it */
-			if (!recheck(h, r, 0, NULL) || !h->first_watch_no_start(h->ctx)) {
+			/* OBS's cancel acts on whatever is on output 0 when it runs, and nothing in OBS 33 ties it to the
+			 * transition checked here. So it runs only on exactly what was checked: no start heard (another
+			 * thread), and output 0 still the same transition, not running. Anything else: no cancel, the T-bar
+			 * is left to the operator (unconfirmed). The few instructions between this check and OBS's own read
+			 * of output 0 remain (docs/SCRIPTING.md, TESTING.md L11). */
+			if (!recheck(h, r, 0, NULL) || !h->first_watch_no_start(h->ctx) ||
+			    !output0_idle_on(h, after.source)) {
 				unconfirmed(a, r, h);
 				return;
 			}
@@ -399,7 +413,8 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 		}
 		/* 12. OBS swapped in a scene's own transition and gave the position to the old one: once more */
 		if (after.source != source_before) {
-			h->set_tbar_position(h->ctx, req->to);
+			/* on the transition just checked, never on one another thread put there since */
+			h->set_transition_time(h->ctx, after.source, req->to);
 			if (!recheck(h, r, req->to, NULL)) {
 				unconfirmed(a, r, h);
 				return;

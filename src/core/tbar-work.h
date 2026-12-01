@@ -44,10 +44,14 @@ struct mfd_tbar_host {
 	bool (*slider_signals_blocked)(void *ctx);
 	/* setValue; with block_signals its signals are blocked for the write. */
 	void (*slider_write)(void *ctx, int value, bool block_signals);
-	void (*set_tbar_position)(void *ctx, int value); /* obs_frontend_set_tbar_position */
-	void (*release_tbar)(void *ctx);                 /* obs_frontend_release_tbar */
-	bool (*midi_throw_active)(void *ctx);            /* the MIDI path's throw, or its wait for the end */
-	bool (*midi_parked)(void *ctx);                  /* a MIDI command parked until a transition ends */
+	/* The corrective position of a first move whose transition OBS swapped (3.4 step 12), on that transition only:
+	 * obs_transition_set_manual_time(source, clamp(value / 1024, 0.01, 0.99)), as OBS's TBarChanged sets it. Not
+	 * obs_frontend_set_tbar_position, which acts on whatever is on output 0 when it runs. `source` is a transition
+	 * output 0 held in this job (the host keeps it alive), so it can be followed here. */
+	void (*set_transition_time)(void *ctx, const void *source, int value);
+	void (*release_tbar)(void *ctx);      /* obs_frontend_release_tbar */
+	bool (*midi_throw_active)(void *ctx); /* the MIDI path's throw, or its wait for the end */
+	bool (*midi_parked)(void *ctx);       /* a MIDI command parked until a transition ends */
 	bool (*preview_is_program)(void *ctx);
 	/* The record's watch on its transition's signals. The watch holds the transition while it lasts. */
 	void (*watch)(void *ctx, const void *source);

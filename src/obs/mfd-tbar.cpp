@@ -255,9 +255,16 @@ static void host_slider_write(void *, int value, bool block_signals)
 	}
 }
 
-static void host_set_tbar_position(void *, int value)
+static void host_set_transition_time(void *, const void *source, int value)
 {
-	obs_frontend_set_tbar_position(value);
+	/* held in g_job_refs since this job read it from output 0 */
+	obs_source_t *tr = const_cast<obs_source_t *>(static_cast<const obs_source_t *>(source));
+	if (!tr || obs_source_get_type(tr) != OBS_SOURCE_TYPE_TRANSITION) {
+		return;
+	}
+	/* as OBS's TBarChanged (frontend/widgets/OBSBasic_Transitions.cpp:822-823) */
+	const float t = std::clamp(static_cast<float>(value) / 1024.0f, 0.01f, 0.99f);
+	obs_transition_set_manual_time(tr, t);
 }
 
 static void host_release_tbar(void *)
@@ -446,7 +453,7 @@ static const mfd_tbar_host *tbar_host(void)
 		host_slider_max,
 		host_slider_signals_blocked,
 		host_slider_write,
-		host_set_tbar_position,
+		host_set_transition_time,
 		host_release_tbar,
 		host_midi_throw_active,
 		host_midi_parked,
