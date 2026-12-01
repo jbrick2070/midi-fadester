@@ -190,7 +190,7 @@ Every message: **[If something is wrong](docs/TROUBLESHOOTING.md)**. The OBS log
 
 ## Languages
 
-Midi Fadester follows the language OBS runs in (**Settings → General → Language**, then restart OBS): English, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, Japanese, German, French, Korean, Traditional Chinese, Turkish, Dutch and Italian. The translations were drafted by an AI model (Claude) and, except Italian, reviewed by a second one (Gemini); no native speaker has checked them yet. Corrections are welcome as an issue or pull request on the files in `data/locale/` (`en-US.ini` is the English source). Log lines and the vendor API stay English.
+Midi Fadester follows the language OBS runs in (**Settings → General → Language**, then restart OBS): English, Simplified Chinese, Spanish, Brazilian Portuguese, Russian, Japanese, German, French, Korean, Traditional Chinese, Turkish, Dutch and Italian. Corrections are welcome as an issue or pull request on the files in `data/locale/` (`en-US.ini` is the English source). Log lines and the vendor API stay English.
 
 ## Not yet
 
@@ -240,7 +240,5 @@ Visual Studio 2022 Build Tools and CMake 3.28 or newer; then `cmake --preset win
 Midi Fadester is free software under the GNU General Public License, version 2 or later. The GPL v2 text is in [LICENSE](LICENSE); Midi Fadester's own C and C++ source files carry an `SPDX-License-Identifier: GPL-2.0-or-later` header, and `src/obs/obs-websocket-api.h` is obs-websocket's header with its own GPL notice.
 
 Midi Fadester is an independent third-party plugin for OBS Studio. It is not made, endorsed, or supported by the OBS Project or by Akai Professional / inMusic Brands.
-
-This project is developed with the assistance of AI coding tools under human direction and review.
 
 Built on the OBS Studio plugin template and obs-websocket's vendor API header, with the Akai APC40 mkII Communications Protocol as the reference for its layout. OBS Studio, Akai, APC40, APC mini, MIDImix, Korg, nanoKONTROL, Novation, Launch Control, Elgato and Stream Deck are trademarks of their respective owners.

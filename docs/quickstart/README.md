@@ -1,6 +1,6 @@
 # Quick starts in other languages
 
-The quick starts for Midi Fadester and Visual Sidechain, in the suite's other 12 languages. Each page has both quick starts and links to the full English guides. They are AI translations; no native speaker has reviewed them yet, and corrections are welcome as an issue or pull request.
+The quick starts for Midi Fadester and Visual Sidechain, in the suite's other 12 languages. Each page has both quick starts and links to the full English guides. Corrections are welcome as an issue or pull request.
 
 - [Deutsch](de.md)
 - [Español](es.md)

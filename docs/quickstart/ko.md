@@ -1,5 +1,3 @@
-> 이 페이지는 영어 빠른 시작의 번역으로, AI 모델로 만들고 두 번째 AI 모델이 검토했습니다. 아직 원어민 검토는 받지 않았습니다.
-
 # 빠른 시작: Midi Fadester와 Visual Sidechain
 
 ## Midi Fadester

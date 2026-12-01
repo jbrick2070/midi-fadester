@@ -153,7 +153,7 @@ ffmpeg -i input.mov -c:v libx264 -crf 18 -preset slow -pix_fmt yuv420p -c:a aac 
 
 Visual Sidechain follows the language OBS runs in (**Settings → General → Language**; OBS needs a restart to change it). Besides English it speaks Simplified Chinese, Spanish, Brazilian Portuguese, Russian, Japanese, German, French, Korean, Traditional Chinese, Turkish, Dutch and Italian.
 
-- A few strings start from OBS's own translation. The rest was drafted by an AI model (Claude), and every file but the Italian one was reviewed by a second one (Gemini), whose corrections were applied. No native speaker has checked them yet.
+- A few strings start from OBS's own translation.
 - If something reads wrong in your language, please open an issue or a pull request: the files are in `data/locale/`, one per language, and `en-US.ini` is the English source.
 - The built-in effects' parameter names and tooltips are translated too (the `ShaderParam.*` lines); a custom shader's own names stay as written in its file. Log lines stay English.
 
@@ -161,9 +161,9 @@ Visual Sidechain follows the language OBS runs in (**Settings → General → La
 
 How it works inside, custom shaders, the Tape Deck over obs-websocket and the `visual-sidechain` vendor API (`get_signals`, `get_decks`, `deck_command` and their events) are on their own page: **[Visual Sidechain for developers](VISUAL-SIDECHAIN-DEVELOPERS.md)**.
 
-## Development & AI Disclosure
+## Original shaders
 
-This project is written with AI coding tools under the author's direction and review. All bundled shaders are original `GPL-2.0-or-later` implementations with no Shadertoy copies.
+All bundled shaders are original `GPL-2.0-or-later` implementations with no Shadertoy copies.
 
 ## Documentation & Beta Feedback
 

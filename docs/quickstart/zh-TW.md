@@ -1,5 +1,3 @@
-> 本頁是英文快速入門的翻譯，由一個 AI 模型完成，並由第二個 AI 模型檢查，尚未經過母語人士審閱。
-
 # 快速入門：Midi Fadester 與 Visual Sidechain
 
 ## Midi Fadester

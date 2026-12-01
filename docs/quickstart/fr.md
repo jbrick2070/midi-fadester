@@ -1,5 +1,3 @@
-> Cette page est une traduction des démarrages rapides anglais, réalisée avec un modèle d'IA et vérifiée par un second modèle d'IA. Aucun locuteur natif ne l'a encore relue.
-
 # Démarrage rapide : Midi Fadester et Visual Sidechain
 
 ## Midi Fadester

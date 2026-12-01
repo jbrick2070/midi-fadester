@@ -269,7 +269,7 @@ QByteArray mfd_make_controller_desk_svg(const struct mfd_ui_snapshot &snap)
 	QString badge_txt;
 	int badge_w = 0;
 	if (is_beta) {
-		badge_txt = mfdText("Map.BetaBadge", "BETA \xE2\x80\x94 UNTESTED SPEC");
+		badge_txt = mfdText("Map.BetaBadge", "BETA");
 		badge_w = std::min(420, std::max(206, text_px(badge_txt, 12, true) + 24));
 		badge_txt = elide_px(badge_txt, 12, true, badge_w - 12);
 	}

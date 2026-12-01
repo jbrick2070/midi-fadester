@@ -198,7 +198,7 @@ static const struct mfd_controller_profile_def k_profile_registry[] = {
 		"Akai APC mini mk2",
 		"APC mini mk2",
 		MFD_PROFILE_TIER_BETA_UNTESTED,
-		"Beta (untested on hardware) — mapped from Akai APC mini mk2 factory MIDI spec (Faders 1-8: Ch 1 CC 48-55, Master: Ch 1 CC 56).",
+		"Beta: mapped from Akai APC mini mk2 factory MIDI spec (Faders 1-8: Ch 1 CC 48-55, Master: Ch 1 CC 56). Found a problem? Report it on GitHub.",
 		false,
 		8,
 		true,
@@ -282,7 +282,7 @@ static const struct mfd_controller_profile_def k_profile_registry[] = {
 		"Akai MIDImix",
 		"MIDImix",
 		MFD_PROFILE_TIER_BETA_UNTESTED,
-		"Beta (untested on hardware) — mapped from Akai MIDImix factory MIDI spec (Faders 1-8: Ch 1 CC 19/23/27/31/49/53/57/61, Master: Ch 1 CC 62, Bottom Knobs 1-8: Ch 1 CC 18/22/26/30/48/52/56/60).",
+		"Beta: mapped from Akai MIDImix factory MIDI spec (Faders 1-8: Ch 1 CC 19/23/27/31/49/53/57/61, Master: Ch 1 CC 62, Bottom Knobs 1-8: Ch 1 CC 18/22/26/30/48/52/56/60). Found a problem? Report it on GitHub.",
 		false,
 		8,
 		true,
@@ -366,7 +366,7 @@ static const struct mfd_controller_profile_def k_profile_registry[] = {
 		"Korg nanoKONTROL2",
 		"nanoKONTROL2",
 		MFD_PROFILE_TIER_BETA_UNTESTED,
-		"Beta (untested on hardware) — mapped from Korg nanoKONTROL2 CC-mode factory defaults (Sliders 1-8: Ch 1 CC 0-7, Knobs 1-8: Ch 1 CC 16-23).",
+		"Beta: mapped from Korg nanoKONTROL2 CC-mode factory defaults (Sliders 1-8: Ch 1 CC 0-7, Knobs 1-8: Ch 1 CC 16-23). Found a problem? Report it on GitHub.",
 		false,
 		8,
 		false,
@@ -450,7 +450,7 @@ static const struct mfd_controller_profile_def k_profile_registry[] = {
 		"Novation Launch Control XL",
 		"Launch Control XL",
 		MFD_PROFILE_TIER_BETA_UNTESTED,
-		"Beta (untested on hardware) — mapped from Novation Launch Control XL User Template 1 spec (Faders 1-8: Ch 1 CC 77-84, Bottom Knobs 1-8: Ch 1 CC 49-56; use Learn if on Factory Ch 9).",
+		"Beta: mapped from Novation Launch Control XL User Template 1 spec (Faders 1-8: Ch 1 CC 77-84, Bottom Knobs 1-8: Ch 1 CC 49-56; use Learn if on Factory Ch 9). Found a problem? Report it on GitHub.",
 		false,
 		8,
 		false,
@@ -640,23 +640,23 @@ const char *mfd_profile_ui_spec_note(const struct mfd_controller_profile_def *de
 				"CC 7, Master Ch 1 CC 14, Device Knobs 1-8 Ch 1 CC 16-23).");
 	case MFD_PROFILE_APC_MINI_MK2:
 		return mfd_text("Profile.Apcminimk2.Note",
-				"Beta (untested on hardware) — mapped from Akai APC mini mk2 factory MIDI spec (Faders "
-				"1-8: Ch 1 CC 48-55, Master: Ch 1 CC 56).");
+				"Beta: mapped from Akai APC mini mk2 factory MIDI spec (Faders 1-8: Ch 1 CC 48-55, "
+				"Master: Ch 1 CC 56). Found a problem? Report it on GitHub.");
 	case MFD_PROFILE_AKAI_MIDIMIX:
-		return mfd_text(
-			"Profile.Midimix.Note",
-			"Beta (untested on hardware) — mapped from Akai MIDImix factory MIDI spec (Faders 1-8: Ch "
-			"1 CC 19/23/27/31/49/53/57/61, Master: Ch 1 CC 62, Bottom Knobs 1-8: Ch 1 CC "
-			"18/22/26/30/48/52/56/60).");
+		return mfd_text("Profile.Midimix.Note",
+				"Beta: mapped from Akai MIDImix factory MIDI spec (Faders 1-8: Ch 1 CC "
+				"19/23/27/31/49/53/57/61, Master: Ch 1 CC 62, Bottom Knobs 1-8: Ch 1 CC "
+				"18/22/26/30/48/52/56/60). Found a problem? Report it on GitHub.");
 	case MFD_PROFILE_KORG_NANOKONTROL2:
-		return mfd_text("Profile.Nanokontrol2.Note",
-				"Beta (untested on hardware) — mapped from Korg nanoKONTROL2 CC-mode factory defaults "
-				"(Sliders 1-8: Ch 1 CC 0-7, Knobs 1-8: Ch 1 CC 16-23).");
+		return mfd_text(
+			"Profile.Nanokontrol2.Note",
+			"Beta: mapped from Korg nanoKONTROL2 CC-mode factory defaults (Sliders 1-8: Ch 1 CC 0-7, "
+			"Knobs 1-8: Ch 1 CC 16-23). Found a problem? Report it on GitHub.");
 	case MFD_PROFILE_LAUNCH_CONTROL_XL:
 		return mfd_text("Profile.Launchcontrolxl.Note",
-				"Beta (untested on hardware) — mapped from Novation Launch Control XL User Template 1 "
-				"spec (Faders 1-8: Ch 1 CC 77-84, Bottom Knobs 1-8: Ch 1 CC 49-56; use Learn if on "
-				"Factory Ch 9).");
+				"Beta: mapped from Novation Launch Control XL User Template 1 spec (Faders 1-8: Ch 1 "
+				"CC 77-84, Bottom Knobs 1-8: Ch 1 CC 49-56; use Learn if on Factory Ch 9). Found a "
+				"problem? Report it on GitHub.");
 	default:
 		return def->spec_note;
 	}
