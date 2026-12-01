@@ -257,8 +257,10 @@ static bool host_slider_find(void *)
 	store_slider_found(found != nullptr);
 	g_job_slider = g_tbar_slider.data();
 	/* a disabled slider stays the one slider (kept in the cache) but is not driven: the request is refused as if
-	 * there were none (tbar_no_slider) */
-	return !g_job_slider.isNull() && mfd_tbar_slider_drivable(g_job_slider.data());
+	 * there were none (tbar_no_slider). Ending an old record (above) runs other code: the slider must still be OBS's
+	 * T-bar by class, shape and place, not only alive (the work checks it all again before its first write). */
+	return !g_job_slider.isNull() && mfd_tbar_slider_shape_passes(g_job_slider.data(), main_win) &&
+	       mfd_tbar_slider_drivable(g_job_slider.data());
 }
 
 /* After every call into OBS within one job: the job's slider still alive (the QPointer), still the cached one, still

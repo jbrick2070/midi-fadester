@@ -322,7 +322,8 @@ foreach(
     "host-generation|host_slider_generation,|the T-bar host"
     "host-names|host_names_forgotten,|the T-bar host"
     "host-fenced|host_job_fenced_out,|the T-bar host"
-    "find-drivable|return !g_job_slider.isNull() && mfd_tbar_slider_drivable(g_job_slider.data())|the slider rule in a job"
+    "find-drivable|mfd_tbar_slider_drivable(g_job_slider.data())|the slider rule in a job"
+    "find-shape|mfd_tbar_slider_shape_passes(g_job_slider.data(), main_win)|the slider rule in a job"
     "still-drivable|mfd_tbar_slider_drivable(slider)|the slider rule in a job"
 )
   string(REPLACE "|" ";" _parts "${_case}")

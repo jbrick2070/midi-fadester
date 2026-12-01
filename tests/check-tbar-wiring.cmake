@@ -232,7 +232,9 @@ require_in_order(
   "the slider rule in a job"
   "${_find}"
   "mfd_tbar_find_slider(main_win)"
-  "return !g_job_slider.isNull() && mfd_tbar_slider_drivable(g_job_slider.data())"
+  "found = connect_record_signals(found);"
+  "mfd_tbar_slider_shape_passes(g_job_slider.data(), main_win)"
+  "mfd_tbar_slider_drivable(g_job_slider.data());"
 )
 function_body("static bool host_slider_still_ok(void *)" _still)
 require_in_order(

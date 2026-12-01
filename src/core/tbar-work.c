@@ -302,6 +302,61 @@ static void unconfirmed(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, co
 static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		       struct mfd_tbar_answer *a, const void *source_before);
 
+/*
+ * Just before the first write (or a release with nothing to write): the job's lookup, a record's end and the first
+ * write's watch release sources and can run other code, which could have reparented or changed the slider, turned
+ * Studio Mode off, or changed output 0, after the job looked. All of it is read again here: the requests open, Studio
+ * Mode on, the job's slider still OBS's T-bar (identity, class, shape, place) and enabled, this job's epoch not fenced
+ * out, the slider still at `from`, and output 0's transition as the step needs it (a move from 0: the same transition,
+ * not running; else the record's transition running, named by the request). MFD_TBAR_OK, or the refusal: nothing was
+ * written.
+ */
+static enum mfd_tbar_status pre_write(const struct mfd_tbar_host *h, const struct mfd_tbar_record *r,
+				      const struct mfd_tbar_request *req, const void *source_before, int *actual)
+{
+	if (h->closed(h->ctx)) {
+		return MFD_TBAR_SHUTTING_DOWN;
+	}
+	if (!h->studio_mode(h->ctx)) {
+		return MFD_TBAR_NO_STUDIO_MODE;
+	}
+	if (!h->slider_still_ok(h->ctx) || current_slider(h) != r->job_slider_gen) {
+		return MFD_TBAR_NO_SLIDER;
+	}
+	if (h->job_fenced_out && h->job_fenced_out(h->ctx)) {
+		return MFD_TBAR_STALE;
+	}
+	const int value = h->slider_value(h->ctx);
+	if (value != req->from) {
+		*actual = value;
+		return MFD_TBAR_MOVED;
+	}
+	struct mfd_tbar_out0 o;
+	memset(&o, 0, sizeof(o));
+	h->output0(h->ctx, &o);
+	if (!o.present || !o.is_transition) {
+		return MFD_TBAR_BUSY;
+	}
+	if (req->kind == MFD_TBAR_MOVE && req->from == 0) {
+		return (o.active || o.source != source_before) ? MFD_TBAR_BUSY : MFD_TBAR_OK;
+	}
+	return (record_names(r, h, req->throw_name) && o.source == r->source && o.active) ? MFD_TBAR_OK
+											  : MFD_TBAR_NO_THROW;
+}
+
+/* A refusal from pre_write: nothing written; a record the step relied on ends (fail closed). */
+static void refuse_before_write(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, const struct mfd_tbar_host *h,
+				enum mfd_tbar_status status, int actual)
+{
+	mfd_tbar_record_end(r, h);
+	a->status = status;
+	if (status == MFD_TBAR_MOVED) {
+		a->has_actual = true;
+		a->actual = actual;
+	}
+	refresh_state(a, r, h);
+}
+
 static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		      struct mfd_tbar_answer *a, const struct mfd_tbar_out0 *o)
 {
@@ -375,6 +430,12 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		       struct mfd_tbar_answer *a, const void *source_before)
 {
+	int actual = 0;
+	const enum mfd_tbar_status ready = pre_write(h, r, req, source_before, &actual);
+	if (ready != MFD_TBAR_OK) {
+		refuse_before_write(a, r, h, ready, actual);
+		return;
+	}
 	/* 10. the write: a plain setValue, signals not blocked, as a hand would move it (A1.2) */
 	own_write(h, r, req->to, false);
 	if (!recheck(h, r, req->to, req->from > 0 ? req->throw_name : NULL)) {
@@ -495,6 +556,12 @@ static void work_release(const struct mfd_tbar_host *h, struct mfd_tbar_record *
 	/* 7. the record open with this name, its transition on output 0 and active */
 	if (!record_names(r, h, req->throw_name) || o->source != r->source || !o->active) {
 		a->status = MFD_TBAR_NO_THROW;
+		return;
+	}
+	int actual = 0;
+	const enum mfd_tbar_status ready = pre_write(h, r, req, NULL, &actual);
+	if (ready != MFD_TBAR_OK) {
+		refuse_before_write(a, r, h, ready, actual);
 		return;
 	}
 	/* 8. into the named zone first; then the re-check includes the zone */

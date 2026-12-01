@@ -96,6 +96,8 @@ struct stub {
 	int names_forgotten; /* the list of used names started over (the door's epoch raised) */
 	bool fenced_out;     /* the door says this job's epoch may no longer act */
 	uint64_t slider_gen; /* the recognised slider's generation: another object, another number */
+	/* what other code does when a record's watch is released (its transition's last reference going), once */
+	enum { U_NONE, U_SLIDER_CHANGED, U_STUDIO_OFF, U_OUT_SWAP, U_SLIDER_REPLACED, U_SLIDER_MOVED } on_unwatch;
 	struct mfd_tbar_answer nested_read, nested_move; /* what the jobs run inside a call answered (L_NESTED) */
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
@@ -432,6 +434,27 @@ static void s_unwatch(void *c)
 	struct stub *s = c;
 	s->watching = false;
 	s->watched = NULL;
+	switch (s->on_unwatch) {
+	case U_SLIDER_CHANGED: /* reparented, or its class, orientation or range changed */
+		s->slider_passes = false;
+		break;
+	case U_STUDIO_OFF:
+		s->studio = false;
+		break;
+	case U_OUT_SWAP: /* another idle transition put on output 0 */
+		s->out_src = &SRC_C;
+		s->active = false;
+		break;
+	case U_SLIDER_REPLACED:
+		++s->slider_gen;
+		break;
+	case U_SLIDER_MOVED:
+		s->value = 650;
+		break;
+	default:
+		break;
+	}
+	s->on_unwatch = U_NONE;
 }
 static bool s_started(void *c)
 {
@@ -1326,6 +1349,56 @@ static int test_no_start_over_inside_a_job(void)
 	return 0;
 }
 
+/* Codex round 9, MUST: ending a record (at the start of a request) releases its transition, and the code that runs
+ * then can change the slider, Studio Mode or output 0 after the job looked. Everything is read again just before the
+ * first write: the request is refused and nothing is written. */
+static int test_changes_during_record_cleanup(void)
+{
+	static const int kinds[] = {U_SLIDER_CHANGED, U_STUDIO_OFF, U_SLIDER_REPLACED, U_SLIDER_MOVED};
+	static const enum mfd_tbar_status expected[] = {MFD_TBAR_NO_SLIDER, MFD_TBAR_NO_STUDIO_MODE, MFD_TBAR_NO_SLIDER,
+							MFD_TBAR_MOVED};
+	for (int k = 0; k < 4; ++k) {
+		/* a takeover: the open record ends at the start of the request (its transition started again), the
+		 * running transition is taken over under a new name, and the slider changes in between */
+		reset();
+		REQUIRE(open_throw() == 0); /* T1 at 300 */
+		g.started = true;
+		g.on_unwatch = kinds[k];
+		struct mfd_tbar_answer a = do_move(T2, 300, 400);
+		REQUIRE(a.status == expected[k] && g.writes == 0 && g.calls == 0 && !g.rec.open);
+		if (expected[k] == MFD_TBAR_MOVED) {
+			REQUIRE(a.has_actual && a.actual == 650);
+		}
+		/* a release whose record ends at the start for the same reason: refused, nothing written or released */
+		reset();
+		REQUIRE(open_throw() == 0);
+		g.stopped = true; /* the record's transition stopped: the record ends, and with it the release */
+		g.on_unwatch = kinds[k];
+		a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+		REQUIRE(a.status != MFD_TBAR_OK && a.status != MFD_TBAR_UNCONFIRMED);
+		REQUIRE(g.writes == 0 && g.release_calls == 0);
+	}
+	/* a first move: the old record ends (its slider back at 0) and another transition is put on output 0 meanwhile:
+	 * the move would start a transition it did not check: refused, nothing written */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.value = 0;
+	g.active = false;
+	g.tbar_active = false;
+	g.on_unwatch = U_OUT_SWAP;
+	struct mfd_tbar_answer a = do_move(T2, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_BUSY && g.writes == 0 && !g.rec.open);
+	REQUIRE(!mfd_tbar_record_name_used(&g.rec, T2)); /* it may be sent again */
+	/* the same first move with nothing changing in the cleanup goes through */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.value = 0;
+	g.active = false;
+	g.tbar_active = false;
+	REQUIRE(do_move(T2, 0, 300).status == MFD_TBAR_OK && g.writes == 1 && g.rec.open);
+	return 0;
+}
+
 /* Codex round 6, MUST: a throw is bound to the slider it opened on. Another slider recognised in its place, at the same
  * tick and with the same transition running, ends the record: the old name no longer moves or releases anything, at
  * the next request or inside a job's own call */
@@ -1585,6 +1658,7 @@ int main(void)
 	printf("test-tbar-work (list of %u): PASS\n", (unsigned)MFD_TBAR_USED_MAX);
 #else
 	REQUIRE(test_throw_bound_to_its_slider() == 0);
+	REQUIRE(test_changes_during_record_cleanup() == 0);
 	REQUIRE(test_answers_carry_state() == 0);
 	REQUIRE(test_move_order() == 0);
 	REQUIRE(test_move_from_zero_busy() == 0);
