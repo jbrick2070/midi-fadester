@@ -28,6 +28,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <vector>
 
 namespace mfd {
 
@@ -44,8 +45,14 @@ public:
 	uint64_t epoch();
 	/* Raises the epoch (the record's list of used names started over) and returns the new value. Unlike a fenced
 	 * read's raise, it also refuses moves and releases already posted under an older epoch: such a job answers
-	 * tbar_stale when it starts and does not run its work. Any thread; never called with the door's mutex held. */
+	 * tbar_stale when it starts and does not run its work, and one already running fails its next re-check
+	 * (current_job_fenced_out). Returns 0 and raises nothing while more than one job is running (a job inside
+	 * another one's call into OBS): the outer one may not have its epoch taken from under it. Never called with the
+	 * door's mutex held. */
 	uint64_t raise_epoch();
+	/* The innermost running job is a move or release posted under an epoch older than the last raise_epoch(). False
+	 * when no job is running. OBS's thread. */
+	bool current_job_fenced_out();
 
 	/* The door step, the post and the waits. *answer gets the job's answer, or the door's own, and the epoch as it was
 	 * in the door step (for a fenced read, the value it raised it to). */
@@ -67,6 +74,8 @@ private:
 		bool fenced_by_epoch = false; /* a move or release: checked against forget_floor_ when it starts */
 		uint64_t door_epoch = 0;
 	};
+	/* the jobs whose work is under way, innermost last (more than one: a job inside another one's call) */
+	std::vector<std::shared_ptr<Job>> running_;
 
 	void run(const std::shared_ptr<Job> &job);
 

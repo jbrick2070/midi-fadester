@@ -297,6 +297,7 @@ foreach(
     "exit|g_tbar_desk.close()|collection change and exit"
     "ops|mfd_vendor_set_tbar_ops(&g_tbar_ops)|module load"
     "disabled|midi_throw_left_to_operator_on_ui_thread(epoch)|a disabled slider on the MIDI path"
+    "set-release|if (do_set && do_release && (g_tbar_slider.isNull()|the release after a set"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)

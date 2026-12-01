@@ -77,6 +77,21 @@ public:
 		std::lock_guard<std::mutex> lock(m_);
 		gone.swap(q_);
 	}
+	/* An event loop run from inside a job (a listener's): the next queued job runs here, nested. OBS's thread only. */
+	bool run_one_now()
+	{
+		std::function<void()> fn;
+		{
+			std::lock_guard<std::mutex> lock(m_);
+			if (q_.empty()) {
+				return false;
+			}
+			fn = std::move(q_.front());
+			q_.pop_front();
+		}
+		fn();
+		return true;
+	}
 	size_t queued()
 	{
 		std::lock_guard<std::mutex> lock(m_);
@@ -460,6 +475,19 @@ static int test_raise_epoch_from_a_job()
 	return 0;
 }
 
+/* At most 5 s for the test's own callers to reach the queue: a hang fails the test instead of the run */
+static bool wait_queued(FakeUiThread &ui, size_t n)
+{
+	const auto deadline = steady_clock::now() + seconds(5);
+	while (ui.queued() < n) {
+		if (steady_clock::now() > deadline) {
+			return false;
+		}
+		std::this_thread::yield();
+	}
+	return true;
+}
+
 /* Sonnet QA of 6f9f391, MUST: two moves queued under epoch E; the first starts the list of used names over (raises the
  * epoch): the second, already past the door, answers tbar_stale when it starts and never runs its work. A fenced read
  * does not do this (test_fence_races): only the list starting over refuses jobs already posted. */
@@ -471,32 +499,35 @@ static int test_raise_epoch_refuses_queued_moves()
 	ui.hold(true);
 	std::atomic<int> ran{0};
 	mfd_tbar_answer first, second, release;
-	std::thread a([&]() {
-		desk.call(
-			move_req(1),
-			[&desk](mfd_tbar_answer &ans) {
-				desk.raise_epoch();
-				ans.status = MFD_TBAR_STALE;
-			},
-			first, ms(5000), ms(5000));
-	});
-	while (ui.queued() < 1) {
-		std::this_thread::yield();
-	}
-	std::thread b([&]() { desk.call(move_req(1), ok_work(&ran), second, ms(5000), ms(5000)); });
-	while (ui.queued() < 2) {
-		std::this_thread::yield();
-	}
 	mfd_tbar_request rel = move_req(1);
 	rel.kind = MFD_TBAR_RELEASE;
-	std::thread c([&]() { desk.call(rel, ok_work(&ran), release, ms(5000), ms(5000)); });
-	while (ui.queued() < 3) {
-		std::this_thread::yield();
+	const std::function<void()> callers[] = {
+		[&]() {
+			desk.call(
+				move_req(1),
+				[&desk](mfd_tbar_answer &ans) {
+					desk.raise_epoch();
+					ans.status = MFD_TBAR_STALE;
+				},
+				first, ms(5000), ms(5000));
+		},
+		[&]() { desk.call(move_req(1), ok_work(&ran), second, ms(5000), ms(5000)); },
+		[&]() { desk.call(rel, ok_work(&ran), release, ms(5000), ms(5000)); },
+	};
+	std::vector<std::thread> workers;
+	bool queued_in_time = true;
+	for (const auto &caller : callers) {
+		workers.emplace_back(caller);
+		if (!wait_queued(ui, workers.size())) {
+			queued_in_time = false; /* let them go and wait for them before failing */
+			break;
+		}
 	}
 	ui.hold(false);
-	a.join();
-	b.join();
-	c.join();
+	for (auto &w : workers) {
+		w.join();
+	}
+	REQUIRE(queued_in_time);
 	REQUIRE(first.status == MFD_TBAR_STALE && first.epoch == 1);
 	REQUIRE(second.status == MFD_TBAR_STALE && second.epoch == 1 && ran.load() == 0);
 	REQUIRE(release.status == MFD_TBAR_STALE && release.epoch == 1 && ran.load() == 0);
@@ -506,6 +537,75 @@ static int test_raise_epoch_refuses_queued_moves()
 	REQUIRE(first.status == MFD_TBAR_OK && first.epoch == 2 && ran.load() == 1);
 	desk.call(move_req(2), ok_work(&ran), first, kStart, kDone);
 	REQUIRE(first.status == MFD_TBAR_OK && ran.load() == 2);
+	desk.close();
+	return 0;
+}
+
+/* Codex round 2 on c348cf5, MUST: a job run inside another one's call (a nested event loop) cannot start the list of
+ * used names over: raise_epoch() refuses (0) and the epoch stays. Run alone, it raises, and a move or release whose door
+ * epoch is now older is fenced out at its next re-check; a read never is. */
+static int test_no_raise_inside_a_job()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	ui.hold(true);
+	uint64_t nested_raise = 99;
+	bool nested_ran = false, outer_fenced = true, outer_ran = false;
+	mfd_tbar_answer outer, inner;
+	std::vector<std::thread> workers;
+	workers.emplace_back([&]() {
+		desk.call(
+			move_req(1),
+			[&](mfd_tbar_answer &ans) {
+				nested_ran = ui.run_one_now(); /* the inner job runs here */
+				outer_fenced = desk.current_job_fenced_out();
+				outer_ran = true;
+				ans.status = MFD_TBAR_OK;
+			},
+			outer, ms(5000), ms(5000));
+	});
+	bool queued_in_time = wait_queued(ui, 1);
+	if (queued_in_time) {
+		workers.emplace_back([&]() {
+			desk.call(
+				read_req(false),
+				[&](mfd_tbar_answer &ans) {
+					nested_raise = desk.raise_epoch();
+					ans.status = MFD_TBAR_OK;
+				},
+				inner, ms(5000), ms(5000));
+		});
+		queued_in_time = wait_queued(ui, 2);
+	}
+	ui.hold(false);
+	for (auto &w : workers) {
+		w.join();
+	}
+	REQUIRE(queued_in_time);
+	REQUIRE(outer_ran && nested_ran && nested_raise == 0 && !outer_fenced && desk.epoch() == 1);
+	REQUIRE(outer.status == MFD_TBAR_OK && inner.status == MFD_TBAR_OK);
+	REQUIRE(!desk.current_job_fenced_out()); /* no job running */
+
+	/* alone: a move that raises it is fenced out from then on; a read is not */
+	bool fenced_after = false, read_fenced = true;
+	desk.call(
+		move_req(1),
+		[&](mfd_tbar_answer &ans) {
+			const bool before = desk.current_job_fenced_out();
+			fenced_after = !before && desk.raise_epoch() == 2 && desk.current_job_fenced_out();
+			ans.status = MFD_TBAR_STALE;
+		},
+		outer, kStart, kDone);
+	REQUIRE(fenced_after && outer.status == MFD_TBAR_STALE);
+	desk.call(
+		read_req(false),
+		[&](mfd_tbar_answer &ans) {
+			read_fenced = desk.raise_epoch() != 3 || desk.current_job_fenced_out();
+			ans.status = MFD_TBAR_OK;
+		},
+		inner, kStart, kDone);
+	REQUIRE(!read_fenced);
 	desk.close();
 	return 0;
 }
@@ -662,6 +762,7 @@ int main()
 	REQUIRE(test_raise_epoch_from_a_job() == 0);
 	REQUIRE(test_raise_epoch_refuses_queued_moves() == 0);
 	REQUIRE(test_read_that_raised_answers_the_new_epoch() == 0);
+	REQUIRE(test_no_raise_inside_a_job() == 0);
 	REQUIRE(test_ref_scopes() == 0);
 	std::printf("test-tbar-jobs: PASS\n");
 	return 0;

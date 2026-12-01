@@ -70,9 +70,13 @@ struct mfd_tbar_host {
 	bool (*first_watch_no_start)(void *ctx); /* mfd_tbar_first_watch_no_start */
 	/* The list of used names starts over (see MFD_TBAR_USED_MAX): raises the door's epoch, so every move and release
 	 * sent before is refused as stale, also one already queued behind this job (the door checks it again when such a
-	 * job starts). Returns the epoch it raised to. NULL: the list never starts over (every name stays used once it is
-	 * full). */
+	 * job starts). Returns the epoch it raised to, or 0 when it did not raise it (another job is under way): then the
+	 * list stays full. Never called from a job running inside another one. NULL: the list never starts over (every
+	 * name stays used once it is full). */
 	uint64_t (*names_forgotten)(void *ctx);
+	/* The list of used names started over after this job came through the door (a move or release only): it may not
+	 * act any more. Checked at every re-check. NULL: never. */
+	bool (*job_fenced_out)(void *ctx);
 };
 
 /*
@@ -100,10 +104,11 @@ bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const 
 bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w);
 
 /* The most names of earlier throws kept at once. When the list is full (or memory runs out) every name counts as used:
- * no new throw opens, rather than an old name becoming free again. At the next request with no throw open the list
- * starts over, and in the same step the door's epoch is raised (names_forgotten): every move and release an app sent
- * before is refused as stale (that request included, and any already queued behind it), so the app reads again and
- * goes by what the read shows. A read that starts the list over answers with the raised epoch. A name stays refused
+ * no new throw opens, rather than an old name becoming free again. At the next request with no throw open, run when
+ * no other job is under way (never inside another job's call into OBS), the list starts over, and in the same step the
+ * door's epoch is raised (names_forgotten): every move and release an app sent before is refused as stale (that
+ * request included, any already queued behind it, and one still running fails its next re-check), so the app reads
+ * again and goes by what the read shows. A read that starts the list over answers with the raised epoch. A name stays refused
  * for as long as the epoch it was used in can still act. */
 #define MFD_TBAR_USED_MAX (1u << 20)
 
@@ -123,6 +128,7 @@ struct mfd_tbar_record {
 	size_t used_count;
 	size_t used_cap;
 	bool used_full;
+	int work_depth; /* mfd_tbar_work calls under way: more than one when a job runs inside another one's call */
 };
 
 /* The answer from OBS's thread; the door adds the epoch, unless the work raised it (epoch_raised). */

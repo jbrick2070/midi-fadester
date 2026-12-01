@@ -75,6 +75,17 @@ require_in_order(
   "g_tbar_slider->setValue(pos_1024);"
   "obs_frontend_release_tbar();"
 )
+# obs_frontend_set_tbar_position tells other plugins at once: a set-and-release looks at the slider again before the
+# release (Codex round 2 on c348cf5)
+require_in_order(
+  "the release after a set"
+  "${_exec}"
+  "obs_frontend_set_tbar_position(pos_1024);"
+  "if (do_set && do_release && (g_tbar_slider.isNull() || !mfd_tbar_slider_drivable(g_tbar_slider.data()))) {"
+  "midi_throw_left_to_operator_on_ui_thread(epoch);"
+  "return;"
+  "obs_frontend_release_tbar();"
+)
 function_body("static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)" _left)
 require_in_order(
   "a disabled slider on the MIDI path"

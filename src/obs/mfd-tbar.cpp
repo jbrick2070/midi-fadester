@@ -205,14 +205,15 @@ static void host_output0(void *, mfd_tbar_out0 *out)
 
 static bool host_slider_find(void *)
 {
+	/* One walk over OBS's sliders per job: the one slider that passes now, which is the cached one when that still
+	 * passes, and otherwise takes its place (none when nothing passes) */
 	QWidget *main_win = tbar_main_window();
-	if (!g_tbar_slider.isNull() && mfd_tbar_slider_passes(g_tbar_slider.data(), main_win)) {
-		connect_record_signals(g_tbar_slider.data());
-	} else {
-		/* a cached slider that fails is looked up once more */
-		g_tbar_slider = locate_slider_tbar_on_ui_thread();
-		g_slider_tbar_found.store(!g_tbar_slider.isNull(), std::memory_order_relaxed);
+	QSlider *found = main_win ? mfd_tbar_find_slider(main_win) : nullptr;
+	if (found != g_tbar_slider.data()) {
+		g_tbar_slider = found;
 	}
+	g_slider_tbar_found.store(found != nullptr, std::memory_order_relaxed);
+	connect_record_signals(found);
 	g_job_slider = g_tbar_slider.data();
 	/* a disabled slider stays the one slider (kept in the cache) but is not driven: the request is refused as if
 	 * there were none (tbar_no_slider) */
@@ -450,8 +451,15 @@ static bool host_watch_stopped(void *)
 static uint64_t host_names_forgotten(void *)
 {
 	const uint64_t raised = g_tbar_desk.raise_epoch();
-	obs_log(LOG_INFO, "T-bar requests: the list of used throw names started over; the epoch was raised");
+	if (raised != 0) {
+		obs_log(LOG_INFO, "T-bar requests: the list of used throw names started over; the epoch was raised");
+	}
 	return raised;
+}
+
+static bool host_job_fenced_out(void *)
+{
+	return g_tbar_desk.current_job_fenced_out();
 }
 
 static const mfd_tbar_host *tbar_host(void)
@@ -481,6 +489,7 @@ static const mfd_tbar_host *tbar_host(void)
 		host_first_watch_one_start,
 		host_first_watch_no_start,
 		host_names_forgotten,
+		host_job_fenced_out,
 	};
 	return &host;
 }
@@ -745,7 +754,7 @@ static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)
 {
 	if (!g_logged_disabled_warning.exchange(true, std::memory_order_relaxed)) {
 		obs_log(LOG_WARNING,
-			"Studio Mode 'slider-tbar' QSlider is disabled: the MIDI T-bar throw is left where it is, to the operator.");
+			"Studio Mode 'slider-tbar' QSlider is disabled or gone: the MIDI T-bar throw is left where it is, to the operator.");
 	}
 	g_tbar_ui_throw_active = false;
 	g_tbar_awaiting_transition_stop = false;
@@ -935,6 +944,13 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 			g_tbar_post_first_release_writes.fetch_add(1, std::memory_order_relaxed);
 		}
 #endif
+	}
+
+	/* obs_frontend_set_tbar_position runs OBS's T-bar code, which tells other plugins at once: one of them may have
+	 * destroyed or disabled the slider. The release still to come is then left to the operator. */
+	if (do_set && do_release && (g_tbar_slider.isNull() || !mfd_tbar_slider_drivable(g_tbar_slider.data()))) {
+		midi_throw_left_to_operator_on_ui_thread(epoch);
+		return;
 	}
 
 	if (do_release) {

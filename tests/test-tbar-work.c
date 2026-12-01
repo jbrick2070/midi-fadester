@@ -28,6 +28,8 @@ static const int SRC_A = 1; /* the selected transition */
 static const int SRC_B = 2; /* a scene's own transition */
 static const int SRC_C = 3; /* another transition a listener puts on output 0 */
 
+#define T1_NAME "11111111-1111-4111-8111-111111111111" /* T1 below */
+
 enum listener_kind {
 	L_NONE,
 	L_DESTROY,
@@ -46,6 +48,8 @@ enum listener_kind {
 	L_STOP_ONLY,   /* a stop on output 0's transition that leaves it looking active */
 	L_START_STOP,  /* the transition the write started is ended at once: not active any more */
 	L_SWAP_START,  /* another transition is started and put on output 0 (a replacement on another source) */
+	L_NESTED,      /* a listener ends the record and runs an event loop: a read and a move run inside the call */
+	L_FENCE,       /* the list of used names starts over (on the door) while the job is in its call */
 };
 
 struct stub {
@@ -88,6 +92,8 @@ struct stub {
 	int start_after_no_start;
 	int no_start_calls;
 	int names_forgotten; /* the list of used names started over (the door's epoch raised) */
+	bool fenced_out;     /* the door says this job's epoch may no longer act */
+	struct mfd_tbar_answer nested_read, nested_move; /* what the jobs run inside a call answered (L_NESTED) */
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
 };
@@ -98,6 +104,11 @@ static uint64_t s_names_forgotten(void *c)
 {
 	++((struct stub *)c)->names_forgotten;
 	return 40U + (uint64_t)((struct stub *)c)->names_forgotten; /* the epoch the door raised to */
+}
+
+static bool s_fenced_out(void *c)
+{
+	return ((struct stub *)c)->fenced_out;
 }
 
 static bool s_closed(void *c)
@@ -293,6 +304,26 @@ static void maybe_listener(struct stub *s, bool emits_event)
 	case L_CLOSE: /* OBS exits from inside the call */
 		s->closed = true;
 		break;
+	case L_NESTED: {
+		mfd_tbar_record_on_slider_released(&s->rec, &s->host); /* the record ends (a hand let go) */
+		struct mfd_tbar_request rq;
+		memset(&rq, 0, sizeof(rq));
+		rq.kind = MFD_TBAR_READ;
+		memset(&s->nested_read, 0, sizeof(s->nested_read));
+		mfd_tbar_work(&s->host, &s->rec, &rq, &s->nested_read);
+		/* a move under the outer throw's name, taking over the running transition */
+		memset(&rq, 0, sizeof(rq));
+		rq.kind = MFD_TBAR_MOVE;
+		snprintf(rq.throw_name, sizeof(rq.throw_name), "%s", T1_NAME);
+		rq.from = s->value;
+		rq.to = s->value > 500 ? s->value - 100 : s->value + 100;
+		memset(&s->nested_move, 0, sizeof(s->nested_move));
+		mfd_tbar_work(&s->host, &s->rec, &rq, &s->nested_move);
+		break;
+	}
+	case L_FENCE:
+		s->fenced_out = true;
+		break;
 	default:
 		break;
 	}
@@ -471,6 +502,7 @@ static void reset(void)
 	g.host.first_watch_one_start = s_first_one_start;
 	g.host.first_watch_no_start = s_first_no_start;
 	g.host.names_forgotten = s_names_forgotten;
+	g.host.job_fenced_out = s_fenced_out;
 }
 
 #define T1 "11111111-1111-4111-8111-111111111111"
@@ -1227,6 +1259,41 @@ static int test_names_list_starts_over(void)
 	return 0;
 }
 
+/* Codex round 2 on c348cf5, MUST: the list full, an outer release writes; a listener inside that write ends the record
+ * and runs an event loop, where a read and a move under the outer throw's name run. The read does not start the list
+ * over (another job is in its call), so the move is refused; and the outer release, whose flags the nested jobs must
+ * not clear, is unconfirmed and never calls OBS's release. */
+static int test_no_start_over_inside_a_job(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0); /* T1, slider at 300 */
+	g.rec.used_full = true;
+	g.listener = L_NESTED;
+	g.listener_at = 1; /* the release's write into the take zone */
+	struct mfd_tbar_answer a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(g.nested_read.status == MFD_TBAR_OK && !g.nested_read.epoch_raised);
+	REQUIRE(g.names_forgotten == 0 && g.rec.used_full);
+	REQUIRE(g.nested_move.status == MFD_TBAR_NO_THROW && !g.rec.open);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
+	REQUIRE(g.rec.work_depth == 0);
+	/* run alone afterwards, a read does start it over */
+	REQUIRE(do_read().epoch_raised && g.names_forgotten == 1 && !g.rec.used_full);
+
+	/* the door started the list over while the job was in a call (its epoch fenced out): no further call */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.listener = L_FENCE;
+	g.listener_at = 1;
+	a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
+	reset();
+	g.listener = L_FENCE;
+	g.listener_at = 1; /* a first move's write */
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open);
+	return 0;
+}
+
 /* Sonnet r2: OBS 33's release and position calls do not emit valueChanged, so the job's own release is not foreign;
  * an OBS that did would make the release unconfirmed (it fails closed) */
 static int test_obs_own_slider_changes(void)
@@ -1411,6 +1478,7 @@ int main(void)
 	REQUIRE(test_release_blocked_signals() == 0);
 	REQUIRE(test_names_never_free_again() == 0);
 	REQUIRE(test_names_list_starts_over() == 0);
+	REQUIRE(test_no_start_over_inside_a_job() == 0);
 	REQUIRE(test_obs_own_slider_changes() == 0);
 	REQUIRE(test_first_write_replaced() == 0);
 	REQUIRE(test_first_watch_rule() == 0);

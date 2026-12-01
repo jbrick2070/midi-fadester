@@ -47,9 +47,22 @@ uint64_t TbarDesk::epoch()
 uint64_t TbarDesk::raise_epoch()
 {
 	std::lock_guard<std::mutex> lock(mutex_);
+	if (running_.size() > 1) {
+		return 0; /* a job inside another one's call: the outer one's epoch stays */
+	}
 	++epoch_;
 	forget_floor_ = epoch_;
 	return epoch_;
+}
+
+bool TbarDesk::current_job_fenced_out()
+{
+	std::lock_guard<std::mutex> lock(mutex_);
+	if (running_.empty()) {
+		return false;
+	}
+	const std::shared_ptr<Job> &job = running_.back();
+	return job->fenced_by_epoch && job->door_epoch < forget_floor_;
 }
 
 void TbarDesk::run(const std::shared_ptr<Job> &job)
@@ -72,6 +85,7 @@ void TbarDesk::run(const std::shared_ptr<Job> &job)
 			return;
 		}
 		job->state = State::Started;
+		running_.push_back(job);
 		cond_.notify_all();
 	}
 	mfd_tbar_answer answer;
@@ -79,6 +93,7 @@ void TbarDesk::run(const std::shared_ptr<Job> &job)
 	job->work(answer);
 	jobs_run_.fetch_add(1);
 	std::lock_guard<std::mutex> lock(mutex_);
+	running_.pop_back(); /* nested jobs end before the job they ran inside */
 	job->answer = answer;
 	job->state = State::Done;
 	cond_.notify_all();

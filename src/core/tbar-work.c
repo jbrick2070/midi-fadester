@@ -243,6 +243,10 @@ static bool recheck(const struct mfd_tbar_host *h, const struct mfd_tbar_record 
 	if (r->foreign_seen || !h->slider_still_ok(h->ctx) || h->closed(h->ctx) || !h->studio_mode(h->ctx)) {
 		return false;
 	}
+	/* the list of used names started over during the call: this job's epoch is no longer one that may act */
+	if (h->job_fenced_out && h->job_fenced_out(h->ctx)) {
+		return false;
+	}
 	if (h->slider_value(h->ctx) != expected) {
 		return false;
 	}
@@ -514,12 +518,37 @@ static void work_release(const struct mfd_tbar_host *h, struct mfd_tbar_record *
 	refresh_state(a, r, h);
 }
 
+static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
+		     struct mfd_tbar_answer *a);
+
 void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		   struct mfd_tbar_answer *a)
 {
 	if (!h || !r || !req || !a) {
 		return;
 	}
+	/* A job can run inside another one: a listener in one of the outer job's calls into OBS runs an event loop, and
+	 * the next job runs there. The outer job's own-write and foreign flags are kept across the nested one, and
+	 * whatever the nested job did counts as foreign to the outer one: its re-check fails, and it writes nothing
+	 * more. */
+	const bool nested = r->work_depth > 0;
+	const bool outer_own_write = r->own_write;
+	const int outer_own_expected = r->own_expected;
+	const bool outer_own_seen = r->own_seen;
+	++r->work_depth;
+	work_one(h, r, req, a);
+	--r->work_depth;
+	if (nested) {
+		r->foreign_seen = true;
+		r->own_write = outer_own_write;
+		r->own_expected = outer_own_expected;
+		r->own_seen = outer_own_seen;
+	}
+}
+
+static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
+		     struct mfd_tbar_answer *a)
+{
 	const uint64_t epoch = a->epoch;
 	memset(a, 0, sizeof(*a));
 	a->epoch = epoch;
@@ -534,13 +563,16 @@ void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, con
 	/* The list of used names is full and no throw is open: it starts over, and the epoch is raised in the same step
 	 * (MFD_TBAR_USED_MAX). A move or release came through the door with the old epoch, so it is refused as stale,
 	 * before any name is compared with the empty list. A read answers with the raised epoch: nothing sent under the
-	 * old one can act any more, so the app can go on from this read. */
-	if (r->used_full && !r->open && h->names_forgotten) {
+	 * old one can act any more, so the app can go on from this read. Never inside another job (work_depth): the outer
+	 * job is still in one of its calls into OBS, and names it compared would be forgotten under it; the list stays
+	 * full (every name refused) until a job runs alone. */
+	const uint64_t raised =
+		(r->used_full && !r->open && h->names_forgotten && r->work_depth == 1) ? h->names_forgotten(h->ctx) : 0;
+	if (raised != 0) { /* 0: the host did not raise it (another job is running there): the list stays full */
 		free(r->used);
 		r->used = NULL;
 		r->used_count = r->used_cap = 0;
 		r->used_full = false;
-		const uint64_t raised = h->names_forgotten(h->ctx);
 		if (req->kind != MFD_TBAR_READ) {
 			a->status = MFD_TBAR_STALE;
 			return;
