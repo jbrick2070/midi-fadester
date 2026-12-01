@@ -94,9 +94,10 @@ struct stub {
 
 static struct stub g;
 
-static void s_names_forgotten(void *c)
+static uint64_t s_names_forgotten(void *c)
 {
 	++((struct stub *)c)->names_forgotten;
+	return 40U + (uint64_t)((struct stub *)c)->names_forgotten; /* the epoch the door raised to */
 }
 
 static bool s_closed(void *c)
@@ -1205,12 +1206,15 @@ static int test_names_list_starts_over(void)
 	g.rec.used_full = true;
 	g.value = 400;
 	g.active = true;
-	REQUIRE(do_move(T1, 400, 500).status == MFD_TBAR_STALE && g.calls == 0 && !g.rec.open);
+	struct mfd_tbar_answer m = do_move(T1, 400, 500);
+	REQUIRE(m.status == MFD_TBAR_STALE && !m.epoch_raised && g.calls == 0 && !g.rec.open);
 	/* a read is answered as usual, and starts the list over */
 	reset();
 	g.rec.used_full = true;
 	struct mfd_tbar_answer a = do_read();
 	REQUIRE(a.status == MFD_TBAR_OK && a.has_state && g.names_forgotten == 1 && !g.rec.used_full);
+	REQUIRE(a.epoch_raised && a.epoch == 41); /* the read answers with the raised epoch */
+	REQUIRE(!do_read().epoch_raised);         /* an ordinary read leaves the epoch to the door */
 	/* after the read (the new epoch) new throws open again, and a name used since is refused again */
 	REQUIRE(do_move(T2, 0, 300).status == MFD_TBAR_OK && g.rec.open);
 	REQUIRE(do_release(T2, 300, MFD_TBAR_END_CANCEL).status == MFD_TBAR_OK);

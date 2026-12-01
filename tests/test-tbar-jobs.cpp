@@ -433,7 +433,6 @@ static int test_close_races()
 	return 0;
 }
 
-/* Sonnet [MUST]: a job's answer carries the epoch of its own door step, not one a later fence raised while it waited */
 /* The record's list of used names started over: the job raises the epoch from OBS's thread while its caller waits (no
  * deadlock), its answer keeps the door's epoch, and every move under the old epoch is stale from then on */
 static int test_raise_epoch_from_a_job()
@@ -461,6 +460,90 @@ static int test_raise_epoch_from_a_job()
 	return 0;
 }
 
+/* Sonnet QA of 6f9f391, MUST: two moves queued under epoch E; the first starts the list of used names over (raises the
+ * epoch): the second, already past the door, answers tbar_stale when it starts and never runs its work. A fenced read
+ * does not do this (test_fence_races): only the list starting over refuses jobs already posted. */
+static int test_raise_epoch_refuses_queued_moves()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	ui.hold(true);
+	std::atomic<int> ran{0};
+	mfd_tbar_answer first, second, release;
+	std::thread a([&]() {
+		desk.call(
+			move_req(1),
+			[&desk](mfd_tbar_answer &ans) {
+				desk.raise_epoch();
+				ans.status = MFD_TBAR_STALE;
+			},
+			first, ms(5000), ms(5000));
+	});
+	while (ui.queued() < 1) {
+		std::this_thread::yield();
+	}
+	std::thread b([&]() { desk.call(move_req(1), ok_work(&ran), second, ms(5000), ms(5000)); });
+	while (ui.queued() < 2) {
+		std::this_thread::yield();
+	}
+	mfd_tbar_request rel = move_req(1);
+	rel.kind = MFD_TBAR_RELEASE;
+	std::thread c([&]() { desk.call(rel, ok_work(&ran), release, ms(5000), ms(5000)); });
+	while (ui.queued() < 3) {
+		std::this_thread::yield();
+	}
+	ui.hold(false);
+	a.join();
+	b.join();
+	c.join();
+	REQUIRE(first.status == MFD_TBAR_STALE && first.epoch == 1);
+	REQUIRE(second.status == MFD_TBAR_STALE && second.epoch == 1 && ran.load() == 0);
+	REQUIRE(release.status == MFD_TBAR_STALE && release.epoch == 1 && ran.load() == 0);
+	REQUIRE(desk.epoch() == 2);
+	/* a read gives the new epoch, and a move under it runs */
+	desk.call(read_req(false), ok_work(&ran), first, kStart, kDone);
+	REQUIRE(first.status == MFD_TBAR_OK && first.epoch == 2 && ran.load() == 1);
+	desk.call(move_req(2), ok_work(&ran), first, kStart, kDone);
+	REQUIRE(first.status == MFD_TBAR_OK && ran.load() == 2);
+	desk.close();
+	return 0;
+}
+
+/* Sonnet QA of 6f9f391, SHOULD: a read whose work started the list over answers with the raised epoch (its answer says
+ * so with epoch_raised), so the app's next move under it is not stale; an ordinary read keeps its door's epoch */
+static int test_read_that_raised_answers_the_new_epoch()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	mfd_tbar_answer a;
+	desk.call(
+		read_req(false),
+		[&desk](mfd_tbar_answer &ans) {
+			ans.epoch = desk.raise_epoch();
+			ans.epoch_raised = true;
+			ans.status = MFD_TBAR_OK;
+		},
+		a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2 && desk.epoch() == 2);
+	std::atomic<int> ran{0};
+	desk.call(move_req(a.epoch), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2 && ran.load() == 1);
+	/* a work that sets an epoch without saying it raised one does not change the answer's */
+	desk.call(
+		read_req(false),
+		[](mfd_tbar_answer &ans) {
+			ans.epoch = 99;
+			ans.status = MFD_TBAR_OK;
+		},
+		a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2);
+	desk.close();
+	return 0;
+}
+
+/* Sonnet [MUST]: a job's answer carries the epoch of its own door step, not one a later fence raised while it waited */
 static int test_answer_epoch_is_the_door_epoch()
 {
 	FakeUiThread ui;
@@ -577,6 +660,8 @@ int main()
 	REQUIRE(test_close_races() == 0);
 	REQUIRE(test_answer_epoch_is_the_door_epoch() == 0);
 	REQUIRE(test_raise_epoch_from_a_job() == 0);
+	REQUIRE(test_raise_epoch_refuses_queued_moves() == 0);
+	REQUIRE(test_read_that_raised_answers_the_new_epoch() == 0);
 	REQUIRE(test_ref_scopes() == 0);
 	std::printf("test-tbar-jobs: PASS\n");
 	return 0;

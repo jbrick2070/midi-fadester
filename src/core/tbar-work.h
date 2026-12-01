@@ -69,8 +69,10 @@ struct mfd_tbar_host {
 	bool (*first_watch_one_start)(void *ctx, const void *source);
 	bool (*first_watch_no_start)(void *ctx); /* mfd_tbar_first_watch_no_start */
 	/* The list of used names starts over (see MFD_TBAR_USED_MAX): raises the door's epoch, so every move and release
-	 * sent before is refused as stale. NULL: the list never starts over (every name stays used once it is full). */
-	void (*names_forgotten)(void *ctx);
+	 * sent before is refused as stale, also one already queued behind this job (the door checks it again when such a
+	 * job starts). Returns the epoch it raised to. NULL: the list never starts over (every name stays used once it is
+	 * full). */
+	uint64_t (*names_forgotten)(void *ctx);
 };
 
 /*
@@ -100,8 +102,9 @@ bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w);
 /* The most names of earlier throws kept at once. When the list is full (or memory runs out) every name counts as used:
  * no new throw opens, rather than an old name becoming free again. At the next request with no throw open the list
  * starts over, and in the same step the door's epoch is raised (names_forgotten): every move and release an app sent
- * before is refused as stale, that request included unless it is a read, so the app reads again and goes by what the
- * read shows. A name stays refused for as long as the epoch it was used in can still act. */
+ * before is refused as stale (that request included, and any already queued behind it), so the app reads again and
+ * goes by what the read shows. A read that starts the list over answers with the raised epoch. A name stays refused
+ * for as long as the epoch it was used in can still act. */
 #define MFD_TBAR_USED_MAX (1u << 20)
 
 /* The one throw Midi Fadester keeps: open or not, its name, and output 0's transition when it opened (3.3). */
@@ -122,11 +125,12 @@ struct mfd_tbar_record {
 	bool used_full;
 };
 
-/* The answer from OBS's thread; the door adds the epoch. */
+/* The answer from OBS's thread; the door adds the epoch, unless the work raised it (epoch_raised). */
 struct mfd_tbar_answer {
 	enum mfd_tbar_status status;
 	uint64_t epoch;
-	bool has_state; /* throw, active and cursor below were read on OBS's thread */
+	bool epoch_raised; /* a read that started the list of used names over: `epoch` is the raised one, kept */
+	bool has_state;    /* throw, active and cursor below were read on OBS's thread */
 	char throw_name[MFD_TBAR_THROW_BUF];
 	bool active;
 	float cursor;

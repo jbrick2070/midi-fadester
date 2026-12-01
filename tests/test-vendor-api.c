@@ -4385,6 +4385,7 @@ static int test_midi_expectation_persistence(void)
 		{"Some Port", "apc40mk2", false},   /* the default layout */
 		{"Akai MIDImix", "generic", false}, /* Generic names no desk */
 		{"nanoKONTROL2", "nanokontrol2", false},
+		{"Some Port", "no-such-layout", false}, /* a layout this version does not know */
 	};
 	for (size_t k = 0; k < sizeof(legacy_cases) / sizeof(legacy_cases[0]); ++k) {
 		obs_data_t *legacy = obs_data_create();

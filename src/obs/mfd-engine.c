@@ -6147,8 +6147,7 @@ static const char *vj_preview_locked(const struct mfd_engine *eng)
 	return eng->vj_preview_asked[0] != '\0' ? eng->vj_preview_asked : eng->cached_preview_scene;
 }
 
-/* Preview to Program with the current transition. Studio Mode only. */
-/* Whether a command was queued */
+/* Preview to Program with the current transition. Studio Mode only. Returns whether a command was queued. */
 static bool vj_take_locked(struct mfd_engine *eng)
 {
 	const char *preview = vj_preview_locked(eng);

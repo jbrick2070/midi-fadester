@@ -42,9 +42,10 @@ public:
 	void close();
 	bool closed() const;
 	uint64_t epoch();
-	/* Raises the epoch as a fenced read does (the record's list of used names started over). Any thread; never
-	 * called with the door's mutex held. */
-	void raise_epoch();
+	/* Raises the epoch (the record's list of used names started over) and returns the new value. Unlike a fenced
+	 * read's raise, it also refuses moves and releases already posted under an older epoch: such a job answers
+	 * tbar_stale when it starts and does not run its work. Any thread; never called with the door's mutex held. */
+	uint64_t raise_epoch();
 
 	/* The door step, the post and the waits. *answer gets the job's answer, or the door's own, and the epoch as it was
 	 * in the door step (for a fenced read, the value it raised it to). */
@@ -63,6 +64,8 @@ private:
 		State state = State::Waiting;
 		Work work;
 		mfd_tbar_answer answer{};
+		bool fenced_by_epoch = false; /* a move or release: checked against forget_floor_ when it starts */
+		uint64_t door_epoch = 0;
 	};
 
 	void run(const std::shared_ptr<Job> &job);
@@ -72,6 +75,9 @@ private:
 	bool closed_ = true;
 	std::atomic<bool> closed_flag_{true};
 	uint64_t epoch_ = 1;
+	/* the epoch raise_epoch() last raised to: a move or release posted under an older one never runs (a fenced
+	 * read's raise does not set it: a move posted before the fence still runs, in post order) */
+	uint64_t forget_floor_ = 0;
 	Post post_;
 	std::atomic<int> jobs_run_{0};
 	std::atomic<int> jobs_dropped_{0};

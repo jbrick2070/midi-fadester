@@ -60,6 +60,7 @@ static QPointer<QSlider> g_tbar_slider;
 static std::atomic<bool> g_studio_mode_active{false};
 static std::atomic<bool> g_slider_tbar_found{false};
 static std::atomic<bool> g_logged_missing_error{false};
+static std::atomic<bool> g_logged_disabled_warning{false}; /* once per stretch of the slider being disabled */
 static std::atomic<int> g_last_pos_1024{0};
 static std::atomic<bool> g_tbar_release_latched{false};
 static std::atomic<uint64_t> g_tbar_throw_epoch{1ULL};
@@ -446,10 +447,11 @@ static bool host_watch_stopped(void *)
 	return g_watch_stopped.load(std::memory_order_acquire);
 }
 
-static void host_names_forgotten(void *)
+static uint64_t host_names_forgotten(void *)
 {
-	g_tbar_desk.raise_epoch();
+	const uint64_t raised = g_tbar_desk.raise_epoch();
 	obs_log(LOG_INFO, "T-bar requests: the list of used throw names started over; the epoch was raised");
+	return raised;
 }
 
 static const mfd_tbar_host *tbar_host(void)
@@ -779,11 +781,12 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 	}
 	/* the one slider, but disabled (a theme or another plugin; OBS 33 itself never disables it): not driven */
 	if (!mfd_tbar_slider_drivable(g_tbar_slider.data())) {
-		if (!g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
+		if (!g_logged_disabled_warning.exchange(true, std::memory_order_relaxed)) {
 			obs_log(LOG_WARNING, "Studio Mode 'slider-tbar' QSlider is disabled: T-bar update skipped.");
 		}
 		return;
 	}
+	g_logged_disabled_warning.store(false, std::memory_order_relaxed); /* drivable again: a later disable is said */
 
 	/*
 	 * Per-transition UI-thread release latch:

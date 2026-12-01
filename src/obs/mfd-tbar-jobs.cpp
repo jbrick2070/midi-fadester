@@ -44,10 +44,12 @@ uint64_t TbarDesk::epoch()
 	return epoch_;
 }
 
-void TbarDesk::raise_epoch()
+uint64_t TbarDesk::raise_epoch()
 {
 	std::lock_guard<std::mutex> lock(mutex_);
 	++epoch_;
+	forget_floor_ = epoch_;
+	return epoch_;
 }
 
 void TbarDesk::run(const std::shared_ptr<Job> &job)
@@ -57,6 +59,14 @@ void TbarDesk::run(const std::shared_ptr<Job> &job)
 		if (job->state != State::Waiting || closed_) {
 			/* given up at the door (too late, or closed): it never runs */
 			job->state = State::GivenUp;
+			jobs_dropped_.fetch_add(1);
+			cond_.notify_all();
+			return;
+		}
+		if (job->fenced_by_epoch && job->door_epoch < forget_floor_) {
+			/* posted before the list of used names started over: its throw name may no longer be in the list */
+			job->answer.status = MFD_TBAR_STALE;
+			job->state = State::Done;
 			jobs_dropped_.fetch_add(1);
 			cond_.notify_all();
 			return;
@@ -95,6 +105,8 @@ void TbarDesk::call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &ans
 	}
 	auto job = std::make_shared<Job>();
 	job->work = std::move(work);
+	job->fenced_by_epoch = req.kind != MFD_TBAR_READ;
+	job->door_epoch = door_epoch;
 	bool posted = false;
 	if (post_) {
 		posted = post_([this, job]() { run(job); });
@@ -118,7 +130,9 @@ void TbarDesk::call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &ans
 	cond_.wait_until(lock, done_deadline, [&]() { return job->state == State::Done || closed_; });
 	if (job->state == State::Done) {
 		answer = job->answer;
-		answer.epoch = door_epoch;
+		if (!answer.epoch_raised) {
+			answer.epoch = door_epoch; /* a read that raised the epoch itself keeps the raised one */
+		}
 		return;
 	}
 	/* started and not done: still running, or closed meanwhile. It may have written. */
