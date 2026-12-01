@@ -6,6 +6,7 @@
 
 #include "obs/mfd-tbar-jobs.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 
@@ -76,6 +77,16 @@ void TbarDesk::run(const std::shared_ptr<Job> &job)
 			cond_.notify_all();
 			return;
 		}
+		if (!running_.empty()) {
+			/* Another job is still in one of its calls into OBS, whose event loop runs this one (a listener's nested
+			 * loop). It does not run: a fenced read answered here could not prove that the outer request is over, and
+			 * a move or release could act under the outer one. tbar_busy, with no epoch or record change. */
+			job->answer.status = MFD_TBAR_BUSY;
+			job->state = State::Done;
+			jobs_dropped_.fetch_add(1);
+			cond_.notify_all();
+			return;
+		}
 		if (job->fenced_by_epoch && job->door_epoch < forget_floor_) {
 			/* posted before the list of used names started over: its throw name may no longer be in the list */
 			job->answer.status = MFD_TBAR_STALE;
@@ -88,12 +99,27 @@ void TbarDesk::run(const std::shared_ptr<Job> &job)
 		running_.push_back(job);
 		cond_.notify_all();
 	}
+	/* taken off the running list however the work ends, by identity */
+	struct RunningGuard {
+		TbarDesk *desk;
+		const Job *job;
+		~RunningGuard()
+		{
+			std::lock_guard<std::mutex> lock(desk->mutex_);
+			auto &list = desk->running_;
+			list.erase(std::remove_if(list.begin(), list.end(),
+						  [this](const std::shared_ptr<Job> &j) { return j.get() == job; }),
+				   list.end());
+		}
+	};
 	mfd_tbar_answer answer;
 	std::memset(&answer, 0, sizeof(answer));
-	job->work(answer);
+	{
+		RunningGuard guard{this, job.get()};
+		job->work(answer);
+	}
 	jobs_run_.fetch_add(1);
 	std::lock_guard<std::mutex> lock(mutex_);
-	running_.pop_back(); /* nested jobs end before the job they ran inside */
 	job->answer = answer;
 	job->state = State::Done;
 	cond_.notify_all();

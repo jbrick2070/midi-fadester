@@ -4386,6 +4386,10 @@ static int test_midi_expectation_persistence(void)
 		{"Akai MIDImix", "generic", false}, /* Generic names no desk */
 		{"nanoKONTROL2", "nanokontrol2", false},
 		{"Some Port", "no-such-layout", false}, /* a layout this version does not know */
+		{"Some Port", "MIDIMIX", true},         /* layouts compared by what they are, not by spelling */
+		{"Akai MIDImix", "MidiMix", false},
+		{"Some Port", "APC40MK2", false},
+		{"Some Port", "Generic", false},
 	};
 	for (size_t k = 0; k < sizeof(legacy_cases) / sizeof(legacy_cases[0]); ++k) {
 		obs_data_t *legacy = obs_data_create();
@@ -4393,8 +4397,18 @@ static int test_midi_expectation_persistence(void)
 		obs_data_set_string(legacy, "active_profile", legacy_cases[k].profile);
 		REQUIRE(obs_data_save_json(legacy, tmp));
 		obs_data_release(legacy);
+		/* the plugin's own file sets it either way, whatever it was */
+		for (int before = 0; before < 2; ++before) {
+			eng->layout_chosen = before != 0;
+			REQUIRE(mfd_engine_import_config_file(eng, tmp));
+			REQUIRE(eng->layout_chosen == legacy_cases[k].chosen);
+		}
+		/* a file the user imports only ever adds a choice */
+		eng->layout_chosen = true;
+		REQUIRE(mfd_engine_import_config_file_and_reopen(eng, tmp));
+		REQUIRE(eng->layout_chosen);
 		eng->layout_chosen = false;
-		REQUIRE(mfd_engine_import_config_file(eng, tmp));
+		REQUIRE(mfd_engine_import_config_file_and_reopen(eng, tmp));
 		REQUIRE(eng->layout_chosen == legacy_cases[k].chosen);
 		remove(tmp);
 	}

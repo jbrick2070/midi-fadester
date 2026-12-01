@@ -604,6 +604,7 @@ static void refresh_studio_mode_state_on_ui_thread(void)
 		g_tbar_slider.clear();
 		g_slider_tbar_found.store(false, std::memory_order_relaxed);
 		g_logged_missing_error.store(false, std::memory_order_relaxed);
+		g_logged_disabled_warning.store(false, std::memory_order_relaxed);
 		g_last_pos_1024.store(0, std::memory_order_relaxed);
 		return;
 	}
@@ -620,6 +621,7 @@ static void refresh_studio_mode_state_on_ui_thread(void)
 	if (slider) {
 		g_slider_tbar_found.store(true, std::memory_order_relaxed);
 		g_logged_missing_error.store(false, std::memory_order_relaxed);
+		g_logged_disabled_warning.store(false, std::memory_order_relaxed);
 		obs_log(LOG_INFO, "Studio Mode T-bar QSlider ('slider-tbar') resolved (range %d..%d)",
 			slider->minimum(), slider->maximum());
 	} else {
@@ -739,22 +741,22 @@ static void flush_deferred_tbar_on_ui_thread(void)
 }
 
 /*
- * The MIDI path met OBS's T-bar slider disabled (a theme or another plugin; OBS 33 itself never disables it). When in
- * doubt, nothing is written (T-bar design v7): no slider write and no release, also when the engine has already
+ * The MIDI path met OBS's T-bar slider disabled (a theme or another plugin; OBS 33 itself never disables it), or gone
+ * (not recognised) in the middle of a throw. When in doubt, nothing is written (T-bar design v7): no slider write and no release, also when the engine has already
  * latched the release and counted the throw as done. A MIDI throw under way ends here, as when a hand takes it:
  * - Midi Fadester's own throw state is cleared, so the T-bar requests are not kept busy once the slider is enabled
  *   again, and a parked command is dropped;
  * - this throw's epoch counts as released, so no later command of it writes or releases;
  * - the engine is told, queued (it may be the caller, under its lock): a throw it still counts as running ends there,
  *   with its release latch, so the next throw can start.
- * OBS's T-bar stays where it is, for the operator to finish (drag it to an end and let go). Said once per stretch of
- * the slider being disabled.
+ * OBS's T-bar stays where it is, for the operator to finish (drag it to an end and let go). A disabled slider is said
+ * once per stretch of it being disabled; a missing one is said by the caller, as before.
  */
 static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)
 {
-	if (!g_logged_disabled_warning.exchange(true, std::memory_order_relaxed)) {
+	if (!g_tbar_slider.isNull() && !g_logged_disabled_warning.exchange(true, std::memory_order_relaxed)) {
 		obs_log(LOG_WARNING,
-			"Studio Mode 'slider-tbar' QSlider is disabled or gone: the MIDI T-bar throw is left where it is, to the operator.");
+			"Studio Mode 'slider-tbar' QSlider is disabled: the MIDI T-bar throw is left where it is, to the operator.");
 	}
 	g_tbar_ui_throw_active = false;
 	g_tbar_awaiting_transition_stop = false;
@@ -825,13 +827,6 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		g_slider_tbar_found.store(!g_tbar_slider.isNull(), std::memory_order_relaxed);
 	}
 
-	if (g_tbar_slider.isNull()) {
-		if (!g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
-			obs_log(LOG_ERROR,
-				"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
-		}
-		return;
-	}
 	/*
 	 * Per-transition UI-thread release latch:
 	 * Between one manual transition start and the next unpark (next epoch),
@@ -841,6 +836,19 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		return;
 	}
 	if (!do_release && !g_tbar_ui_throw_active && epoch < g_tbar_throw_epoch.load(std::memory_order_acquire)) {
+		return;
+	}
+
+	/* no slider recognised: nothing is written, and a throw under way is left to the operator (it would otherwise
+	 * keep the T-bar requests and the scene buttons busy) */
+	if (g_tbar_slider.isNull()) {
+		if (!g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
+			obs_log(LOG_ERROR,
+				"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
+		}
+		if (do_set || do_release) {
+			midi_throw_left_to_operator_on_ui_thread(epoch);
+		}
 		return;
 	}
 
@@ -947,8 +955,12 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 	}
 
 	/* obs_frontend_set_tbar_position runs OBS's T-bar code, which tells other plugins at once: one of them may have
-	 * destroyed or disabled the slider. The release still to come is then left to the operator. */
-	if (do_set && do_release && (g_tbar_slider.isNull() || !mfd_tbar_slider_drivable(g_tbar_slider.data()))) {
+	 * destroyed or disabled the slider. The throw (and a release still to come) is then left to the operator. */
+	if (do_set && (g_tbar_slider.isNull() || !mfd_tbar_slider_drivable(g_tbar_slider.data()))) {
+		if (g_tbar_slider.isNull() && !g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
+			obs_log(LOG_ERROR,
+				"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
+		}
 		midi_throw_left_to_operator_on_ui_thread(epoch);
 		return;
 	}
@@ -3580,6 +3592,7 @@ void mfd_tbar_init(void)
 	g_studio_mode_active.store(false, std::memory_order_relaxed);
 	g_slider_tbar_found.store(false, std::memory_order_relaxed);
 	g_logged_missing_error.store(false, std::memory_order_relaxed);
+	g_logged_disabled_warning.store(false, std::memory_order_relaxed);
 	g_last_pos_1024.store(0, std::memory_order_relaxed);
 	g_tbar_release_latched.store(false, std::memory_order_relaxed);
 	g_tbar_throw_epoch.store(1ULL, std::memory_order_relaxed);

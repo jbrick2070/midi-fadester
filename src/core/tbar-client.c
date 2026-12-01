@@ -30,7 +30,7 @@ static const char *const k_sentences[MFD_TBAR_STATUS_COUNT] = {
 	"The T-bar is not where the request says it is.",
 	"No throw of that name is open.",
 	"Studio Mode is off.",
-	"The T-bar slider was not found in this OBS.",
+	"The T-bar slider was not found or is disabled in this OBS.",
 	"A transition is under way.",
 	"The transition did not start: Preview and Program are the same, or OBS did not start it.",
 	"The request's epoch is not the current one.",

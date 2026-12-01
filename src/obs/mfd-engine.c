@@ -9938,13 +9938,21 @@ static bool import_config_file_impl(struct mfd_engine *eng, const char *filepath
 		if (!user_file || obs_data_get_bool(data, "layout_chosen")) {
 			eng->layout_chosen = obs_data_get_bool(data, "layout_chosen");
 		}
-	} else if (prof && prof[0] != '\0' && strcmp(prof, MFD_DEFAULT_PROFILE_NAME) != 0 &&
-		   strcmp(prof, "generic") != 0 && dev && dev[0] != '\0') {
+	} else {
 		/* settings from before this key (1.5.1 and older): a layout for a desk other than the default one (Generic
 		 * names no desk) counts as picked only when it is not the one the saved port would have detected by itself.
-		 * Auto-Detect (no saved port) leaves it unpicked. */
+		 * Auto-Detect (no saved port) and a layout this version does not know leave it unpicked. Layouts are
+		 * compared by what they are, not by how the file spells them. The plugin's own file sets it either way; a
+		 * file the user imports only ever adds a choice. */
 		const struct mfd_controller_profile_def *def = mfd_profile_find_by_slug(prof);
-		if (def && def->id != mfd_profile_match_device_name(dev)) {
+		const struct mfd_controller_profile_def *default_def =
+			mfd_profile_find_by_slug(MFD_DEFAULT_PROFILE_NAME);
+		const bool inferred = def && dev && dev[0] != '\0' && def->id != MFD_PROFILE_GENERIC &&
+				      (!default_def || def->id != default_def->id) &&
+				      def->id != mfd_profile_match_device_name(dev);
+		if (!user_file) {
+			eng->layout_chosen = inferred;
+		} else if (inferred) {
 			eng->layout_chosen = true;
 		}
 	}

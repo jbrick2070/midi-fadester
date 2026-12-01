@@ -297,7 +297,11 @@ foreach(
     "exit|g_tbar_desk.close()|collection change and exit"
     "ops|mfd_vendor_set_tbar_ops(&g_tbar_ops)|module load"
     "disabled|midi_throw_left_to_operator_on_ui_thread(epoch)|a disabled slider on the MIDI path"
-    "set-release|if (do_set && do_release && (g_tbar_slider.isNull()|the release after a set"
+    "set-release|if (do_set && (g_tbar_slider.isNull()|the release after a set"
+    "host-names|host_names_forgotten,|the T-bar host"
+    "host-fenced|host_job_fenced_out,|the T-bar host"
+    "find-drivable|return !g_job_slider.isNull() && mfd_tbar_slider_drivable(g_job_slider.data())|the slider rule in a job"
+    "still-drivable|mfd_tbar_slider_drivable(slider)|the slider rule in a job"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)

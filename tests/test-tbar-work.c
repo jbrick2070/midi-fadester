@@ -50,6 +50,7 @@ enum listener_kind {
 	L_SWAP_START,  /* another transition is started and put on output 0 (a replacement on another source) */
 	L_NESTED,      /* a listener ends the record and runs an event loop: a read and a move run inside the call */
 	L_FENCE,       /* the list of used names starts over (on the door) while the job is in its call */
+	L_NESTED_READ, /* only a read runs inside the call: the record stays open */
 };
 
 struct stub {
@@ -324,6 +325,14 @@ static void maybe_listener(struct stub *s, bool emits_event)
 	case L_FENCE:
 		s->fenced_out = true;
 		break;
+	case L_NESTED_READ: {
+		struct mfd_tbar_request rq;
+		memset(&rq, 0, sizeof(rq));
+		rq.kind = MFD_TBAR_READ;
+		memset(&s->nested_read, 0, sizeof(s->nested_read));
+		mfd_tbar_work(&s->host, &s->rec, &rq, &s->nested_read);
+		break;
+	}
 	default:
 		break;
 	}
@@ -1278,6 +1287,22 @@ static int test_no_start_over_inside_a_job(void)
 	REQUIRE(g.rec.work_depth == 0);
 	/* run alone afterwards, a read does start it over */
 	REQUIRE(do_read().epoch_raised && g.names_forgotten == 1 && !g.rec.used_full);
+
+	/* only a read runs inside a call that changes no slider value (a first move's corrective position, OBS having
+	 * swapped in a scene's transition): nothing else marks the move foreign, so only the rule that whatever a nested
+	 * job did is foreign to the outer one makes it unconfirmed; without it the nested read would have cleared the
+	 * outer flags and the throw would open (the door itself answers such a job tbar_busy without running it; this is
+	 * the work's own defence) */
+	reset();
+	g.swap_on_start = true;
+	g.listener = L_NESTED_READ;
+	g.listener_at = 2; /* 1: the write, 2: the corrective position */
+	a = do_move(T1, 0, 300);
+	REQUIRE(g.nested_read.status == MFD_TBAR_OK && g.set_pos_calls == 1 && g.rec.work_depth == 0);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open);
+	reset(); /* the same move with nothing inside the call opens the throw */
+	g.swap_on_start = true;
+	REQUIRE(do_move(T1, 0, 300).status == MFD_TBAR_OK && g.rec.open);
 
 	/* the door started the list over while the job was in a call (its epoch fenced out): no further call */
 	reset();

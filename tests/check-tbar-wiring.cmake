@@ -75,13 +75,13 @@ require_in_order(
   "g_tbar_slider->setValue(pos_1024);"
   "obs_frontend_release_tbar();"
 )
-# obs_frontend_set_tbar_position tells other plugins at once: a set-and-release looks at the slider again before the
-# release (Codex round 2 on c348cf5)
+# obs_frontend_set_tbar_position tells other plugins at once: after any set the slider is looked at again, before a
+# release (Codex round 2 on c348cf5, agy round 3)
 require_in_order(
   "the release after a set"
   "${_exec}"
   "obs_frontend_set_tbar_position(pos_1024);"
-  "if (do_set && do_release && (g_tbar_slider.isNull() || !mfd_tbar_slider_drivable(g_tbar_slider.data()))) {"
+  "if (do_set && (g_tbar_slider.isNull() || !mfd_tbar_slider_drivable(g_tbar_slider.data()))) {"
   "midi_throw_left_to_operator_on_ui_thread(epoch);"
   "return;"
   "obs_frontend_release_tbar();"
@@ -110,6 +110,25 @@ if(NOT _left_writes EQUAL -1 OR NOT _left_releases EQUAL -1)
     "${_faults}\n  a disabled slider on the MIDI path: the throw left to the operator must not write or release"
   )
 endif()
+
+# The T-bar host hands the work the list-start-over and the fence-out hooks, and the slider rule's "enabled" part is
+# applied in a job (round 3)
+function_body("static const mfd_tbar_host *tbar_host(void)" _host)
+require_in_order("the T-bar host" "${_host}" "host_first_watch_no_start," "host_names_forgotten," "host_job_fenced_out,")
+function_body("static bool host_slider_find(void *)" _find)
+require_in_order(
+  "the slider rule in a job"
+  "${_find}"
+  "mfd_tbar_find_slider(main_win)"
+  "return !g_job_slider.isNull() && mfd_tbar_slider_drivable(g_job_slider.data())"
+)
+function_body("static bool host_slider_still_ok(void *)" _still)
+require_in_order(
+  "the slider rule in a job"
+  "${_still}"
+  "mfd_tbar_slider_shape_passes(slider, g_main_win.data())"
+  "mfd_tbar_slider_drivable(slider)"
+)
 
 function_body("static void connect_record_signals(QSlider *slider)" _conn)
 require_in_order(
