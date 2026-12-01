@@ -16,6 +16,7 @@ Midi Fadester registers an obs-websocket 5 vendor API. Call it with `CallVendorR
 | `reset_fx` | Clean / All FX Off, instant or over a timed ramp. |
 | `mix_reply` | Accepts a shared mix provider's reply only while its matching request UUID is pending. The response includes `accepted`. |
 | `presence` | A controller app says it is connected to OBS, so the Fadester Desk dock can say "Stream Deck connected". See [Presence](#presence). |
+| `tbar_read`, `tbar_move`, `tbar_release` | OBS's Studio Mode T-bar for Fadester's apps: read it, move it, let go of it at Program or back at Preview. See [The T-bar](#the-t-bar). |
 | `fill_from_scene` | Fills empty channel faders 1–8 from a scene's video sources (`scene`, Program when left out), bottom first, as strips that follow the scene in Program; `all: true` also refills the *Show or hide a layer* strips. Returns `scene`, `filled` and `status` (`ok`, `no_empty_strips`, `no_video_layers`), or `scene_not_found`. |
 
 | Event | When |
@@ -57,5 +58,39 @@ Fadester for OBS (in the Stream Deck app or OpenDeck) and Fadester Companion tel
 - `version` (optional): the sender's version, a string (checked, not stored).
 - `ttlMs` (optional): how long this hello counts, in milliseconds. Clamped to 3000–30000; 10000 when left out.
 - The sender calls it **at least every `ttlMs / 2`** while it is connected to OBS (Fadester's own apps send every 5 s with `ttlMs` 20000, so one or two late hellos do not make them lapse), starting right after it connects. Nothing is needed when it disconnects: the app counts as present until `ttlMs` after its last hello, so the dock may keep showing an app for up to `ttlMs` after it quits.
-- The reply is `{ "ok": true, "app": "...", "ttlMs": <as clamped> }`; the sender needs nothing from it. A bad request gets `"ok": false` with `error`, `comment` (the same sentence) and `error_code`: `invalid_app`, `invalid_version` or `invalid_parameter` (a `ttlMs` that is not a number).
+- The reply is `{ "ok": true, "app": "...", "ttlMs": <as clamped>, "version": "<Midi Fadester's version>", "instance": "<one id per OBS run>" }`, plus `"tbar": 1` when the T-bar requests are registered (see [The T-bar](#the-t-bar)); the sender needs nothing else from it. A bad request gets `"ok": false` with `error`, `comment` (the same sentence) and `error_code`: `invalid_app`, `invalid_version` or `invalid_parameter` (a `ttlMs` that is not a number).
 - Presence is about the app, not hardware: a Stream Deck app with no device plugged in still says hello. Midi Fadester 1.5.1 and older do not know the request, so obs-websocket answers it with a failed status; senders ignore that.
+
+## The T-bar
+
+Three requests let Fadester for OBS and Fadester Companion work OBS's Studio Mode T-bar from inside OBS, where Midi Fadester can see every way a throw ends. They are registered only from 1.6.0 on, and `presence` says `"tbar": 1` when they are.
+
+Positions are whole slider ticks, 0 to 1023, as OBS's slider has them. Numbers must be whole (`5` or `5.0`, not `5.5`). A throw is named by the app that starts it: `throw` is a string of 1 to 64 characters, such as a UUID.
+
+| Request | Parameters | Does |
+|---|---|---|
+| `tbar_read` | `fence` (optional, `true` or `false`) | Reads the T-bar. With `fence: true` it first raises the epoch. The reply adds `tick` and `max`. |
+| `tbar_move` | `epoch`, `throw`, `from` 0–1023, `to` 1–1023 (not equal to `from`) | Moves the slider from `from` to `to`, as a hand would. From 0 it starts the transition and opens the throw under that name. |
+| `tbar_release` | `epoch`, `throw`, `from` 1–1023, `end`: `"take"` or `"cancel"` | Puts the slider at that end and lets go, as a hand would: `take` at 1023 (the transition finishes, Preview goes to Program), `cancel` at 1 (Program stays as it was). The reply's `tick` is where OBS left the slider (0). |
+
+Every answer has `ok` and `epoch`, the fence counter. An answer worked out in OBS has `throw` (the name of the throw Midi Fadester has open, or `""`), `active` (whether the transition on OBS's output 0 is running) and `cursor` (how far it is, 0 to 1), and `tick` when it moved or read the slider.
+
+- **The epoch.** One counter for the OBS run. A move or release names the epoch of the app's latest read; if a fenced read has raised it since, the request is refused (`tbar_stale`) before it can act. A fenced read answered `ok` proves that nothing the app sent before it can still move the T-bar.
+- **The throw.** Midi Fadester keeps the throw that is open and its name. A move from 0 opens a new one. A move from above 0, and every release, must name the open throw, or it is refused (`tbar_no_throw`); a move from above 0 while no throw is open and a transition is running (someone dragged the T-bar) opens one under the name it gives. The throw ends the moment anything else touches the slider or the transition: a hand on the slider, Midi Fadester's own MIDI T-bar, another transition, Studio Mode, a scene collection change, OBS closing.
+- Refused requests write nothing. An app that gets `tbar_moved` or `tbar_no_throw` lets go: the T-bar is someone else's.
+
+| `error_code` | Meaning | Written? |
+|---|---|---|
+| `tbar_moved` | The slider is not at `from`; `actual` says where it is | no |
+| `tbar_no_throw` | No throw of that name is open | no |
+| `tbar_no_studio_mode` | Studio Mode is off | no |
+| `tbar_no_slider` | Studio Mode is on, and OBS's T-bar slider was not recognised | no |
+| `tbar_busy` | Another transition, or a MIDI throw, is under way, or OBS is changing scene collection | no |
+| `tbar_no_start` | A move from 0 where Preview and Program show the same scene, or OBS did not start the transition (put back) | no |
+| `tbar_stale` | `epoch` is not the current one | no |
+| `tbar_timeout` | OBS did not take the request within 150 ms | no |
+| `shutting_down` | OBS is closing | no |
+| `missing_parameter`, `invalid_parameter` | A parameter is missing or not valid; the comment names it | no |
+| `tbar_unconfirmed` | The slider was written and the request did not end cleanly (another plugin acted from inside OBS's T-bar code, OBS took more than 300 ms more, or OBS began to close) | maybe |
+
+After `tbar_unconfirmed`, an app sends a fenced read before anything else.

@@ -98,6 +98,24 @@ midi_fadester_add_test(test-tbar-logic test-tbar-logic.c "${_core}/tbar-logic.c"
 midi_fadester_add_test(test-vj-pads test-vj-pads.c "${_core}/vj-pads.c")
 midi_fadester_add_test(test-presence test-presence.c "${_core}/presence.c" "${_core}/help-url.c")
 midi_fadester_add_test(test-call-gate test-call-gate.c "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c")
+# OBS's T-bar for Fadester's apps (T-bar design v7): the parameters and the fence, the work on OBS's thread against a
+# stand-in, the door and its jobs, and the slider rule against Qt widgets of the test's own
+midi_fadester_add_test(test-tbar-client test-tbar-client.c "${_core}/tbar-client.c")
+midi_fadester_add_test(test-tbar-work test-tbar-work.c "${_core}/tbar-work.c" "${_core}/tbar-client.c")
+midi_fadester_add_test(
+  test-tbar-jobs
+  test-tbar-jobs.cpp
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar-jobs.cpp"
+  "${_core}/tbar-work.c"
+  "${_core}/tbar-client.c"
+)
+target_compile_definitions(test-tbar-jobs PRIVATE MFD_ENGINE_TEST_HOOKS)
+add_executable(test-tbar-slider test-tbar-slider.cpp "${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar-slider.cpp")
+set_target_properties(test-tbar-slider PROPERTIES AUTOMOC ON)
+target_include_directories(test-tbar-slider PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(test-tbar-slider PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+add_test(NAME test-tbar-slider COMMAND test-tbar-slider)
+set_tests_properties(test-tbar-slider PROPERTIES ENVIRONMENT_MODIFICATION "${_ui_test_environment}")
 midi_fadester_add_test(test-desk-hotkeys test-desk-hotkeys.c "${_core}/desk-hotkeys.c" "${_core}/mfd-text.c")
 target_compile_definitions(test-desk-hotkeys PRIVATE "MFD_TEST_LOCALE_DIR=\"${CMAKE_SOURCE_DIR}/data/locale\"")
 # Fadester Help from the filters: the suite's shared language vectors, the topic URL, the opener hook and the fade
@@ -179,6 +197,7 @@ add_executable(
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
   "${_core}/help-url.c"
+  "${_core}/tbar-client.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-module-pin.c"
 )
@@ -230,6 +249,7 @@ add_executable(
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
   "${_core}/help-url.c"
+  "${_core}/tbar-client.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-module-pin.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-hotkeys.cpp"

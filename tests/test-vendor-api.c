@@ -7,6 +7,7 @@
 #include "core/apc40-palette.h"
 #include "obs/mfd-vendor-api.h"
 #include "obs/mfd-blackout.h"
+#include "obs/mfd-module-pin.h"
 #include "core/mixer-math.h"
 #include "core/tbar-logic.h"
 #include "core/mfd-text.h"
@@ -4467,6 +4468,189 @@ static int test_presence_request(void)
 	return 0;
 }
 
+/* ---- The T-bar requests (T-bar design v7; checklist M1, M2, M3, M5) ----
+ * The vendor file calls the T-bar only through the functions obs/mfd-tbar.cpp registers: here a stand-in for them,
+ * and the test links without Qt. */
+static int g_stub_tbar_calls = 0;
+static int g_stub_tbar_closes = 0;
+static struct mfd_tbar_request g_stub_tbar_last;
+static struct mfd_tbar_answer g_stub_tbar_answer;
+
+static void stub_tbar_call(const struct mfd_tbar_request *req, struct mfd_tbar_answer *a)
+{
+	++g_stub_tbar_calls;
+	g_stub_tbar_last = *req;
+	*a = g_stub_tbar_answer;
+}
+static void stub_tbar_close(void)
+{
+	++g_stub_tbar_closes;
+}
+static uint64_t stub_tbar_epoch(void)
+{
+	return 41U;
+}
+static const struct mfd_vendor_tbar_ops g_stub_tbar_ops = {stub_tbar_call, stub_tbar_call, stub_tbar_call,
+							   stub_tbar_close, stub_tbar_epoch};
+
+static obs_data_t *tbar_call(void (*handler)(obs_data_t *, obs_data_t *, void *), const char *json)
+{
+	obs_data_t *req = obs_data_create_from_json(json);
+	obs_data_t *resp = obs_data_create();
+	handler(req, resp, NULL);
+	obs_data_release(req);
+	return resp;
+}
+
+static int test_tbar_requests(void)
+{
+	struct mfd_engine *eng = calloc(1U, sizeof(*eng));
+	REQUIRE(eng != NULL);
+	REQUIRE(mfd_engine_init_mutex(eng));
+	obs_data_t *r = NULL;
+
+	/* M2: no functions registered -> no "tbar"; M1: no pin -> no "tbar" either */
+	mfd_vendor_set_tbar_ops(NULL);
+	REQUIRE(!mfd_vendor_tbar_prepare_for_test());
+	REQUIRE(presence_call(eng, "{\"app\":\"companion\"}", &r) == 0);
+	REQUIRE(obs_data_get_bool(r, "ok") && !obs_data_has_user_value(r, "tbar"));
+	/* M3: version and instance are there anyway */
+	REQUIRE(strcmp(obs_data_get_string(r, "version"), PLUGIN_VERSION) == 0);
+	const size_t instance_len = strlen(obs_data_get_string(r, "instance"));
+	REQUIRE(instance_len >= 1U && instance_len <= 64U);
+	char instance[80];
+	snprintf(instance, sizeof(instance), "%s", obs_data_get_string(r, "instance"));
+	obs_data_release(r);
+
+	mfd_vendor_set_tbar_ops(&g_stub_tbar_ops);
+	mfd_pin_force_failure_for_test(true);
+	REQUIRE(!mfd_vendor_tbar_prepare_for_test());
+	REQUIRE(presence_call(eng, "{\"app\":\"streamdeck\"}", &r) == 0);
+	REQUIRE(obs_data_get_bool(r, "ok") && !obs_data_has_user_value(r, "tbar"));
+	obs_data_release(r);
+	mfd_pin_force_failure_for_test(false);
+
+	/* M1-M3: pin, functions and instance -> "tbar": 1; the instance stays the same for the OBS run */
+	REQUIRE(mfd_vendor_tbar_prepare_for_test());
+	REQUIRE(presence_call(eng, "{\"app\":\"streamdeck\"}", &r) == 0);
+	REQUIRE(obs_data_get_int(r, "tbar") == 1);
+	REQUIRE(strcmp(obs_data_get_string(r, "instance"), instance) == 0);
+	REQUIRE(strcmp(obs_data_get_string(r, "version"), PLUGIN_VERSION) == 0);
+	obs_data_release(r);
+
+	/* the parameters are checked here; a bad one never reaches the T-bar functions, and the answer has the epoch */
+	g_stub_tbar_calls = 0;
+	r = tbar_call(mfd_vendor_handle_tbar_move, "{\"epoch\":3,\"throw\":\"t1\",\"from\":0,\"to\":0}");
+	REQUIRE(!obs_data_get_bool(r, "ok") && strcmp(obs_data_get_string(r, "error_code"), "invalid_parameter") == 0);
+	REQUIRE(obs_data_get_int(r, "epoch") == 41 && g_stub_tbar_calls == 0);
+	REQUIRE(strstr(obs_data_get_string(r, "comment"), "'to'") != NULL);
+	obs_data_release(r);
+	r = tbar_call(mfd_vendor_handle_tbar_move, "{\"epoch\":3,\"throw\":\"t1\",\"from\":0,\"to\":10.5}");
+	REQUIRE(strcmp(obs_data_get_string(r, "error_code"), "invalid_parameter") == 0 && g_stub_tbar_calls == 0);
+	obs_data_release(r);
+	r = tbar_call(mfd_vendor_handle_tbar_release, "{\"epoch\":3,\"throw\":\"t1\",\"from\":5}");
+	REQUIRE(strcmp(obs_data_get_string(r, "error_code"), "missing_parameter") == 0 && g_stub_tbar_calls == 0);
+	obs_data_release(r);
+	r = tbar_call(mfd_vendor_handle_tbar_release, "{\"epoch\":3,\"throw\":\"t1\",\"from\":5,\"end\":\"Take\"}");
+	REQUIRE(strcmp(obs_data_get_string(r, "error_code"), "invalid_parameter") == 0 && g_stub_tbar_calls == 0);
+	obs_data_release(r);
+	r = tbar_call(mfd_vendor_handle_tbar_read, "{\"fence\":\"yes\"}");
+	REQUIRE(strcmp(obs_data_get_string(r, "error_code"), "invalid_parameter") == 0 && g_stub_tbar_calls == 0);
+	obs_data_release(r);
+	char long_name[80];
+	memset(long_name, 'x', 65);
+	long_name[65] = '\0';
+	char json[200];
+	snprintf(json, sizeof(json), "{\"epoch\":3,\"throw\":\"%s\",\"from\":0,\"to\":10}", long_name);
+	r = tbar_call(mfd_vendor_handle_tbar_move, json);
+	REQUIRE(strcmp(obs_data_get_string(r, "error_code"), "invalid_parameter") == 0 && g_stub_tbar_calls == 0);
+	obs_data_release(r);
+
+	/* a good request goes through, whole doubles included, and the answer is written as the functions gave it */
+	memset(&g_stub_tbar_answer, 0, sizeof(g_stub_tbar_answer));
+	g_stub_tbar_answer.status = MFD_TBAR_OK;
+	g_stub_tbar_answer.epoch = 9;
+	g_stub_tbar_answer.has_state = true;
+	snprintf(g_stub_tbar_answer.throw_name, sizeof(g_stub_tbar_answer.throw_name), "t1");
+	g_stub_tbar_answer.active = true;
+	g_stub_tbar_answer.cursor = 0.25f;
+	g_stub_tbar_answer.has_tick = true;
+	g_stub_tbar_answer.tick = 256;
+	r = tbar_call(mfd_vendor_handle_tbar_move, "{\"epoch\":9.0,\"throw\":\"t1\",\"from\":0,\"to\":256}");
+	REQUIRE(g_stub_tbar_calls == 1 && g_stub_tbar_last.kind == MFD_TBAR_MOVE && g_stub_tbar_last.epoch == 9U);
+	REQUIRE(g_stub_tbar_last.from == 0 && g_stub_tbar_last.to == 256 &&
+		strcmp(g_stub_tbar_last.throw_name, "t1") == 0);
+	REQUIRE(obs_data_get_bool(r, "ok") && obs_data_get_int(r, "epoch") == 9 && obs_data_get_int(r, "tick") == 256);
+	REQUIRE(strcmp(obs_data_get_string(r, "throw"), "t1") == 0 && obs_data_get_bool(r, "active"));
+	REQUIRE(fabs(obs_data_get_double(r, "cursor") - 0.25) < 1e-6 && !obs_data_has_user_value(r, "error_code"));
+	obs_data_release(r);
+
+	g_stub_tbar_answer.max = 1023;
+	r = tbar_call(mfd_vendor_handle_tbar_read, "{\"fence\":true}");
+	REQUIRE(g_stub_tbar_calls == 2 && g_stub_tbar_last.kind == MFD_TBAR_READ && g_stub_tbar_last.fence);
+	REQUIRE(obs_data_get_int(r, "max") == 1023);
+	obs_data_release(r);
+
+	memset(&g_stub_tbar_answer, 0, sizeof(g_stub_tbar_answer));
+	g_stub_tbar_answer.status = MFD_TBAR_MOVED;
+	g_stub_tbar_answer.epoch = 9;
+	g_stub_tbar_answer.has_state = true;
+	g_stub_tbar_answer.has_actual = true;
+	g_stub_tbar_answer.actual = 300;
+	r = tbar_call(mfd_vendor_handle_tbar_release, "{\"epoch\":9,\"throw\":\"t1\",\"from\":301,\"end\":\"cancel\"}");
+	REQUIRE(g_stub_tbar_last.kind == MFD_TBAR_RELEASE && g_stub_tbar_last.end == MFD_TBAR_END_CANCEL);
+	REQUIRE(!obs_data_get_bool(r, "ok") && strcmp(obs_data_get_string(r, "error_code"), "tbar_moved") == 0);
+	REQUIRE(obs_data_get_int(r, "actual") == 300 && strcmp(obs_data_get_string(r, "throw"), "") == 0);
+	REQUIRE(!obs_data_has_user_value(r, "tick"));
+	obs_data_release(r);
+
+	/* M5: at the closed gate the registered callbacks answer shutting_down themselves and touch nothing else */
+	mfd_vendor_api_shutdown(eng);
+	REQUIRE(g_stub_tbar_closes == 1); /* a waiting T-bar call is woken before shutdown waits for the gate */
+	const char *names[] = {"tbar_read", "tbar_move", "tbar_release"};
+	for (size_t i = 0; i < 3U; ++i) {
+		mfd_vendor_request_fn cb = mfd_vendor_tbar_callback_for_test(names[i]);
+		REQUIRE(cb != NULL);
+		g_stub_tbar_calls = 0;
+		obs_data_t *req = obs_data_create_from_json("{\"epoch\":9,\"throw\":\"t1\",\"from\":0,\"to\":5}");
+		obs_data_t *resp = obs_data_create();
+		cb(req, resp, (void *)(uintptr_t)0xDEADBEEF); /* priv_data is not touched */
+		REQUIRE(!obs_data_get_bool(resp, "ok") && obs_data_has_user_value(resp, "ok"));
+		REQUIRE(strcmp(obs_data_get_string(resp, "error_code"), "shutting_down") == 0);
+		REQUIRE(!obs_data_has_user_value(resp, "epoch") && g_stub_tbar_calls == 0);
+		obs_data_release(req);
+		obs_data_release(resp);
+	}
+	/* presence after shutdown advertises nothing */
+	REQUIRE(presence_call(eng, "{\"app\":\"streamdeck\"}", &r) == 0);
+	REQUIRE(!obs_data_has_user_value(r, "tbar"));
+	obs_data_release(r);
+
+	/* opened again (as registering does): the callbacks reach the functions */
+	mfd_bridge_register_with_handlers(NULL, NULL, eng);
+	memset(&g_stub_tbar_answer, 0, sizeof(g_stub_tbar_answer));
+	g_stub_tbar_answer.status = MFD_TBAR_OK;
+	mfd_vendor_request_fn cb = mfd_vendor_tbar_callback_for_test("tbar_read");
+	obs_data_t *req = obs_data_create();
+	obs_data_t *resp = obs_data_create();
+	g_stub_tbar_calls = 0;
+	cb(req, resp, eng);
+	REQUIRE(obs_data_get_bool(resp, "ok") && g_stub_tbar_calls == 1);
+	obs_data_release(req);
+	obs_data_release(resp);
+	REQUIRE(mfd_vendor_tbar_callback_for_test("tbar_other") == NULL);
+
+	mfd_vendor_set_tbar_ops(NULL);
+	REQUIRE(!mfd_vendor_tbar_prepare_for_test());
+	r = tbar_call(mfd_vendor_handle_tbar_read, "{}"); /* no functions: shutting_down, nothing else */
+	REQUIRE(strcmp(obs_data_get_string(r, "error_code"), "shutting_down") == 0);
+	obs_data_release(r);
+
+	mfd_engine_destroy_mutex(eng);
+	free(eng);
+	return 0;
+}
+
 int main(void)
 {
 	obs_module_lookup = text_lookup_create(MFD_TEST_LOCALE_FILE);
@@ -4474,6 +4658,7 @@ int main(void)
 	mfd_text_set_lookup(test_locale_text);
 	REQUIRE(strcmp(mfd_text("PluginDisplayName", "missing"), "Midi Fadester") == 0);
 	REQUIRE(test_presence_request() == 0);
+	REQUIRE(test_tbar_requests() == 0);
 	REQUIRE(test_midi_expectation_persistence() == 0);
 	REQUIRE(test_config_abort_and_movement_errors() == 0);
 	REQUIRE(test_vj_speed_events() == 0);

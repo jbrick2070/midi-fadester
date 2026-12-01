@@ -1,0 +1,441 @@
+/*
+ * Midi Fadester — test-tbar-jobs
+ * Copyright (C) 2026 Jeffrey A. Brick
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * The door of the T-bar requests (T-bar design v7, 3.1 and 3.2; checklist M6-M10). A thread of the test's own stands
+ * in for OBS's thread: it runs posted jobs in order, and can hold them back or drop them. The door's step is one step
+ * under its mutex (closed, fence, stale, post); a job not started in time is given up and never runs; a started job
+ * that does not end in time is unconfirmed; close() wakes every waiter and never waits for a started job; a job is
+ * freed by whoever lets go of it last; and a move racing a fenced read is refused or posted first.
+ */
+
+#include "obs/mfd-tbar-jobs.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <thread>
+#include <vector>
+
+#define REQUIRE(cond)                                                                        \
+	do {                                                                                 \
+		if (!(cond)) {                                                               \
+			std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+			return 1;                                                            \
+		}                                                                            \
+	} while (0)
+
+using namespace std::chrono;
+using ms = std::chrono::milliseconds;
+
+/* OBS's thread, for the test */
+class FakeUiThread {
+public:
+	FakeUiThread() : thread_([this]() { loop(); }) {}
+	~FakeUiThread()
+	{
+		{
+			std::lock_guard<std::mutex> lock(m_);
+			stop_ = true;
+			cv_.notify_all();
+		}
+		thread_.join();
+	}
+	bool post(std::function<void()> fn)
+	{
+		std::lock_guard<std::mutex> lock(m_);
+		if (refuse_) {
+			return false;
+		}
+		q_.push_back(std::move(fn));
+		cv_.notify_all();
+		return true;
+	}
+	void hold(bool h)
+	{
+		std::lock_guard<std::mutex> lock(m_);
+		hold_ = h;
+		cv_.notify_all();
+	}
+	void refuse(bool r)
+	{
+		std::lock_guard<std::mutex> lock(m_);
+		refuse_ = r;
+	}
+	/* Qt drops the events of a receiver that is deleted: the functors go without running */
+	void drop_all()
+	{
+		std::deque<std::function<void()>> gone;
+		std::lock_guard<std::mutex> lock(m_);
+		gone.swap(q_);
+	}
+	size_t queued()
+	{
+		std::lock_guard<std::mutex> lock(m_);
+		return q_.size();
+	}
+	void drain()
+	{
+		for (;;) {
+			{
+				std::lock_guard<std::mutex> lock(m_);
+				if (q_.empty() && !busy_) {
+					return;
+				}
+			}
+			std::this_thread::yield();
+		}
+	}
+
+private:
+	void loop()
+	{
+		std::unique_lock<std::mutex> lock(m_);
+		for (;;) {
+			cv_.wait(lock, [this]() { return stop_ || (!hold_ && !q_.empty()); });
+			if (stop_) {
+				return;
+			}
+			auto fn = std::move(q_.front());
+			q_.pop_front();
+			busy_ = true;
+			lock.unlock();
+			fn();
+			fn = nullptr;
+			lock.lock();
+			busy_ = false;
+		}
+	}
+	std::mutex m_;
+	std::condition_variable cv_;
+	std::deque<std::function<void()>> q_;
+	bool hold_ = false, stop_ = false, refuse_ = false, busy_ = false;
+	std::thread thread_;
+};
+
+static mfd::TbarDesk::Post poster(FakeUiThread &ui)
+{
+	return [&ui](std::function<void()> fn) {
+		return ui.post(std::move(fn));
+	};
+}
+
+static mfd_tbar_request read_req(bool fence)
+{
+	mfd_tbar_request r;
+	std::memset(&r, 0, sizeof(r));
+	r.kind = MFD_TBAR_READ;
+	r.fence = fence;
+	return r;
+}
+
+static mfd_tbar_request move_req(uint64_t epoch)
+{
+	mfd_tbar_request r;
+	std::memset(&r, 0, sizeof(r));
+	r.kind = MFD_TBAR_MOVE;
+	r.epoch = epoch;
+	r.from = 0;
+	r.to = 10;
+	std::snprintf(r.throw_name, sizeof(r.throw_name), "t");
+	return r;
+}
+
+static const ms kStart(150);
+static const ms kDone(300);
+
+static mfd::TbarDesk::Work ok_work(std::atomic<int> *ran = nullptr)
+{
+	return [ran](mfd_tbar_answer &a) {
+		a.status = MFD_TBAR_OK;
+		a.has_tick = true;
+		a.tick = 7;
+		if (ran) {
+			ran->fetch_add(1);
+		}
+	};
+}
+
+/* A job runs on OBS's thread and its answer comes back with the epoch */
+static int test_plain_call()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	std::atomic<int> ran{0};
+	mfd_tbar_answer a;
+	desk.call(read_req(false), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.tick == 7 && a.epoch == 1 && ran.load() == 1);
+	desk.call(read_req(true), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2);
+	desk.call(move_req(2), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2 && ran.load() == 3);
+	desk.close();
+	return 0;
+}
+
+/* M6: closed, stale and a failed post are answered at the door, and nothing is posted */
+static int test_door_step()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	std::atomic<int> ran{0};
+	mfd_tbar_answer a;
+	desk.call(read_req(false), ok_work(&ran), a, kStart, kDone); /* never opened */
+	REQUIRE(a.status == MFD_TBAR_SHUTTING_DOWN && ui.queued() == 0);
+	desk.open(poster(ui));
+	desk.call(move_req(5), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_STALE && a.epoch == 1 && ui.queued() == 0 && ran.load() == 0);
+	ui.refuse(true); /* the receiver is gone */
+	desk.call(move_req(1), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_SHUTTING_DOWN && ran.load() == 0);
+	ui.refuse(false);
+	desk.close();
+	desk.call(read_req(true), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_SHUTTING_DOWN && desk.epoch() == 1); /* closed: the fence is not raised */
+	REQUIRE(ran.load() == 0);
+	return 0;
+}
+
+/* M7: not started in time -> tbar_timeout, and the job never runs; started and not done in time -> unconfirmed */
+static int test_time_limits()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	std::atomic<int> ran{0};
+	mfd_tbar_answer a;
+	ui.hold(true);
+	const auto t0 = steady_clock::now();
+	desk.call(move_req(1), ok_work(&ran), a, kStart, kDone);
+	const auto waited = duration_cast<ms>(steady_clock::now() - t0).count();
+	REQUIRE(a.status == MFD_TBAR_TIMEOUT && waited >= 140 && waited < 1000);
+	ui.hold(false);
+	ui.drain();
+	REQUIRE(ran.load() == 0 && desk.jobs_dropped() == 1 && desk.jobs_run() == 0);
+
+	std::atomic<bool> release{false};
+	const auto t1 = steady_clock::now();
+	desk.call(
+		move_req(1),
+		[&](mfd_tbar_answer &ans) {
+			while (!release.load()) {
+				std::this_thread::yield();
+			}
+			ans.status = MFD_TBAR_OK;
+		},
+		a, kStart, kDone);
+	const auto waited2 = duration_cast<ms>(steady_clock::now() - t1).count();
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && waited2 >= 290 && waited2 < 1500);
+	release.store(true);
+	ui.drain();
+	REQUIRE(desk.jobs_run() == 1);
+	desk.close();
+	return 0;
+}
+
+/* M8: close wakes every waiter; a waiter whose job started does not wait for it */
+static int test_close_wakes()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	mfd_tbar_answer a;
+	std::atomic<int> ran{0};
+
+	/* waiting for the start */
+	ui.hold(true);
+	std::thread closer([&]() {
+		std::this_thread::sleep_for(ms(30));
+		desk.close();
+	});
+	auto t0 = steady_clock::now();
+	desk.call(move_req(1), ok_work(&ran), a, ms(5000), ms(5000));
+	auto waited = duration_cast<ms>(steady_clock::now() - t0).count();
+	closer.join();
+	REQUIRE(a.status == MFD_TBAR_SHUTTING_DOWN && waited < 1000);
+	ui.hold(false);
+	ui.drain();
+	REQUIRE(ran.load() == 0); /* posted before the close, never run after it */
+
+	/* waiting for a started job that does not end */
+	desk.open(poster(ui));
+	std::atomic<bool> started{false}, release{false};
+	std::thread closer2([&]() {
+		while (!started.load()) {
+			std::this_thread::yield();
+		}
+		desk.close();
+	});
+	t0 = steady_clock::now();
+	desk.call(
+		move_req(1),
+		[&](mfd_tbar_answer &ans) {
+			started.store(true);
+			while (!release.load()) {
+				std::this_thread::yield();
+			}
+			ans.status = MFD_TBAR_OK;
+		},
+		a, ms(5000), ms(5000));
+	waited = duration_cast<ms>(steady_clock::now() - t0).count();
+	closer2.join();
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && waited < 1000);
+	release.store(true);
+	ui.drain();
+	return 0;
+}
+
+/* M9: opened again after a close it works, the epoch keeps counting; a job the receiver drops is freed */
+static int test_reopen_and_free()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	mfd_tbar_answer a;
+	desk.open(poster(ui));
+	desk.call(read_req(true), ok_work(), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2);
+	desk.close();
+	desk.open(poster(ui));
+	desk.call(read_req(true), ok_work(), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 3);
+
+	auto sentinel = std::make_shared<int>(1);
+	ui.hold(true);
+	desk.call(
+		move_req(3), [sentinel](mfd_tbar_answer &ans) { ans.status = MFD_TBAR_OK; }, a, ms(20), kDone);
+	REQUIRE(a.status == MFD_TBAR_TIMEOUT && sentinel.use_count() == 2); /* the queued job holds it */
+	desk.close();
+	ui.drop_all(); /* the receiver deleted */
+	REQUIRE(sentinel.use_count() == 1);
+	ui.hold(false);
+	return 0;
+}
+
+/* M10: a move racing a fenced read is refused (stale) or was posted first. All jobs run in post order; the k-th fenced
+ * read in that order makes the epoch 1 + k, so every move that ran must carry exactly the epoch of the fences before
+ * it. */
+static int test_fence_races()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	std::mutex log_m;
+	std::vector<std::pair<bool, uint64_t>> ran; /* (fence, epoch the move named) in run order */
+	std::atomic<int> stale{0}, moved{0};
+	const int rounds = 400;
+
+	std::thread mover([&]() {
+		for (int i = 0; i < rounds; ++i) {
+			const mfd_tbar_request r = move_req(desk.epoch());
+			mfd_tbar_answer a;
+			desk.call(
+				r,
+				[&, r](mfd_tbar_answer &ans) {
+					std::lock_guard<std::mutex> lock(log_m);
+					ran.emplace_back(false, r.epoch);
+					ans.status = MFD_TBAR_OK;
+				},
+				a, ms(5000), ms(5000));
+			if (a.status == MFD_TBAR_STALE) {
+				stale.fetch_add(1);
+			} else if (a.status == MFD_TBAR_OK) {
+				moved.fetch_add(1);
+			}
+		}
+	});
+	std::thread fencer([&]() {
+		for (int i = 0; i < rounds; ++i) {
+			mfd_tbar_answer a;
+			desk.call(
+				read_req(true),
+				[&](mfd_tbar_answer &ans) {
+					std::lock_guard<std::mutex> lock(log_m);
+					ran.emplace_back(true, 0);
+					ans.status = MFD_TBAR_OK;
+				},
+				a, ms(5000), ms(5000));
+		}
+	});
+	mover.join();
+	fencer.join();
+	ui.drain();
+	uint64_t epoch = 1;
+	int moves = 0;
+	for (const auto &e : ran) {
+		if (e.first) {
+			++epoch;
+		} else {
+			REQUIRE(e.second == epoch);
+			++moves;
+		}
+	}
+	REQUIRE(epoch == 1 + (uint64_t)rounds && moves == moved.load() && moves + stale.load() == rounds);
+	desk.close();
+	return 0;
+}
+
+/* M6, looped: callers on many threads, the door closed and opened again under them; every call comes back */
+static int test_close_races()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	std::atomic<bool> stop{false};
+	std::atomic<int> answered{0}, odd{0};
+	std::vector<std::thread> callers;
+	for (int t = 0; t < 4; ++t) {
+		callers.emplace_back([&, t]() {
+			while (!stop.load()) {
+				mfd_tbar_answer a;
+				const mfd_tbar_request r = (t % 2) ? read_req(true) : move_req(desk.epoch());
+				desk.call(r, ok_work(), a, ms(50), ms(50));
+				switch (a.status) {
+				case MFD_TBAR_OK:
+				case MFD_TBAR_STALE:
+				case MFD_TBAR_SHUTTING_DOWN:
+				case MFD_TBAR_TIMEOUT:
+				case MFD_TBAR_UNCONFIRMED:
+					break;
+				default:
+					odd.fetch_add(1);
+				}
+				answered.fetch_add(1);
+			}
+		});
+	}
+	for (int i = 0; i < 60; ++i) {
+		std::this_thread::sleep_for(ms(2));
+		desk.close();
+		std::this_thread::sleep_for(ms(1));
+		desk.open(poster(ui));
+	}
+	stop.store(true);
+	for (auto &c : callers) {
+		c.join();
+	}
+	desk.close();
+	ui.drain();
+	REQUIRE(odd.load() == 0 && answered.load() > 0);
+	return 0;
+}
+
+int main()
+{
+	REQUIRE(test_plain_call() == 0);
+	REQUIRE(test_door_step() == 0);
+	REQUIRE(test_time_limits() == 0);
+	REQUIRE(test_close_wakes() == 0);
+	REQUIRE(test_reopen_and_free() == 0);
+	REQUIRE(test_fence_races() == 0);
+	REQUIRE(test_close_races() == 0);
+	std::printf("test-tbar-jobs: PASS\n");
+	return 0;
+}

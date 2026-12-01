@@ -85,6 +85,10 @@ target_sources(
     src/core/mfd-text.c
     src/core/presence.h
     src/core/presence.c
+    src/core/tbar-client.h
+    src/core/tbar-client.c
+    src/core/tbar-work.h
+    src/core/tbar-work.c
     src/core/help-url.h
     src/core/help-url.c
     src/core/desk-hotkeys.h
@@ -100,6 +104,10 @@ target_sources(
     src/obs/mfd-blackout.h
     src/obs/mfd-tbar.h
     src/obs/mfd-tbar.cpp
+    src/obs/mfd-tbar-jobs.hpp
+    src/obs/mfd-tbar-jobs.cpp
+    src/obs/mfd-tbar-slider.hpp
+    src/obs/mfd-tbar-slider.cpp
     src/obs/obs-websocket-api.h
     src/obs/mfd-vendor-api.h
     src/obs/mfd-vendor-api.c

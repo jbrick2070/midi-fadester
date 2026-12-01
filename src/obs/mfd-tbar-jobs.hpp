@@ -1,0 +1,76 @@
+/*
+ * Midi Fadester
+ * Copyright (C) 2026 Jeffrey A. Brick
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#pragma once
+
+/*
+ * The door of the T-bar requests (T-bar design v7, sections 3.1 and 3.2). obs-websocket calls a vendor request on its
+ * own thread; the work must run on OBS's thread. The door takes one step under its mutex: closed -> shutting_down; a
+ * fenced read raises the epoch; a move or release with another epoch -> tbar_stale; else the job is posted (queued),
+ * and a post that fails -> shutting_down. Then the caller waits at most `start_wait` for the job to start (else the job
+ * is given up and will never run: tbar_timeout) and at most `done_wait` more for it to end (else tbar_unconfirmed).
+ * close() wakes every waiter; a waiter whose job has started does not wait for it then (tbar_unconfirmed).
+ *
+ * Standard C++ only: no Qt, no libobs. The post function is the caller's (obs/mfd-tbar.cpp posts to a plugin-owned
+ * QObject; tests/test-tbar-jobs.cpp to a thread of its own). A job is held by shared_ptr: whoever lets go of it last
+ * frees it, and freeing it makes no libobs call.
+ */
+
+#include "core/tbar-work.h"
+
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <mutex>
+
+namespace mfd {
+
+class TbarDesk {
+public:
+	using Work = std::function<void(mfd_tbar_answer &)>;
+	using Post = std::function<bool(std::function<void()>)>;
+
+	/* Opens the door with a post function (module load; again after a shutdown). The epoch keeps counting. */
+	void open(Post post);
+	/* Sets closed, forgets the post function and wakes every waiter. Never waits for a job. */
+	void close();
+	bool closed() const;
+	uint64_t epoch();
+
+	/* The door step, the post and the waits. *answer gets the job's answer, or the door's own, and the epoch. */
+	void call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &answer, std::chrono::milliseconds start_wait,
+		  std::chrono::milliseconds done_wait);
+
+#ifdef MFD_ENGINE_TEST_HOOKS
+	/* Jobs that ran their work, and jobs that were given up before they could (tests). */
+	int jobs_run() const { return jobs_run_.load(); }
+	int jobs_dropped() const { return jobs_dropped_.load(); }
+#endif
+
+private:
+	enum class State { Waiting, Started, Done, GivenUp };
+	struct Job {
+		State state = State::Waiting;
+		Work work;
+		mfd_tbar_answer answer{};
+	};
+
+	void run(const std::shared_ptr<Job> &job);
+
+	std::mutex mutex_;
+	std::condition_variable cond_;
+	bool closed_ = true;
+	std::atomic<bool> closed_flag_{true};
+	uint64_t epoch_ = 1;
+	Post post_;
+	std::atomic<int> jobs_run_{0};
+	std::atomic<int> jobs_dropped_{0};
+};
+
+} // namespace mfd

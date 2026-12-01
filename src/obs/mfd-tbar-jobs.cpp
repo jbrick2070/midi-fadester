@@ -1,0 +1,121 @@
+/*
+ * Midi Fadester
+ * Copyright (C) 2026 Jeffrey A. Brick
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "obs/mfd-tbar-jobs.hpp"
+
+#include <cstring>
+#include <utility>
+
+namespace mfd {
+
+void TbarDesk::open(Post post)
+{
+	std::lock_guard<std::mutex> lock(mutex_);
+	post_ = std::move(post);
+	closed_ = false;
+	closed_flag_.store(false);
+}
+
+void TbarDesk::close()
+{
+	Post old;
+	{
+		std::lock_guard<std::mutex> lock(mutex_);
+		closed_ = true;
+		closed_flag_.store(true);
+		old = std::move(post_);
+		post_ = nullptr;
+		cond_.notify_all();
+	}
+	/* `old` goes here, outside the lock */
+}
+
+bool TbarDesk::closed() const
+{
+	return closed_flag_.load();
+}
+
+uint64_t TbarDesk::epoch()
+{
+	std::lock_guard<std::mutex> lock(mutex_);
+	return epoch_;
+}
+
+void TbarDesk::run(const std::shared_ptr<Job> &job)
+{
+	{
+		std::lock_guard<std::mutex> lock(mutex_);
+		if (job->state != State::Waiting || closed_) {
+			/* given up at the door (too late, or closed): it never runs */
+			job->state = State::GivenUp;
+			jobs_dropped_.fetch_add(1);
+			cond_.notify_all();
+			return;
+		}
+		job->state = State::Started;
+		cond_.notify_all();
+	}
+	mfd_tbar_answer answer;
+	std::memset(&answer, 0, sizeof(answer));
+	job->work(answer);
+	jobs_run_.fetch_add(1);
+	std::lock_guard<std::mutex> lock(mutex_);
+	job->answer = answer;
+	job->state = State::Done;
+	cond_.notify_all();
+}
+
+void TbarDesk::call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &answer,
+		    std::chrono::milliseconds start_wait, std::chrono::milliseconds done_wait)
+{
+	std::memset(&answer, 0, sizeof(answer));
+	std::unique_lock<std::mutex> lock(mutex_);
+
+	/* one step: closed, fence, stale, post */
+	const mfd_tbar_door door = mfd_tbar_door_decide(closed_, &epoch_, &req);
+	answer.epoch = epoch_;
+	if (door == MFD_TBAR_DOOR_SHUTTING_DOWN) {
+		answer.status = MFD_TBAR_SHUTTING_DOWN;
+		return;
+	}
+	if (door == MFD_TBAR_DOOR_STALE) {
+		answer.status = MFD_TBAR_STALE;
+		return;
+	}
+	auto job = std::make_shared<Job>();
+	job->work = std::move(work);
+	bool posted = false;
+	if (post_) {
+		posted = post_([this, job]() { run(job); });
+	}
+	if (!posted) {
+		job->state = State::GivenUp;
+		answer.status = MFD_TBAR_SHUTTING_DOWN;
+		return;
+	}
+
+	const auto start_deadline = std::chrono::steady_clock::now() + start_wait;
+	cond_.wait_until(lock, start_deadline, [&]() { return job->state != State::Waiting || closed_; });
+	if (job->state == State::Waiting || job->state == State::GivenUp) {
+		job->state = State::GivenUp; /* it will not run when OBS's thread gets to it */
+		answer.epoch = epoch_;
+		answer.status = closed_ ? MFD_TBAR_SHUTTING_DOWN : MFD_TBAR_TIMEOUT;
+		return;
+	}
+
+	const auto done_deadline = std::chrono::steady_clock::now() + done_wait;
+	cond_.wait_until(lock, done_deadline, [&]() { return job->state == State::Done || closed_; });
+	if (job->state == State::Done) {
+		answer = job->answer;
+		answer.epoch = epoch_;
+		return;
+	}
+	/* started and not done: still running, or closed meanwhile. It may have written. */
+	answer.epoch = epoch_;
+	answer.status = MFD_TBAR_UNCONFIRMED;
+}
+
+} // namespace mfd

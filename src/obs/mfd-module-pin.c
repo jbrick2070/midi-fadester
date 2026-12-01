@@ -23,10 +23,24 @@
 /* An address inside this module (data, so no function pointer is cast to an object pointer) */
 static bool g_pinned = false;
 
-void mfd_pin_module_for_late_callbacks(void)
+#ifdef MFD_ENGINE_TEST_HOOKS
+static bool g_force_failure = false;
+
+void mfd_pin_force_failure_for_test(bool fail)
 {
+	g_force_failure = fail;
+}
+#endif
+
+bool mfd_pin_module_for_late_callbacks(void)
+{
+#ifdef MFD_ENGINE_TEST_HOOKS
+	if (g_force_failure) {
+		return false;
+	}
+#endif
 	if (g_pinned) {
-		return;
+		return true;
 	}
 #ifdef _WIN32
 	HMODULE self = NULL;
@@ -42,4 +56,5 @@ void mfd_pin_module_for_late_callbacks(void)
 	if (!g_pinned) {
 		obs_log(LOG_WARNING, "Could not keep the module loaded for late obs-websocket calls");
 	}
+	return g_pinned;
 }
