@@ -114,7 +114,7 @@ static const struct mfd_controller_profile_def k_profile_registry[] = {
 		"Akai APC40 mkII",
 		"APC40 mkII",
 		MFD_PROFILE_TIER_VERIFIED,
-		"Hardware-verified on physical Akai APC40 mkII (Crossfader Ch 1 CC 15, Faders 1-8 Ch 1-8 CC 7, Master Ch 1 CC 14, Device Knobs 1-8 Ch 1 CC 16-23).",
+		"Built-in layout for the Akai APC40 mkII (Crossfader Ch 1 CC 15, Faders 1-8 Ch 1-8 CC 7, Master Ch 1 CC 14, Device Knobs 1-8 Ch 1 CC 16-23).",
 		true,
 		8,
 		true,
@@ -635,10 +635,9 @@ const char *mfd_profile_ui_spec_note(const struct mfd_controller_profile_def *de
 			"Custom MIDI layout — click Set up or Learn on any strip to bind your controller's faders "
 			"or knobs.");
 	case MFD_PROFILE_APC40_MK2:
-		return mfd_text(
-			"Profile.Apc40mk2.Note",
-			"Hardware-verified on physical Akai APC40 mkII (Crossfader Ch 1 CC 15, Faders 1-8 Ch 1-8 "
-			"CC 7, Master Ch 1 CC 14, Device Knobs 1-8 Ch 1 CC 16-23).");
+		return mfd_text("Profile.Apc40mk2.Note",
+				"Built-in layout for the Akai APC40 mkII (Crossfader Ch 1 CC 15, Faders 1-8 Ch 1-8 "
+				"CC 7, Master Ch 1 CC 14, Device Knobs 1-8 Ch 1 CC 16-23).");
 	case MFD_PROFILE_APC_MINI_MK2:
 		return mfd_text("Profile.Apcminimk2.Note",
 				"Beta (untested on hardware) — mapped from Akai APC mini mk2 factory MIDI spec (Faders "

@@ -163,7 +163,7 @@ How it works inside, custom shaders, the Tape Deck over obs-websocket and the `v
 
 ## Development & AI Disclosure
 
-This project is written with AI coding tools and reviewed and tested by the author on OBS Studio 33. All bundled shaders are original `GPL-2.0-or-later` implementations with no Shadertoy copies.
+This project is written with AI coding tools under the author's direction and review. All bundled shaders are original `GPL-2.0-or-later` implementations with no Shadertoy copies.
 
 ## Documentation & Beta Feedback
 

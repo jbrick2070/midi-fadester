@@ -1,5 +1,7 @@
 # Midi Fadester — Implementation Plan
 
+> **Historical plan** (2026-10-27, Phase 1 onward). Since then Midi Fadester also runs on macOS (CoreMIDI), a fresh configure downloads its own dependencies (see [docs/BUILDING.md](docs/BUILDING.md)), the fade filter is named `Midi Fadester fade (leave on)`, and filter modulation lives in `src/core/filter-math.c` and `src/obs/mfd-engine.c` (there is no `mfd-filter-mod.c`). Where this plan and the code differ, the code, [README.md](README.md), [REQUIREMENTS.md](REQUIREMENTS.md) and [TESTING.md](TESTING.md) describe Midi Fadester today.
+
 Status: 2026-10-27. Approved by the operator on 2026-10-27 (decisions: [REQUIREMENTS.md](REQUIREMENTS.md) Section 9).
 Phase 1 is scoped to deliver a complete, usable APC40 mkII fader controller in OBS 33 (MIDI In, channel-aware learn, 30 ms smoothing, soft takeover, T-bar with both OBS 33 fixes + loud widget-missing error, single-layer fade, and two-source dip-free layer crossfade); buses, blend/key/wipe modes, the dock, and controller LEDs follow in Phases 2–5.
 

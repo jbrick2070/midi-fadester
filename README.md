@@ -10,7 +10,7 @@ Midi Fadester turns the faders and knobs on a MIDI controller into live controls
 
 [![Demo: the APC40's top row fades and cuts between VJ scenes in time with the beat, Session blacks Program out, and the Fadester Desk dock follows](docs/demo/Midi-Fadester-0.9.1-demo-preview.webp)](docs/demo/Midi-Fadester-0.9.1-demo.mp4)
 
-**[Watch the one-minute demo](docs/demo/Midi-Fadester-0.9.1-demo.mp4)** (MP4, 7 MB, recorded on a 0.9.1 development build): the crossfader throws the Studio Mode T-bar, the top row fades Preview to Program in time with the beat (1 bar, then 2 bars) and its yellow pad cuts, Session fades Program to black and back, channel faders fade the layers of the scene on air, Visual Sidechain's Beat Zoom moves with the music, and Panic turns every effect off; the Fadester Desk dock follows all of it. The "Your controller" APC40 in the corner is a drawing of the desk moves; OBS was driven by a script for the recording.
+**[Watch the one-minute demo](docs/demo/Midi-Fadester-0.9.1-demo.mp4)** (MP4, 7 MB, recorded on a 0.9.1 development build): the crossfader throws the Studio Mode T-bar, the top row fades Preview to Program in time with the beat (1 bar, then 2 bars) and its yellow pad cuts, Session fades Program to black and back, channel faders fade the layers of the scene on air, Visual Sidechain's Zoom Pulse & Barrel Lens moves with the music, and Panic turns every effect off; the Fadester Desk dock follows all of it. The "Your controller" APC40 in the corner is a drawing of the desk moves; OBS was driven by a script for the recording.
 
 > **Disclaimer:** Midi Fadester is an independent third-party plugin for OBS Studio. It is not made, endorsed, or supported by the OBS Project or by Akai Professional / inMusic Brands.
 
@@ -52,7 +52,7 @@ There are 18 slots: a crossfader, eight channel faders, a master and eight FX kn
 ## You need
 
 - **OBS Studio 33.0.0 or newer** on 64-bit Windows or macOS 13.0 or newer. It does not load in older versions.
-- **A USB MIDI controller** with faders or knobs, if you want one (optional: see above). The Akai APC40 mkII is set up out of the box and has been tested with a real desk on Windows (last recorded 2026-11-08). Four more desks have ready-made layouts; any other works through Learn (see [Controllers](#controllers)).
+- **A USB MIDI controller** with faders or knobs, if you want one (optional: see above). The Akai APC40 mkII is set up out of the box; its crossfader and channel faders were last tested on a real desk on Windows on 2026-11-28, with version 1.5.1. Four more desks have ready-made layouts; any other works through Learn (see [Controllers](#controllers)).
 - **Studio Mode**, for scene switching only.
 - **The obs-websocket server** (it ships with OBS), only if you also use Fadester for OBS or scripts.
 
@@ -74,7 +74,7 @@ Download one file from the [latest release](https://github.com/jbrick2070/midi-f
 
 - **Windows warning.** The builds are not code-signed, so SmartScreen may warn. Choose **More info**, then **Run anyway**. Every release page lists the SHA-256 checksum of each file.
 - **Mac warning.** The `.pkg` is not signed or notarized by Apple. Right-click (or Control-click) it and choose **Open**, then **Open** again; or try to open it once, then click **Open Anyway** in **System Settings → Privacy & Security**.
-- **The Mac build is new.** On 2026-11-17 it was checked in OBS 33.0.1 on an Apple Silicon Mac: it loads, its vendor requests answer, and OBS quits with 0 memory leaks. The full hands-on test with a controller is still to come, so please report what you find.
+- **The Mac build is new.** On 2026-11-16, version 0.7.1 was checked in OBS 33.0.1 on an Apple Silicon Mac: it loaded, answered `get_state` over obs-websocket, and OBS quit with 0 memory leaks. Later versions have been built and tested on a Mac by CI only. The full hands-on test with a controller is still to come, so please report what you find.
 - **Check that it loaded.** On Windows you end up with `plugins\midi-fadester\midi-fadester.dll` and `plugins\midi-fadester\data\`. The **Tools** menu has a **Midi Fadester** entry, and **Tools → Plugin Manager** lists it without a *Legacy* badge (that badge marks the old folder layout). Every Midi Fadester window shows the version in its title bar; the commit is on the last line of the **Advanced** tab.
 - **Update or remove.** Install the new version over the old one. To remove it, close OBS, then on Windows open **Settings → Apps → Installed apps**, click **…** beside **Midi Fadester** and choose **Uninstall** (installed from a `.zip`: delete the `midi-fadester` folder; on a Mac: delete `midi-fadester.plugin` from OBS's plugins folder).
 
@@ -127,7 +127,7 @@ The bank bar on the Strips screen switches between **Faders** and **FX & Knobs (
 
 | Controller | Layout | Status |
 |---|---|---|
-| **Akai APC40 mkII** | `apc40mk2` | **Tested on hardware** (Windows, last recorded 2026-11-08) |
+| **Akai APC40 mkII** | `apc40mk2` | **Tested on hardware** (crossfader and channel faders, Windows, version 1.5.1, 2026-11-28) |
 | **Akai APC mini mk2** | `apcminimk2` | Beta |
 | **Akai MIDImix** | `midimix` | Beta |
 | **Korg nanoKONTROL2** | `nanokontrol2` | Beta |
@@ -241,6 +241,6 @@ Midi Fadester is free software under the GNU General Public License, version 2 o
 
 Midi Fadester is an independent third-party plugin for OBS Studio. It is not made, endorsed, or supported by the OBS Project or by Akai Professional / inMusic Brands.
 
-This project is developed with the assistance of AI coding tools under human direction, review, and hardware verification on OBS Studio 33.
+This project is developed with the assistance of AI coding tools under human direction and review.
 
 Built on the OBS Studio plugin template and obs-websocket's vendor API header, with the Akai APC40 mkII Communications Protocol as the reference for its layout. OBS Studio, Akai, APC40, APC mini, MIDImix, Korg, nanoKONTROL, Novation, Launch Control, Elgato and Stream Deck are trademarks of their respective owners.

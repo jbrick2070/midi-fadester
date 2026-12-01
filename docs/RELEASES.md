@@ -28,7 +28,7 @@ Every product of the Fadester suite moves to 1.6.0 together. Midi Fadester is no
 
 ## 1.5.1 (November 2026)
 
-A fix release: fixes from the full code review of 27 November 2026, and simpler documentation. None of it has been through the hand tests on real hardware or in a live OBS yet.
+A fix release: fixes from the full code review of 27 November 2026, and simpler documentation. Hand-tested afterwards in OBS 33.0.1 on Windows with an APC40 mkII: the crossfader and the channel faders (2026-11-28).
 
 Fixes from the full code review of 27 November 2026:
 
