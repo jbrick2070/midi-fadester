@@ -1872,6 +1872,17 @@ static void deck_missing_file_found(void *data, const char *new_path, void *para
 	struct tub_deck_filter *f = data;
 	if (!f || !f->context)
 		return;
+	/* the tape may be back at the path already saved: then the setting does not change, so the page is sent the
+	 * tape again from its start, as for a new tape */
+	if (new_path && new_path[0] != '\0') {
+		pthread_mutex_lock(&f->mutex);
+		if (f->tape && strcmp(f->tape, new_path) == 0) {
+			f->send_tape = true;
+			f->tape_from_start = true;
+			f->last_position = 0.0;
+		}
+		pthread_mutex_unlock(&f->mutex);
+	}
 	obs_data_t *change = obs_data_create();
 	obs_data_set_string(change, TUB_SETTING_TAPE, new_path ? new_path : "");
 	obs_source_update(f->context, change);
@@ -1886,8 +1897,12 @@ static obs_missing_files_t *deck_missing_files(void *data)
 		return files;
 	obs_data_t *settings = obs_source_get_settings(f->context);
 	const char *tape = obs_data_get_string(settings, TUB_SETTING_TAPE);
-	if (tape && tape[0] != '\0' && tub_path_is_usable(tape) && !tape_is_network_path(tape) &&
-	    !os_file_exists(tape)) {
+	/* a local path written on either system: a collection brought from Windows to a Mac (or back) holds the other
+	 * system's paths, and the dialog is how they get relocated; URLs, shares and device paths stay out */
+	const bool local = tape && tape[0] != '\0' && strstr(tape, "://") == NULL && !tape_is_network_path(tape) &&
+			   (tub_path_is_usable_as(tape, TUB_PATH_STYLE_WINDOWS) ||
+			    tub_path_is_usable_as(tape, TUB_PATH_STYLE_POSIX));
+	if (local && !os_file_exists(tape)) {
 		obs_missing_files_add_file(files, obs_missing_file_create(tape, deck_missing_file_found,
 									  OBS_MISSING_FILE_SOURCE, f->context, NULL));
 	}
@@ -1919,6 +1934,19 @@ void tub_register_deck_filter(void)
 }
 
 #ifdef TUB_DECK_TEST_HOOKS
+bool tub_deck_test_send_tape(obs_source_t *deck, bool clear)
+{
+	struct tub_deck_filter *f = deck ? obs_obj_get_data(deck) : NULL;
+	if (!f)
+		return false;
+	pthread_mutex_lock(&f->mutex);
+	bool pending = f->send_tape;
+	if (clear)
+		f->send_tape = false;
+	pthread_mutex_unlock(&f->mutex);
+	return pending;
+}
+
 bool tub_deck_test_own_weak(const char *deck_id, bool *out_expired)
 {
 	bool held = false;

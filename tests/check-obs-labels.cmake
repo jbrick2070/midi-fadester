@@ -69,6 +69,23 @@ set(
   "Desk.Help.Web|Basic.MainMenu.Help"
   "Desk.Help.WebTip|Basic.MainMenu.Help"
   "Dialog.FirstRun.ShowDeskTip|Basic.MainMenu.Help"
+  # the Fadester Desk's scene fades and their OBS hotkeys (1.6.0): OBS's Preview and Program
+  "Desk.Session|StudioMode.Preview,StudioMode.Program"
+  "Desk.RowSceneFade|StudioMode.Preview,StudioMode.Program"
+  "Desk.Tip.SceneFade|StudioMode.Preview,StudioMode.Program"
+  "Desk.Tip.SceneFadeOne|StudioMode.Preview,StudioMode.Program"
+  "Desk.Tip.SceneFadeHalf|StudioMode.Preview,StudioMode.Program"
+  "Desk.Tip.SceneFadeCapped|StudioMode.Preview,StudioMode.Program"
+  "Desk.Tip.SceneCut|StudioMode.Preview,StudioMode.Program"
+  "Desk.Tip.SameScene|StudioMode.Preview,StudioMode.Program"
+  "Desk.SceneTip.Studio|StudioMode.Preview,StudioMode.Program"
+  "Desk.SceneTip.StudioMac|StudioMode.Preview,StudioMode.Program"
+  "Hotkey.Desk.Fade|StudioMode.Preview,StudioMode.Program"
+  "Hotkey.Desk.Scene|StudioMode.Preview,StudioMode.Program"
+  "Hotkey.Desk.Cut|StudioMode.Preview,StudioMode.Program"
+  "Hotkey.Desk.SceneFade|StudioMode.Preview,StudioMode.Program"
+  "Hotkey.Desk.SceneFadeOne|StudioMode.Preview,StudioMode.Program"
+  "Hotkey.Desk.SceneFadeHalf|StudioMode.Preview,StudioMode.Program"
 )
 
 # "<key>|<label>": the text is the label itself, exactly as OBS writes it (a button named like OBS's menu)
@@ -89,6 +106,22 @@ set(
   "Desk.Help.Web|ru|Basic.MainMenu.Help|справка"
   "Desk.Help.WebTip|ru|Basic.MainMenu.Help|справке"
   "Dialog.FirstRun.ShowDeskTip|ru|Basic.MainMenu.Help|справке"
+  "Desk.Session|ru|StudioMode.Program|Передачу"
+  "Desk.RowSceneFade|ru|StudioMode.Program|Передачу"
+  "Desk.Tip.SceneFade|ru|StudioMode.Program|Передачу"
+  "Desk.Tip.SceneFadeOne|ru|StudioMode.Program|Передачу"
+  "Desk.Tip.SceneFadeHalf|ru|StudioMode.Program|Передачу"
+  "Desk.Tip.SceneFadeCapped|ru|StudioMode.Program|Передачу"
+  "Desk.Tip.SceneCut|ru|StudioMode.Program|Передачу"
+  "Desk.Tip.SameScene|ru|StudioMode.Program|Передаче"
+  "Desk.SceneTip.Studio|ru|StudioMode.Program|Передачу"
+  "Desk.SceneTip.StudioMac|ru|StudioMode.Program|Передачу"
+  "Hotkey.Desk.Fade|ru|StudioMode.Program|Передачу"
+  "Hotkey.Desk.Scene|ru|StudioMode.Program|Передачу"
+  "Hotkey.Desk.Cut|ru|StudioMode.Program|Передачу"
+  "Hotkey.Desk.SceneFade|ru|StudioMode.Program|Передачу"
+  "Hotkey.Desk.SceneFadeOne|ru|StudioMode.Program|Передачу"
+  "Hotkey.Desk.SceneFadeHalf|ru|StudioMode.Program|Передачу"
 )
 # a negative ctest adds a form that is not OBS's word bent, to prove is_form_of() refuses it
 if(EXTRA_INFLECTED)

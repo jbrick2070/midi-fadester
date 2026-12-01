@@ -131,6 +131,11 @@ struct vs_shader_filter {
 	pthread_mutex_t save_mutex;
 	struct vs_panic_param_slot save_slots[VS_SHADER_MAX_UNIFORMS];
 	size_t save_slot_count;
+	/* The compiled shader's image inputs (texture uniforms), published with save_slots under save_mutex, so OBS's
+	 * Missing Files dialog reads them without the graphics lock: it asks with the parent's filter mutex held, and
+	 * the graphics thread takes that mutex inside the graphics lock (D-01). */
+	char texture_names[VS_SHADER_MAX_UNIFORMS][64];
+	size_t texture_name_count;
 	/* The image inputs' setting names handed to OBS's Missing Files dialog, which may call back long after the shader
 	 * changed: copies that live as long as the filter. Under save_mutex (UI thread in practice). */
 	DARRAY(char *) missing_keys;
@@ -277,6 +282,13 @@ static void publish_save_slots_locked(struct vs_shader_filter *sf)
 		}
 	}
 	sf->save_slot_count = n;
+	/* the image inputs' names, for OBS's Missing Files dialog, which must not take the graphics lock either */
+	size_t t = 0;
+	for (size_t i = 0; i < sf->parsed.param_count && i < VS_SHADER_MAX_UNIFORMS; i++) {
+		if (sf->parsed.params[i].type == VS_SHADER_PARAM_TEXTURE)
+			snprintf(sf->texture_names[t++], sizeof(sf->texture_names[0]), "%s", sf->parsed.params[i].name);
+	}
+	sf->texture_name_count = t;
 	pthread_mutex_unlock(&sf->save_mutex);
 }
 
@@ -300,6 +312,7 @@ static void destroy_shader_effect_locked(struct vs_shader_filter *sf)
 	memset(sf->panic_slots, 0, sizeof(sf->panic_slots));
 	pthread_mutex_lock(&sf->save_mutex);
 	sf->save_slot_count = 0;
+	sf->texture_name_count = 0;
 	pthread_mutex_unlock(&sf->save_mutex);
 	/* The effect is really freed now (it is not cached, D-03): no handle into it may survive. */
 	sf->p_image = NULL;
@@ -515,7 +528,11 @@ static void update_user_uniform_values_locked(struct vs_shader_filter *sf, obs_d
 			const char *path = obs_data_get_string(settings, info->name);
 			if (!path)
 				path = "";
-			if (strcmp(b->image_path, path) != 0) {
+			/* the same path is read again when its image failed to load and the file is there now (put back,
+			 * or found by OBS's Missing Files dialog at the path already saved) */
+			const bool retry = path[0] != '\0' && strcmp(b->image_path, path) == 0 && b->image_loaded &&
+					   !b->image_file.loaded && os_file_exists(path);
+			if (retry || strcmp(b->image_path, path) != 0) {
 				if (b->image_loaded) {
 					gs_image_file_ex_free(&b->image_file);
 					b->image_loaded = false;
@@ -2361,6 +2378,10 @@ static void shader_missing_file_found(void *data, const char *new_path, void *pa
 	struct vs_shader_filter *sf = (struct vs_shader_filter *)data;
 	if (!sf || !sf->context)
 		return;
+	/* the file may be back at the path already saved: then no setting changes, so the shader file is compiled again
+	 * on request, and an image input that failed to load is read again by the update (update_user_uniform_values) */
+	if (!param)
+		os_atomic_set_bool(&sf->reload_requested, true);
 	obs_data_t *change = obs_data_create();
 	obs_data_set_string(change, param ? (const char *)param : S_SHADER_FILE_PATH, new_path ? new_path : "");
 	obs_source_update(sf->context, change);
@@ -2399,15 +2420,14 @@ static obs_missing_files_t *shader_filter_missing_files(void *data)
 		obs_missing_files_add_file(files, obs_missing_file_create(path, shader_missing_file_found,
 									  OBS_MISSING_FILE_SOURCE, sf->context, NULL));
 
-	/* the image inputs the compiled shader declares, read under the graphics lock as Properties reads them */
-	char names[VS_SHADER_MAX_UNIFORMS][sizeof(sf->parsed.params[0].name)];
+	/* the image inputs the compiled shader declares: the snapshot published under save_mutex, never the graphics
+	 * lock (OBS asks with the parent's filter mutex held, see texture_names) */
+	char names[VS_SHADER_MAX_UNIFORMS][sizeof(sf->texture_names[0])];
 	size_t count = 0u;
-	obs_enter_graphics();
-	for (size_t i = 0; i < sf->parsed.param_count && i < VS_SHADER_MAX_UNIFORMS; i++) {
-		if (sf->parsed.params[i].type == VS_SHADER_PARAM_TEXTURE)
-			snprintf(names[count++], sizeof(names[0]), "%s", sf->parsed.params[i].name);
-	}
-	obs_leave_graphics();
+	pthread_mutex_lock(&sf->save_mutex);
+	count = sf->texture_name_count;
+	memcpy(names, sf->texture_names, count * sizeof(names[0]));
+	pthread_mutex_unlock(&sf->save_mutex);
 	for (size_t i = 0; i < count; i++) {
 		path = obs_data_get_string(settings, names[i]);
 		if (shader_path_missing(path))

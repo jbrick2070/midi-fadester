@@ -1,0 +1,11 @@
+{
+    "display_name": "Midi Fadester",
+    "id": "midi-fadester",
+    "name": "midi-fadester",
+    "version": "0.0.1",
+    "os_arch": "windows-x64",
+    "description": "x",
+    "long_description": "y",
+    "urls": {"repository": "r", "website": "w"},
+    "has_banner": false
+}

@@ -871,6 +871,12 @@ void mfd_engine_desk_fade(struct mfd_engine *eng);
  * 8, 4, 2, 1 or 1/2 beats. Studio Mode only; does nothing while OBS loads or during a crossfader throw. */
 void mfd_engine_desk_scene_fade(struct mfd_engine *eng, int pad);
 
+/* A scene hotkey (1.6.0): scene button j as the dock's mouse click does it (once to Preview, again to fade it to
+ * Program; outside Studio Mode straight to Program), never through the APC40's Scene Launch button, so a strip that
+ * learned that button or Shift held on the desk does not change it. Refused while OBS loads, for a scene that is not
+ * there and during a crossfader throw. */
+enum mfd_desk_press_result mfd_engine_hotkey_scene(struct mfd_engine *eng, int scene);
+
 /* The dock's Blackout button: Program to black, or back, with or without an APC40 (always reachable, so a
  * blackout can always be ended). */
 void mfd_engine_desk_blackout(struct mfd_engine *eng);

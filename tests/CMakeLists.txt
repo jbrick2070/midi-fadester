@@ -98,6 +98,8 @@ midi_fadester_add_test(test-tbar-logic test-tbar-logic.c "${_core}/tbar-logic.c"
 midi_fadester_add_test(test-vj-pads test-vj-pads.c "${_core}/vj-pads.c")
 midi_fadester_add_test(test-presence test-presence.c "${_core}/presence.c" "${_core}/help-url.c")
 midi_fadester_add_test(test-call-gate test-call-gate.c "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c")
+midi_fadester_add_test(test-desk-hotkeys test-desk-hotkeys.c "${_core}/desk-hotkeys.c" "${_core}/mfd-text.c")
+target_compile_definitions(test-desk-hotkeys PRIVATE "MFD_TEST_LOCALE_DIR=\"${CMAKE_SOURCE_DIR}/data/locale\"")
 # Fadester Help from the filters: the suite's shared language vectors, the topic URL, the opener hook and the fade
 # filter's Help button (headless libobs)
 add_executable(
@@ -230,6 +232,8 @@ add_executable(
   "${_core}/help-url.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-module-pin.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-hotkeys.cpp"
+  "${_core}/desk-hotkeys.c"
 )
 set_target_properties(test-ui-dialog PROPERTIES AUTOMOC ON)
 target_compile_definitions(
@@ -446,3 +450,34 @@ add_test(
 
 # Visual Sidechain's suite (part of Midi Fadester since 0.9.0)
 add_subdirectory(vs)
+
+# OBS's Plugin Manager metadata the build made (manifest.json), with this platform's os_arch; and the check catches an
+# unfilled variable and missing keys
+if(OS_WINDOWS)
+  set(_manifest_os_arch "^windows-x64$")
+elseif(OS_MACOS)
+  set(_manifest_os_arch "^macos-(universal|arm64|x86_64)$")
+else()
+  set(_manifest_os_arch "^linux-[a-z0-9_]+$")
+endif()
+add_test(
+  NAME check-manifest
+  COMMAND
+    "${CMAKE_COMMAND}" "-DMANIFEST=${CMAKE_BINARY_DIR}/manifest.json" "-DEXPECT_VERSION=${PLUGIN_VERSION}"
+    "-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+)
+add_test(
+  NAME check-manifest-catches-unfilled
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+    "-DSCRIPT_ARGS=-DMANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/manifest-unfilled.json|||-DEXPECT_VERSION=0.0.1|||-DEXPECT_OS_ARCH_REGEX=."
+    "-DEXPECT=@PLUGIN_VERSION@ was not filled in" -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+)
+add_test(
+  NAME check-manifest-catches-missing-keys
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+    "-DSCRIPT_ARGS=-DMANIFEST=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/manifest-incomplete.json|||-DEXPECT_VERSION=0.0.2|||-DEXPECT_OS_ARCH_REGEX=^macos-"
+    "-DEXPECT=urls.support is missing|||has_icon is not true or false|||version is 0.0.1, expected 0.0.2|||os_arch is windows-x64"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+)

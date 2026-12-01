@@ -87,6 +87,8 @@ target_sources(
     src/core/presence.c
     src/core/help-url.h
     src/core/help-url.c
+    src/core/desk-hotkeys.h
+    src/core/desk-hotkeys.c
     src/midi/winmm-device.h
     src/obs/mfd-layer-filter.h
     src/obs/mfd-layer-filter.c

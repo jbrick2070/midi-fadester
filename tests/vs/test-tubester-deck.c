@@ -13,6 +13,7 @@
 #include "help-row.h"
 
 #include <obs-module.h>
+#include <util/platform.h>
 #include <util/threading.h>
 
 #include <assert.h>
@@ -202,6 +203,108 @@ static void test_command_between_release_and_destroy(void)
 	obs_data_release(out);
 }
 
+/* OBS's Missing Files dialog (1.6.0): a local tape that is not there is offered for relocation, in either system's path
+ * form; a tape that is there, a URL and a share are not. The callback moves the tape, clears it, or, when the file is
+ * back at the path already saved, sends the tape to the page again. */
+extern struct obs_source_info tub_deck_filter_info;
+
+static size_t missing_count(obs_source_t *deck, obs_missing_files_t **out)
+{
+	obs_missing_files_t *files = obs_source_get_missing_files(deck);
+	size_t n = obs_missing_files_count(files);
+	if (out)
+		*out = files;
+	else
+		obs_missing_files_destroy(files);
+	return n;
+}
+
+static void set_tape(obs_source_t *deck, const char *tape)
+{
+	obs_data_t *s = obs_data_create();
+	obs_data_set_string(s, TUB_SETTING_TAPE, tape);
+	obs_source_update(deck, s);
+	obs_data_release(s);
+}
+
+static void test_missing_files(void)
+{
+	/* a file that is there: this test's own working directory gets one */
+	const char *here_name = "vs-test-tubester-deck-tape.mp4";
+	FILE *fp = fopen(here_name, "wb");
+	assert(fp);
+	fputs("x", fp);
+	fclose(fp);
+	char *here = os_get_abs_path_ptr(here_name);
+	assert(here);
+#ifdef _WIN32
+	const char *gone_host = "C:\\vs-test-no-such-folder\\gone.mp4";
+	const char *gone_other = "/Users/someone/vs-test-no-such-folder/gone.mp4";
+#else
+	const char *gone_host = "/vs-test-no-such-folder/gone.mp4";
+	const char *gone_other = "C:\\vs-test-no-such-folder\\gone.mp4";
+#endif
+
+	obs_data_t *settings = obs_data_create();
+	obs_data_set_string(settings, TUB_SETTING_TAPE, gone_host);
+	obs_source_t *deck = obs_source_create(TUB_DECK_FILTER_ID, "vs-test-missing-deck", settings, NULL);
+	obs_data_release(settings);
+	assert(deck);
+
+	obs_missing_files_t *files = NULL;
+	assert(missing_count(deck, &files) == 1);
+	obs_missing_file_t *file = obs_missing_files_get_file(files, 0);
+	assert(strcmp(obs_missing_file_get_path(file), gone_host) == 0);
+	/* found somewhere else: the tape moves there */
+	obs_missing_file_issue_callback(file, here);
+	obs_missing_files_destroy(files);
+	obs_data_t *now = obs_source_get_settings(deck);
+	assert(strcmp(obs_data_get_string(now, TUB_SETTING_TAPE), here) == 0);
+	obs_data_release(now);
+
+	/* there now, a URL, a share, a device path: nothing to offer */
+	assert(missing_count(deck, NULL) == 0);
+	set_tape(deck, "https://example.com/tape.mp4");
+	assert(missing_count(deck, NULL) == 0);
+	set_tape(deck, "\\\\server\\share\\tape.mp4");
+	assert(missing_count(deck, NULL) == 0);
+	set_tape(deck, "\\\\?\\C:\\tape.mp4");
+	assert(missing_count(deck, NULL) == 0);
+	set_tape(deck, "//server/share/tape.mp4");
+	assert(missing_count(deck, NULL) == 0);
+
+	/* the other system's path form (a collection brought across) is offered too; clearing empties the tape */
+	set_tape(deck, gone_other);
+	assert(missing_count(deck, &files) == 1);
+	obs_missing_file_issue_callback(obs_missing_files_get_file(files, 0), "");
+	obs_missing_files_destroy(files);
+	now = obs_source_get_settings(deck);
+	assert(strcmp(obs_data_get_string(now, TUB_SETTING_TAPE), "") == 0);
+	obs_data_release(now);
+
+	/* back at the path already saved: the setting does not change, so the deck sends the tape again. libobs runs a
+	 * video source's update on its video thread, which this headless test has not got: the deck takes the tape here
+	 * directly, as that update would. */
+	set_tape(deck, here);
+	now = obs_source_get_settings(deck);
+	tub_deck_filter_info.update(obs_obj_get_data(deck), now);
+	obs_data_release(now);
+	(void)tub_deck_test_send_tape(deck, true);
+	assert(!tub_deck_test_send_tape(deck, false));
+	assert(os_unlink(here_name) == 0);
+	assert(missing_count(deck, &files) == 1);
+	fp = fopen(here_name, "wb");
+	if (fp)
+		fclose(fp);
+	obs_missing_file_issue_callback(obs_missing_files_get_file(files, 0), here);
+	obs_missing_files_destroy(files);
+	assert(tub_deck_test_send_tape(deck, false));
+
+	obs_source_release(deck);
+	bfree(here);
+	os_unlink(here_name);
+}
+
 int main(void)
 {
 	/* Headless libobs only: no OBS executable, modules, video, audio or user configuration. */
@@ -216,6 +319,7 @@ int main(void)
 
 	test_restored_deck_attaches_on_tick();
 	test_command_between_release_and_destroy();
+	test_missing_files();
 
 	printf("vs-test-tubester-deck: all passed\n");
 	return 0;

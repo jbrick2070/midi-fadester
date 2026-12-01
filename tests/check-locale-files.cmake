@@ -19,6 +19,8 @@ endif()
 
 # Visual Sidechain's key families (part of Midi Fadester since 0.9.0), checked by its own rules in tests/vs
 set(_vs_keys "^(AudioTap|Hotkey|Modulator|Panic|Shader|ShaderParam|Signal|Tubester|VisualSidechain)([.]|$)")
+# ... except the Fadester Desk's own hotkeys (1.6.0): Midi Fadester's mfd_text_fill texts, checked here like the rest
+set(_mfd_hotkey_keys "^Hotkey[.]Desk[.]")
 
 # characters CMake lists treat specially stand in for themselves while lines are split; nothing here looks at them
 string(ASCII 1 _semicolon)
@@ -79,7 +81,7 @@ function(check_printf name key text)
   # Visual Sidechain's keys (part of Midi Fadester since 0.9.0) are printf formats on purpose (vs_text_format): its own
   # checker (tests/vs/check-locale-files.cmake, test vs-check-locale-files) holds each translation to the English
   # conversions instead
-  if(key MATCHES ${_vs_keys})
+  if(key MATCHES ${_vs_keys} AND NOT key MATCHES ${_mfd_hotkey_keys})
     return()
   endif()
   set(_length "(hh|h|ll|l|z|j|t|L|I64|I32|I)?")
@@ -162,7 +164,7 @@ foreach(_file IN LISTS _files)
     placeholders("${TR_${_key}}" _translated)
     # Visual Sidechain's keys: "%1" can be a Turkish "%100"; its own checker holds their conversions to the English
     set(_vs_key FALSE)
-    if(_key MATCHES ${_vs_keys})
+    if(_key MATCHES ${_vs_keys} AND NOT _key MATCHES ${_mfd_hotkey_keys})
       set(_vs_key TRUE)
     endif()
     if(NOT _english STREQUAL _translated AND NOT _vs_key)

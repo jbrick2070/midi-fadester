@@ -80,7 +80,7 @@ QString rowName(int r)
 	switch (r) {
 	case 0:
 		return mfdText("Desk.RowSceneFade",
-			       "Cut, then fade Preview on air over 32, 16, 8, 4, 2, 1 or \xC2\xBD beats");
+			       "Cut, then fade Preview to Program over 32, 16, 8, 4, 2, 1 or \xC2\xBD beats");
 	case 1:
 		return mfdText("Desk.RowShow", "Show / hide (Shift: show at 100 %)");
 	case 2:
@@ -145,10 +145,10 @@ QString sceneTipStudio()
 {
 #ifdef __APPLE__
 	return mfdText("Desk.SceneTip.StudioMac",
-		       "Click: to Preview; click again: fade it on air. Cmd-click: straight on air.");
+		       "Click: to Preview; click again: fade it to Program. Cmd-click: straight to Program.");
 #else
 	return mfdText("Desk.SceneTip.Studio",
-		       "Click: to Preview; click again: fade it on air. Ctrl-click: straight on air.");
+		       "Click: to Preview; click again: fade it to Program. Ctrl-click: straight to Program.");
 #endif
 }
 
@@ -830,7 +830,7 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	shift_ = makeButton(mfdText("Desk.Shift", "Shift for the next pad"), 60, kButtonHeight);
 	shift_->setText(mfdText("Desk.ShiftShort", "Shift"));
 	shift_->setCheckable(true);
-	session_ = makeButton(mfdText("Desk.Session", "Fade Preview on air"), 70, kButtonHeight);
+	session_ = makeButton(mfdText("Desk.Session", "Fade Preview to Program"), 70, kButtonHeight);
 	session_->setObjectName(QStringLiteral("mfdDeskFadeBtn"));
 	session_->setText(mfdText("Desk.SessionShort", "Fade"));
 	connect(session_, &QPushButton::clicked, this, [this]() {
@@ -1387,7 +1387,7 @@ void MfdDeskDock::refresh()
 	/* why a scene fade cannot start now: the tooltip of the grey pads and of the grey Fade button */
 	QString no_fade = !view_.studio_mode  ? mfdText("Msg.StudioModeOff", "Studio Mode is off.")
 			  : !view_.take_ready ? mfdText("Desk.Tip.SameScene",
-							"Preview and on air are the same scene. Pick another scene.")
+							"Preview and Program are the same scene. Pick another scene.")
 					      : QString();
 	bool shift = shift_->isChecked() || view_.desk_shift; /* what a click on a pad does now */
 	for (int r = 0; r < kRows; ++r) {
@@ -1484,14 +1484,18 @@ void MfdDeskDock::refresh()
 			} else if (cell == MFD_DESK_RESTART) {
 				/* the top row: scene fades, whatever the column holds */
 				can = can && view_.take_ready && !view_.tbar_busy;
-				why = i == 0 ? mfdText("Desk.Tip.SceneCut", "Cut Preview on air at once")
+				/* pads 6 and 7 (1 and 1/2 beat) have their own texts: no "1 beats" in any language */
+				why = i == 0 ? mfdText("Desk.Tip.SceneCut", "Cut Preview to Program at once")
 				      : i == 1
 					      ? mfdText("Desk.Tip.SceneFadeCapped",
-							"Fade Preview on air over 32 beats. Below 96 BPM, OBS caps this "
-							"fade at 20 s.")
-					      : mfdFill(mfdText("Desk.Tip.SceneFade",
-								"Fade Preview on air over %1 beats"),
-							{QString::number(32.0 / (double)(1 << (i - 1)), 'g', 3)});
+							"Fade Preview to Program over 32 beats. Below 96 BPM, OBS caps "
+							"this fade at 20 s.")
+				      : i == 6 ? mfdText("Desk.Tip.SceneFadeOne", "Fade Preview to Program over 1 beat")
+				      : i == 7 ? mfdText("Desk.Tip.SceneFadeHalf",
+							 "Fade Preview to Program over \xC2\xBD beat")
+					       : mfdFill(mfdText("Desk.Tip.SceneFade",
+								 "Fade Preview to Program over %1 beats"),
+							 {QString::number(32 >> (i - 1))});
 				/* the engine times these fades by Visual Sidechain's tempo (120 BPM without one) */
 				setButtonText(pads_[r][i], sceneFadePadText(i, bpm_valid_ && bpm_value_ < 96.0));
 				if (!no_fade.isEmpty()) {

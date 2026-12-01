@@ -2975,6 +2975,26 @@ static int test_vj_fill_follow_and_desk(void)
 	mfd_engine_flush_pending_ui_work(eng);
 	REQUIRE(g_vj_cmd_count == 0);
 	mfd_engine_set_test_frontend_state(eng, true, true, "Scene A", "Scene B", true);
+	/* The scene hotkeys never go through the APC40's Scene Launch button: Shift held on the desk does not send the
+	 * scene straight to Program. No such scene: refused. */
+	g_vj_cmd_count = 0;
+	eng->vj.shift = true;
+	REQUIRE(mfd_engine_hotkey_scene(eng, 2) == MFD_DESK_ACCEPTED);
+	eng->vj.shift = false;
+	REQUIRE(mfd_engine_hotkey_scene(eng, 3) == MFD_DESK_REJECTED);
+	REQUIRE(mfd_engine_hotkey_scene(eng, -1) == MFD_DESK_REJECTED);
+	mfd_engine_flush_pending_ui_work(eng);
+	REQUIRE(g_vj_cmd_count == 1 && g_vj_cmds[0].kind == MFD_VJ_CMD_PREVIEW &&
+		strcmp(g_vj_cmds[0].scene, "Scene C") == 0);
+	/* Before OBS has finished loading, the dock's Fade, the scene fades and the scene hotkeys do nothing. */
+	mfd_engine_set_test_frontend_state(eng, false, true, "Scene A", "Scene B", true);
+	g_vj_cmd_count = 0;
+	mfd_engine_desk_fade(eng);
+	mfd_engine_desk_scene_fade(eng, 1);
+	REQUIRE(mfd_engine_hotkey_scene(eng, 2) == MFD_DESK_REJECTED);
+	mfd_engine_flush_pending_ui_work(eng);
+	REQUIRE(g_vj_cmd_count == 0);
+	mfd_engine_set_test_frontend_state(eng, true, true, "Scene A", "Scene B", true);
 	/* While the crossfader is mid-throw, the scene buttons and Session do nothing. */
 	eng->fader_slots[0].tbar_state = MFD_TBAR_THROWING;
 	g_vj_cmd_count = 0;
