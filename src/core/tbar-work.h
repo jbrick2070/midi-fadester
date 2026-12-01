@@ -128,7 +128,7 @@ struct mfd_tbar_record {
 	size_t used_count;
 	size_t used_cap;
 	bool used_full;
-	int work_depth; /* mfd_tbar_work calls under way: more than one when a job runs inside another one's call */
+	int work_depth; /* 1 while a job's work runs; a job arriving then (inside its call) answers tbar_nested */
 };
 
 /* The answer from OBS's thread; the door adds the epoch, unless the work raised it (epoch_raised). */

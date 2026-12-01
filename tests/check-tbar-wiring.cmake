@@ -75,6 +75,17 @@ require_in_order(
   "g_tbar_slider->setValue(pos_1024);"
   "obs_frontend_release_tbar();"
 )
+# No slider recognised before a write or release (agy round 3): after the stale-epoch guards and before the enabled
+# check, a throw under way is left to the operator, so it does not keep the T-bar requests busy
+require_in_order(
+  "a missing slider on the MIDI path"
+  "${_exec}"
+  "if (epoch <= g_tbar_ui_last_released_epoch) {"
+  "if (g_tbar_slider.isNull()) {"
+  "midi_throw_left_to_operator_on_ui_thread(epoch); /* slider missing */"
+  "return;"
+  "if (!mfd_tbar_slider_drivable(g_tbar_slider.data())) {"
+)
 # obs_frontend_set_tbar_position tells other plugins at once: after any set the slider is looked at again, before a
 # release (Codex round 2 on c348cf5, agy round 3)
 require_in_order(

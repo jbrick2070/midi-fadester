@@ -1280,29 +1280,24 @@ static int test_no_start_over_inside_a_job(void)
 	g.listener = L_NESTED;
 	g.listener_at = 1; /* the release's write into the take zone */
 	struct mfd_tbar_answer a = do_release(T1, 300, MFD_TBAR_END_TAKE);
-	REQUIRE(g.nested_read.status == MFD_TBAR_OK && !g.nested_read.epoch_raised);
+	REQUIRE(g.nested_read.status == MFD_TBAR_NESTED && !g.nested_read.epoch_raised && !g.nested_read.has_state);
 	REQUIRE(g.names_forgotten == 0 && g.rec.used_full);
-	REQUIRE(g.nested_move.status == MFD_TBAR_NO_THROW && !g.rec.open);
+	REQUIRE(g.nested_move.status == MFD_TBAR_NESTED && !g.rec.open);
 	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
 	REQUIRE(g.rec.work_depth == 0);
 	/* run alone afterwards, a read does start it over */
 	REQUIRE(do_read().epoch_raised && g.names_forgotten == 1 && !g.rec.used_full);
 
-	/* only a read runs inside a call that changes no slider value (a first move's corrective position, OBS having
-	 * swapped in a scene's transition): nothing else marks the move foreign, so only the rule that whatever a nested
-	 * job did is foreign to the outer one makes it unconfirmed; without it the nested read would have cleared the
-	 * outer flags and the throw would open (the door itself answers such a job tbar_nested without running it; this is
-	 * the work's own defence) */
+	/* only a read comes inside a call that changes no slider value (a first move's corrective position, OBS having
+	 * swapped in a scene's transition): it answers tbar_nested without running, as the door does, so it changes
+	 * nothing, and the outer move goes on and opens its throw */
 	reset();
 	g.swap_on_start = true;
 	g.listener = L_NESTED_READ;
 	g.listener_at = 2; /* 1: the write, 2: the corrective position */
 	a = do_move(T1, 0, 300);
-	REQUIRE(g.nested_read.status == MFD_TBAR_OK && g.set_pos_calls == 1 && g.rec.work_depth == 0);
-	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open);
-	reset(); /* the same move with nothing inside the call opens the throw */
-	g.swap_on_start = true;
-	REQUIRE(do_move(T1, 0, 300).status == MFD_TBAR_OK && g.rec.open);
+	REQUIRE(g.nested_read.status == MFD_TBAR_NESTED && g.set_pos_calls == 1 && g.rec.work_depth == 0);
+	REQUIRE(a.status == MFD_TBAR_OK && g.rec.open && strcmp(g.rec.name, T1) == 0 && !g.rec.foreign_seen);
 
 	/* the door started the list over while the job was in a call (its epoch fenced out): no further call */
 	reset();

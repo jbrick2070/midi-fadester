@@ -14,7 +14,8 @@
  * is given up and will never run: tbar_timeout) and at most `done_wait` more for it to end (else tbar_unconfirmed).
  * close() wakes every waiter; a waiter whose job has started does not wait for it then (tbar_unconfirmed).
  * A job that would start while another one is still running (an event loop spun inside the other one's call into OBS)
- * does not run its work: it answers tbar_nested, and changes neither the epoch nor the record.
+ * answers tbar_nested and its work does not run: no record change and no list-reset raise. A fenced read answered so
+ * has still raised epoch_ in its door step (which only makes later requests stale).
  *
  * Standard C++ only: no Qt, no libobs. The post function is the caller's (obs/mfd-tbar.cpp posts to a plugin-owned
  * QObject; tests/test-tbar-jobs.cpp to a thread of its own). A job is held by shared_ptr: whoever lets go of it last
@@ -48,9 +49,9 @@ public:
 	/* Raises the epoch (the record's list of used names started over) and returns the new value. Unlike a fenced
 	 * read's raise, it also refuses moves and releases already posted under an older epoch: such a job answers
 	 * tbar_stale when it starts and does not run its work, and one already running fails its next re-check
-	 * (current_job_fenced_out). Returns 0 and raises nothing while more than one job is running (a job inside
-	 * another one's call into OBS): the outer one may not have its epoch taken from under it. Never called with the
-	 * door's mutex held. */
+	 * (current_job_fenced_out). Returns 0 and raises nothing while more than one job is running (a job inside another
+	 * one's call into OBS; a safety net, since such a job answers tbar_nested before its work runs): the outer one may
+	 * not have its epoch taken from under it. Never called with the door's mutex held. */
 	uint64_t raise_epoch();
 	/* The innermost running job is a move or release posted under an epoch older than the last raise_epoch(). False
 	 * when no job is running. OBS's thread. */
@@ -76,7 +77,8 @@ private:
 		bool fenced_by_epoch = false; /* a move or release: checked against forget_floor_ when it starts */
 		uint64_t door_epoch = 0;
 	};
-	/* the jobs whose work is under way, innermost last (more than one: a job inside another one's call) */
+	/* the job whose work is under way. A job whose turn comes while it is not empty answers tbar_nested and is never
+	 * added, so it holds at most one; the code that handles more is a safety net. */
 	std::vector<std::shared_ptr<Job>> running_;
 
 	void run(const std::shared_ptr<Job> &job);

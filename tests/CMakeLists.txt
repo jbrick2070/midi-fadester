@@ -297,6 +297,7 @@ foreach(
     "exit|g_tbar_desk.close()|collection change and exit"
     "ops|mfd_vendor_set_tbar_ops(&g_tbar_ops)|module load"
     "disabled|midi_throw_left_to_operator_on_ui_thread(epoch)|a disabled slider on the MIDI path"
+    "missing|/* slider missing */|a missing slider on the MIDI path"
     "set-release|if (do_set && (g_tbar_slider.isNull()|the release after a set"
     "host-names|host_names_forgotten,|the T-bar host"
     "host-fenced|host_job_fenced_out,|the T-bar host"

@@ -847,7 +847,7 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 				"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
 		}
 		if (do_set || do_release) {
-			midi_throw_left_to_operator_on_ui_thread(epoch);
+			midi_throw_left_to_operator_on_ui_thread(epoch); /* slider missing */
 		}
 		return;
 	}

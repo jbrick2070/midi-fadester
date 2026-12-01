@@ -125,6 +125,22 @@ int main(int argc, char **argv)
 		delete second;
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
 
+		/* an enabled slider beside a disabled duplicate: enabled is not part of identity, so the two are ambiguous and
+		 * neither is found or passes, whichever is enabled */
+		SliderIgnoreClick *disabled_twin = make_tbar<SliderIgnoreClick>(main_win.get());
+		disabled_twin->setEnabled(false);
+		REQUIRE(mfd_tbar_slider_drivable(tbar) && !mfd_tbar_slider_drivable(disabled_twin));
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(!mfd_tbar_slider_passes(disabled_twin, main_win.get()));
+		tbar->setEnabled(false);
+		disabled_twin->setEnabled(true);
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		REQUIRE(!mfd_tbar_slider_passes(disabled_twin, main_win.get()));
+		tbar->setEnabled(true);
+		delete disabled_twin;
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
+
 		/* a cached slider that is gone: looked up once more finds the new one */
 		delete tbar;
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);

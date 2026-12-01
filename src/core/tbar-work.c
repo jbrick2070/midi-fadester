@@ -527,23 +527,19 @@ void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, con
 	if (!h || !r || !req || !a) {
 		return;
 	}
-	/* A job can run inside another one: a listener in one of the outer job's calls into OBS runs an event loop, and
-	 * the next job runs there. The outer job's own-write and foreign flags are kept across the nested one, and
-	 * whatever the nested job did counts as foreign to the outer one: its re-check fails, and it writes nothing
-	 * more. */
-	const bool nested = r->work_depth > 0;
-	const bool outer_own_write = r->own_write;
-	const int outer_own_expected = r->own_expected;
-	const bool outer_own_seen = r->own_seen;
+	/* A job whose turn comes inside another one's call into OBS (a listener's event loop) does not run, as at the
+	 * door (obs/mfd-tbar-jobs.hpp): tbar_nested, and nothing of the record, the outer job's flags or the list of used
+	 * names changes. */
+	if (r->work_depth > 0) {
+		const uint64_t epoch = a->epoch;
+		memset(a, 0, sizeof(*a));
+		a->epoch = epoch;
+		a->status = MFD_TBAR_NESTED;
+		return;
+	}
 	++r->work_depth;
 	work_one(h, r, req, a);
 	--r->work_depth;
-	if (nested) {
-		r->foreign_seen = true;
-		r->own_write = outer_own_write;
-		r->own_expected = outer_own_expected;
-		r->own_seen = outer_own_seen;
-	}
 }
 
 static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,

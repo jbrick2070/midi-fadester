@@ -53,6 +53,8 @@ const char *mfd_tbar_status_sentence(enum mfd_tbar_status status)
 	return ((int)status >= 0 && status < MFD_TBAR_STATUS_COUNT) ? k_sentences[status] : "";
 }
 
+/* True for MFD_TBAR_NESTED too: its work did not run, so nothing was written. That is not "safe to skip the fence":
+ * Fadester's apps know no such code and treat a move or release answered so as unclear (a fenced read next). */
 bool mfd_tbar_status_wrote_nothing(enum mfd_tbar_status status)
 {
 	return status != MFD_TBAR_OK && status != MFD_TBAR_UNCONFIRMED && (int)status >= 0 &&
