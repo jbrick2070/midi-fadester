@@ -951,9 +951,24 @@ static void test_vendor_needs_pin(void)
 	mfd_pin_force_failure_for_test(true);
 	assert(!vs_vendor_api_register_with_ph(global_ph, global_sh));
 	assert(g_req_count == 0u);
+	/* nor the get_signals proc (agy final r1 #1), which libobs would keep until it exits */
+	struct calldata cd;
+	calldata_init(&cd);
+	assert(!proc_handler_call(global_ph, "visual_sidechain_get_signals", &cd));
+	/* obs-websocket absent: still nothing */
+	proc_handler_t *bare_ph = proc_handler_create();
+	assert(!vs_vendor_api_register_with_ph(bare_ph, global_sh));
+	assert(!proc_handler_call(bare_ph, "visual_sidechain_get_signals", &cd));
 	mfd_pin_force_failure_for_test(false);
+	/* pinned, obs-websocket absent: the proc is published, no request */
+	assert(!vs_vendor_api_register_with_ph(bare_ph, global_sh));
+	assert(proc_handler_call(bare_ph, "visual_sidechain_get_signals", &cd));
+	vs_fader_bridge_reset();
+	proc_handler_destroy(bare_ph);
 	assert(vs_vendor_api_register_with_ph(global_ph, global_sh));
 	assert(g_req_count == 10u);
+	assert(proc_handler_call(global_ph, "visual_sidechain_get_signals", &cd));
+	calldata_free(&cd);
 
 	vs_vendor_api_reset();
 	vs_fader_bridge_reset();

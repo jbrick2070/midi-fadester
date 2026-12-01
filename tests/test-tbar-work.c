@@ -43,6 +43,7 @@ enum listener_kind {
 	L_REPLACE,     /* output 0's transition stopped and started again on the same source: a replacement throw */
 	L_START_OTHER, /* another of OBS's transitions starts */
 	L_STOP_ONLY,   /* a stop on output 0's transition that leaves it looking active */
+	L_START_STOP,  /* the transition the write started is ended at once: not active any more */
 };
 
 struct stub {
@@ -252,6 +253,11 @@ static void maybe_listener(struct stub *s, bool emits_event)
 	case L_STOP_ONLY:
 		emit_stop(s, s->out_src);
 		break;
+	case L_START_STOP:
+		emit_stop(s, s->out_src);
+		s->active = false;
+		s->cursor = 0.0f;
+		break;
 	case L_RELEASE:
 		if (emits_event) {
 			obs_tbar_released(s);
@@ -369,6 +375,11 @@ static void s_first_end(void *c)
 	++s->first_ends;
 	s->first_watching = false;
 }
+static bool s_first_no_start(void *c)
+{
+	struct stub *s = c;
+	return s->first_watching && mfd_tbar_first_watch_no_start(&s->fw);
+}
 static bool s_first_one_start(void *c, const void *src)
 {
 	struct stub *s = c;
@@ -409,6 +420,7 @@ static void reset(void)
 	g.host.first_watch_begin = s_first_begin;
 	g.host.first_watch_end = s_first_end;
 	g.host.first_watch_one_start = s_first_one_start;
+	g.host.first_watch_no_start = s_first_no_start;
 }
 
 #define T1 "11111111-1111-4111-8111-111111111111"
@@ -1169,6 +1181,25 @@ static int test_first_write_replaced(void)
 		REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && !g.watching && g.first_ends == 1);
 		REQUIRE(do_release(T1, 300, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.release_calls == 0);
 	}
+
+	/* agy final r1 #3: the transition the write started is stopped at once by a listener (not active afterwards):
+	 * not "did not start", and no undo through OBS's release */
+	reset();
+	g.listener = L_START_STOP;
+	g.listener_at = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.release_calls == 0 && g.blocked_writes == 0);
+	/* OBS really did not start: the undo still runs */
+	reset();
+	g.obs_starts = false;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_NO_START && g.release_calls == 1);
+	/* ...but not when the transitions could not all be watched */
+	reset();
+	g.obs_starts = false;
+	g.first_watch_fails = true;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
 
 	/* the transitions could not all be watched: nothing to confirm with */
 	reset();

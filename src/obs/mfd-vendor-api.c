@@ -2226,7 +2226,6 @@ bool mfd_vendor_tbar_prepare_for_test(void)
 bool mfd_vendor_api_register(struct mfd_engine *eng)
 {
 	os_atomic_store_bool(&g_vendor_shutting_down, false);
-	mfd_call_gate_open(&g_vendor_gate);
 	proc_handler_t *global_ph = obs_get_proc_handler();
 	signal_handler_t *global_sh = obs_get_signal_handler();
 
@@ -2238,6 +2237,7 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 			"Could not keep the module loaded; skipping the in-process bridge and the vendor API");
 		return false;
 	}
+	mfd_call_gate_open(&g_vendor_gate); /* only once something can be called */
 
 	if (global_ph && global_sh) {
 		mfd_bridge_register_with_handlers(global_ph, global_sh, eng);

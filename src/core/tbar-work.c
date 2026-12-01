@@ -159,6 +159,11 @@ bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const 
 	return w && !w->uncertain && w->starts == 1 && source && w->started == source && !w->stop_after_start;
 }
 
+bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w)
+{
+	return w && !w->uncertain && w->starts == 0;
+}
+
 /* False when its transition could not be watched: then the record is not opened. */
 static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name, const void *source)
 {
@@ -363,6 +368,12 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 			return;
 		}
 		if (!after.active) {
+			/* a transition that started and already stopped inside the write (a listener ended it) went on
+			 * air: that is not "did not start", and OBS's cancel is not called on it */
+			if (!h->first_watch_no_start(h->ctx)) {
+				unconfirmed(a, r, h);
+				return;
+			}
 			/* undo in the same job: slider back to 0 with its signals blocked, then OBS's own cancel */
 			own_write(h, r, 0, true);
 			if (!recheck(h, r, 0, NULL)) {

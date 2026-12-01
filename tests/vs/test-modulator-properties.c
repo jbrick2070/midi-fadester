@@ -688,8 +688,16 @@ static void test_shader_missing_image_with_shader(void)
 	assert(obs_data_array_count(inputs) == 1);
 	obs_data_array_release(inputs);
 	obs_data_release(saved);
-	/* the shader relocated: the image is still listed, from the shader now read */
-	set_shader_setting(f, "shader_file_path", here);
+	obs_source_release(f);
+	/* The relocated shader read again (OBS applies a video filter's update at its next video tick, which never comes
+	 * here, so a filter made with the new path stands in): the image is still listed, now from the shader. */
+	settings = obs_data_create();
+	obs_data_set_string(settings, "preset_shader", "__custom_file__");
+	obs_data_set_string(settings, "shader_file_path", here);
+	obs_data_set_string(settings, "tex_a", gone_png);
+	f = obs_source_create("visual_sidechain_shader_filter", "vs-test-shader-image-relocated", settings, NULL);
+	obs_data_release(settings);
+	assert(f);
 	assert(shader_missing_count(f, &files) == 1);
 	assert(strcmp(obs_missing_file_get_path(obs_missing_files_get_file(files, 0)), gone_png) == 0);
 	obs_missing_files_destroy(files);
@@ -707,6 +715,8 @@ static void test_shader_missing_image_with_shader(void)
 	obs_data_set_string(settings, "shader_file_path", gone);
 	obs_data_set_string(settings, "tex_a", gone_png);
 	obs_data_set_string(settings, "notes", gone_txt);
+	/* agy final r1 #6: the filter's own settings are never taken for an image input */
+	obs_data_set_string(settings, "tap_source_name", "intro.gif");
 	f = obs_source_create("visual_sidechain_shader_filter", "vs-test-shader-image-old", settings, NULL);
 	obs_data_release(settings);
 	assert(f);
@@ -719,11 +729,31 @@ static void test_shader_missing_image_with_shader(void)
 	}
 	assert(shader_listed && image_listed);
 	obs_missing_files_destroy(files);
-	/* the shader relocated: its own image input is still listed, now from the shader */
-	set_shader_setting(f, "shader_file_path", here);
-	assert(shader_missing_count(f, &files) == 1);
-	assert(strcmp(obs_missing_file_get_path(obs_missing_files_get_file(files, 0)), gone_png) == 0);
-	obs_missing_files_destroy(files);
+	obs_source_release(f);
+
+	/* agy final r1 #4: the shader file cleared (Missing Files' Clear, or the field emptied) on a filter whose saved
+	 * list names an image input: no shader, so no image input is reported, and saving clears the saved list */
+	settings = obs_data_create();
+	obs_data_set_string(settings, "preset_shader", "__custom_file__");
+	obs_data_set_string(settings, "shader_file_path", "");
+	obs_data_set_string(settings, "tex_a", gone_png);
+	obs_data_array_t *old_inputs = obs_data_array_create();
+	obs_data_t *old_item = obs_data_create();
+	obs_data_set_string(old_item, "name", "tex_a");
+	obs_data_array_push_back(old_inputs, old_item);
+	obs_data_release(old_item);
+	obs_data_set_array(settings, "vs_image_inputs", old_inputs);
+	obs_data_array_release(old_inputs);
+	f = obs_source_create("visual_sidechain_shader_filter", "vs-test-shader-image-cleared", settings, NULL);
+	obs_data_release(settings);
+	assert(f);
+	assert(shader_missing_count(f, NULL) == 0);
+	obs_source_save(f);
+	saved = obs_source_get_settings(f);
+	inputs = obs_data_get_array(saved, "vs_image_inputs");
+	assert(inputs && obs_data_array_count(inputs) == 0);
+	obs_data_array_release(inputs);
+	obs_data_release(saved);
 	obs_source_release(f);
 
 	/* a shader with no image input clears the saved list */

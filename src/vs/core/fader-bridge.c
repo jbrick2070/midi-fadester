@@ -177,6 +177,11 @@ void vs_fader_bridge_reset(void)
 
 void vs_fader_bridge_attach(proc_handler_t *ph, signal_handler_t *sh)
 {
+	vs_fader_bridge_attach_with(ph, sh, true);
+}
+
+void vs_fader_bridge_attach_with(proc_handler_t *ph, signal_handler_t *sh, bool publish_get_signals)
+{
 	vs_fader_bridge_reset();
 
 	pthread_mutex_lock(&g_bridge_mutex);
@@ -184,7 +189,7 @@ void vs_fader_bridge_attach(proc_handler_t *ph, signal_handler_t *sh)
 	g_sh = sh;
 	pthread_mutex_unlock(&g_bridge_mutex);
 
-	if (ph) {
+	if (ph && publish_get_signals) {
 		proc_handler_add(
 			ph,
 			"void visual_sidechain_get_signals(out float level, out float bass, out float mid, out float high, out float kick, out float snare, out float beat_phase, out float bar_phase, out float bpm, out float beat_confidence, out int beat_index, out int bar_index, out bool bpm_locked, out bool audio_present, out bool ok)",

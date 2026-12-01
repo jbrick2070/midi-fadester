@@ -91,6 +91,9 @@ enum vs_shader_error vs_shader_ExpandAndParse(const char *source_text, const cha
  * Validates a built-in .shader file for GPL-2.0-or-later header, balanced braces,
  * audio_* reactivity, zero UTF-8 BOM, and zero banned provenance strings.
  */
+/* A setting the Shader Filter itself uses (no shader uniform may take its name). */
+bool vs_shader_is_host_property_name(const char *name);
+
 bool vs_shader_validate_builtin_file(const char *file_path, char *err_buf, size_t err_cap);
 
 /* The Shader Filter's Custom Band as a new filter has it: 60 to 150 Hz, mode 0 (average energy). */

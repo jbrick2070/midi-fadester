@@ -31,6 +31,7 @@ with this program. If not, see <https://www.gnu.org/licenses/>
 #include "tubester/deck-filter.h"
 #include "tubester/listener.h"
 #include "vs-module.h"
+#include "vs-hotkey-gate.h"
 #include <stdio.h>
 
 static obs_hotkey_id g_panic_hotkey_id = OBS_INVALID_HOTKEY_ID;
@@ -99,6 +100,8 @@ static void walk_vs_filters(bool panic)
  * it runs in place, on the save's own thread, so a walk and a save never overlap. */
 static void panic_walk_task(void *param)
 {
+	if (!vs_hotkey_gate_enter())
+		return; /* OBS is exiting, or this module is unloading */
 	const bool emit_event = param != NULL;
 	/* A Restore since this task was queued wins: the walk always ends matching the flag. */
 	if (vs_fader_bridge_is_panic_active()) {
@@ -108,10 +111,13 @@ static void panic_walk_task(void *param)
 	}
 	if (emit_event)
 		vs_vendor_api_emit_safety_changed();
+	vs_hotkey_gate_leave();
 }
 
 static void restore_walk_task(void *param)
 {
+	if (!vs_hotkey_gate_enter())
+		return;
 	const bool emit_event = param != NULL;
 	/* A Panic since this task was queued wins: the walk always ends matching the flag. */
 	if (!vs_fader_bridge_is_panic_active()) {
@@ -121,6 +127,7 @@ static void restore_walk_task(void *param)
 	}
 	if (emit_event)
 		vs_vendor_api_emit_safety_changed();
+	vs_hotkey_gate_leave();
 }
 
 static void schedule_safety_walk(bool panic)
@@ -135,8 +142,11 @@ static void on_panic_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t *hotkey, 
 	UNUSED_PARAMETER(hotkey);
 	if (!pressed)
 		return;
+	if (!vs_hotkey_gate_enter())
+		return;
 	vs_fader_bridge_trigger_panic();
 	obs_queue_task(OBS_TASK_UI, panic_walk_task, (void *)(uintptr_t)1, false);
+	vs_hotkey_gate_leave();
 }
 
 static void on_restore_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t *hotkey, bool pressed)
@@ -146,17 +156,23 @@ static void on_restore_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t *hotkey
 	UNUSED_PARAMETER(hotkey);
 	if (!pressed)
 		return;
+	if (!vs_hotkey_gate_enter())
+		return;
 	vs_fader_bridge_trigger_restore();
 	obs_queue_task(OBS_TASK_UI, restore_walk_task, (void *)(uintptr_t)1, false);
+	vs_hotkey_gate_leave();
 }
 
 static void tempo_emit_task(void *param)
 {
 	UNUSED_PARAMETER(param);
+	if (!vs_hotkey_gate_enter())
+		return;
 	struct vs_tempo_snapshot snap;
 	vs_tempo_global_get_snapshot(&snap);
 	vs_fader_bridge_apply_tempo_snapshot(&snap);
 	vs_vendor_api_emit_signals_changed();
+	vs_hotkey_gate_leave();
 }
 
 static void on_tap_tempo_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t *hotkey, bool pressed)
@@ -166,9 +182,12 @@ static void on_tap_tempo_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t *hotk
 	UNUSED_PARAMETER(hotkey);
 	if (!pressed)
 		return;
+	if (!vs_hotkey_gate_enter())
+		return;
 	struct vs_tempo_snapshot snap;
 	if (vs_tempo_global_tap((double)os_gettime_ns() * 1e-9, &snap))
 		obs_queue_task(OBS_TASK_UI, tempo_emit_task, NULL, false);
+	vs_hotkey_gate_leave();
 }
 
 static void on_lock_bpm_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t *hotkey, bool pressed)
@@ -178,9 +197,12 @@ static void on_lock_bpm_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t *hotke
 	UNUSED_PARAMETER(hotkey);
 	if (!pressed)
 		return;
+	if (!vs_hotkey_gate_enter())
+		return;
 	struct vs_tempo_snapshot snap;
 	vs_tempo_global_toggle_locked(&snap);
 	obs_queue_task(OBS_TASK_UI, tempo_emit_task, NULL, false);
+	vs_hotkey_gate_leave();
 }
 
 static void on_resync_downbeat_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t *hotkey, bool pressed)
@@ -190,9 +212,12 @@ static void on_resync_downbeat_hotkey(void *data, obs_hotkey_id id, obs_hotkey_t
 	UNUSED_PARAMETER(hotkey);
 	if (!pressed)
 		return;
+	if (!vs_hotkey_gate_enter())
+		return;
 	struct vs_tempo_snapshot snap;
 	vs_tempo_global_resync_downbeat(&snap);
 	obs_queue_task(OBS_TASK_UI, tempo_emit_task, NULL, false);
+	vs_hotkey_gate_leave();
 }
 
 /* Settings > Hotkeys saves every frontend hotkey into the profile's [Hotkeys] section by name, as
@@ -229,6 +254,8 @@ static void on_frontend_event(enum obs_frontend_event event, void *data)
 	UNUSED_PARAMETER(data);
 	if (event == OBS_FRONTEND_EVENT_FINISHED_LOADING || event == OBS_FRONTEND_EVENT_PROFILE_CHANGED)
 		load_frontend_hotkeys();
+	if (event == OBS_FRONTEND_EVENT_EXIT)
+		vs_hotkey_gate_close(); /* no hotkey or queued task acts after this; unload still waits */
 	if (event == OBS_FRONTEND_EVENT_EXIT && g_vs_frontend_cb) {
 		/* OBS takes its callbacks away right after EXIT, before modules unload */
 		g_vs_frontend_cb = false;
@@ -261,17 +288,23 @@ bool vs_module_load(void)
 	vs_register_modulator_filter();
 	vs_register_shader_filter();
 	tub_register_deck_filter();
-	g_panic_hotkey_id = obs_hotkey_register_frontend("visual_sidechain_panic", obs_module_text("Hotkey.Panic"),
-							 on_panic_hotkey, NULL);
-	g_restore_hotkey_id = obs_hotkey_register_frontend("visual_sidechain_restore",
-							   obs_module_text("Hotkey.Restore"), on_restore_hotkey, NULL);
-	g_tap_tempo_hotkey_id = obs_hotkey_register_frontend(
-		"visual_sidechain_tap_tempo", obs_module_text("Hotkey.TapTempo"), on_tap_tempo_hotkey, NULL);
-	g_lock_bpm_hotkey_id = obs_hotkey_register_frontend(
-		"visual_sidechain_lock_bpm", obs_module_text("Hotkey.LockBpm"), on_lock_bpm_hotkey, NULL);
-	g_resync_downbeat_hotkey_id = obs_hotkey_register_frontend("visual_sidechain_resync_downbeat",
-								   obs_module_text("Hotkey.ResyncDownbeat"),
-								   on_resync_downbeat_hotkey, NULL);
+	/* A hotkey can be triggered from obs-websocket's thread and its task runs later: none is registered unless the
+	 * module stays loaded (vs-hotkey-gate.h) */
+	if (vs_hotkey_gate_open_if_pinned()) {
+		g_panic_hotkey_id = obs_hotkey_register_frontend(
+			"visual_sidechain_panic", obs_module_text("Hotkey.Panic"), on_panic_hotkey, NULL);
+		g_restore_hotkey_id = obs_hotkey_register_frontend(
+			"visual_sidechain_restore", obs_module_text("Hotkey.Restore"), on_restore_hotkey, NULL);
+		g_tap_tempo_hotkey_id = obs_hotkey_register_frontend(
+			"visual_sidechain_tap_tempo", obs_module_text("Hotkey.TapTempo"), on_tap_tempo_hotkey, NULL);
+		g_lock_bpm_hotkey_id = obs_hotkey_register_frontend(
+			"visual_sidechain_lock_bpm", obs_module_text("Hotkey.LockBpm"), on_lock_bpm_hotkey, NULL);
+		g_resync_downbeat_hotkey_id = obs_hotkey_register_frontend("visual_sidechain_resync_downbeat",
+									   obs_module_text("Hotkey.ResyncDownbeat"),
+									   on_resync_downbeat_hotkey, NULL);
+	} else {
+		obs_log(LOG_WARNING, "Could not keep the module loaded; Visual Sidechain's hotkeys are not registered");
+	}
 	obs_frontend_add_event_callback(on_frontend_event, NULL);
 	g_vs_frontend_cb = true;
 	obs_log(LOG_INFO, "Visual Sidechain effects loaded (part of Midi Fadester %s)", PLUGIN_VERSION);
@@ -314,7 +347,8 @@ void vs_module_unload(void)
 		obs_hotkey_unregister(g_resync_downbeat_hotkey_id);
 		g_resync_downbeat_hotkey_id = OBS_INVALID_HOTKEY_ID;
 	}
-	vs_vendor_api_shutdown(); /* unregisters the vendor requests before anything they use goes away */
+	vs_hotkey_gate_close_and_drain(); /* a hotkey call or queued task that entered first has left */
+	vs_vendor_api_shutdown();         /* unregisters the vendor requests before anything they use goes away */
 	vs_fader_bridge_detach();
 	/* Closes the report socket and joins its thread. Decks are usually gone by now (the frontend clears its scenes
 	 * first), but libobs unloads modules before it destroys any source still alive, so a deck may be destroyed

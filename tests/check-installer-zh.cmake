@@ -127,6 +127,16 @@ endforeach()
 
 # 2. Inno Setup's messages in the three page files
 file(READ "${SCRIPT}" _script)
+# ...which the script puts on top of English when Inno Setup has no file of its own for the language
+foreach(_entry IN ITEMS "ko|ko-pages.isl" "zhcn|zh-CN-pages.isl" "zhtw|zh-TW-pages.isl")
+  string(REPLACE "|" ";" _parts "${_entry}")
+  list(GET _parts 0 _lang)
+  list(GET _parts 1 _file)
+  string(FIND "${_script}" "Name: \"${_lang}\"; MessagesFile: \"compiler:Default.isl,{#Res}\\lang\\${_file}\"" _wired)
+  if(_wired EQUAL -1)
+    list(APPEND _failures "${SCRIPT}: ${_lang} does not use lang\\${_file} on top of Default.isl")
+  endif()
+endforeach()
 string(REGEX MATCHALL "msg[A-Z][A-Za-z0-9]+" _used "${_script}")
 set(_wanted ${_pages})
 foreach(_m IN LISTS _used)

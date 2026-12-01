@@ -364,6 +364,7 @@ static void test_host_control_setting_names_are_reserved(void)
 		"param_fader_2_seeded",
 		"param_fader_2_status",
 		"param_fader_2_reset",
+		"vs_image_inputs", /* the saved image inputs (agy final r1 #6) */
 	};
 	for (size_t i = 0; i < sizeof(reserved) / sizeof(reserved[0]); i++) {
 		char source[256];

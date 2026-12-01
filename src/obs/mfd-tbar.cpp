@@ -346,7 +346,10 @@ static void on_first_watch_stop(void *data, calldata_t *cd)
 
 static void host_first_watch_end(void *)
 {
-	for (obs_source_t *src : g_first_watch_sources) {
+	/* taken out first: nothing that runs while a source is released can see (or release) it again */
+	std::vector<obs_source_t *> sources;
+	sources.swap(g_first_watch_sources);
+	for (obs_source_t *src : sources) {
 		signal_handler_t *sh = obs_source_get_signal_handler(src);
 		if (sh) {
 			signal_handler_disconnect(sh, "transition_start", on_first_watch_start, nullptr);
@@ -355,7 +358,6 @@ static void host_first_watch_end(void *)
 		}
 		obs_source_release(src);
 	}
-	g_first_watch_sources.clear();
 }
 
 static void first_watch_add(obs_source_t *src)
@@ -415,6 +417,12 @@ static bool host_first_watch_one_start(void *, const void *source)
 	return mfd_tbar_first_watch_one_start(&g_first_watch, source);
 }
 
+static bool host_first_watch_no_start(void *)
+{
+	std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+	return mfd_tbar_first_watch_no_start(&g_first_watch);
+}
+
 static bool host_watch_started(void *)
 {
 	return g_watch_started.load(std::memory_order_acquire);
@@ -450,6 +458,7 @@ static const mfd_tbar_host *tbar_host(void)
 		host_first_watch_begin,
 		host_first_watch_end,
 		host_first_watch_one_start,
+		host_first_watch_no_start,
 	};
 	return &host;
 }

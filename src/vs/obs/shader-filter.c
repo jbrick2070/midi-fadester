@@ -606,6 +606,12 @@ static void compile_shader(struct vs_shader_filter *sf, obs_data_t *settings)
 		if (file_path[0] == '\0') {
 			obs_enter_graphics();
 			destroy_shader_effect_locked(sf);
+			/* no shader file at all (the path cleared): it has no image inputs, so none is reported as
+			 * missing and saving clears the saved list */
+			pthread_mutex_lock(&sf->save_mutex);
+			sf->texture_name_count = 0;
+			sf->texture_names_known = true;
+			pthread_mutex_unlock(&sf->save_mutex);
 			sf->uses_feedback = false;
 			sf->feedback_seeded = false;
 			snprintf(sf->compile_error, sizeof(sf->compile_error), "%s",
@@ -2455,9 +2461,10 @@ static size_t shader_image_settings_by_extension(obs_data_t *settings, char name
 	obs_data_item_t *item = obs_data_first(settings);
 	for (; item && count < VS_SHADER_MAX_UNIFORMS; obs_data_item_next(&item)) {
 		const char *key = obs_data_item_get_name(item);
+		/* the filter's own settings are never image inputs (an audio source named "intro.gif" in
+		 * tap_source_name, for one) */
 		if (obs_data_item_gettype(item) != OBS_DATA_STRING || !key || key[0] == '\0' || strlen(key) >= 64 ||
-		    strcmp(key, S_SHADER_FILE_PATH) == 0 || strcmp(key, S_SHADER_TEXT) == 0 ||
-		    !shader_path_is_image(obs_data_item_get_string(item)))
+		    vs_shader_is_host_property_name(key) || !shader_path_is_image(obs_data_item_get_string(item)))
 			continue;
 		snprintf(names[count++], 64, "%s", key);
 	}
@@ -2499,7 +2506,7 @@ static obs_missing_files_t *shader_filter_missing_files(void *data)
 			obs_data_t *item = obs_data_array_item(inputs, i);
 			const char *name = obs_data_get_string(item, "name");
 			if (name && name[0] != '\0' && strlen(name) < sizeof(names[0]) &&
-			    strcmp(name, S_SHADER_FILE_PATH) != 0)
+			    !vs_shader_is_host_property_name(name))
 				snprintf(names[count++], sizeof(names[0]), "%s", name);
 			obs_data_release(item);
 		}

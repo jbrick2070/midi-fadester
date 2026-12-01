@@ -607,7 +607,17 @@ static bool register_one_vendor_request(proc_handler_t *ws_ph, obs_websocket_ven
 
 bool vs_vendor_api_register_with_ph(proc_handler_t *global_ph, signal_handler_t *global_sh)
 {
-	vs_fader_bridge_attach(global_ph, global_sh);
+	/* obs-websocket copies a request's callback before it calls it, and libobs keeps a proc until it exits: both can
+	 * call this module after unload, so neither the visual_sidechain_get_signals proc nor a vendor request is
+	 * published unless the module stays loaded (obs/mfd-module-pin.h); also when Midi Fadester's own vendor did not
+	 * register. The fader bridge still listens to Midi Fadester (a signal, disconnected at unload). */
+	const bool pinned = mfd_pin_module_for_late_callbacks();
+	vs_fader_bridge_attach_with(global_ph, global_sh, pinned);
+	if (!pinned) {
+		obs_log(LOG_WARNING,
+			"Could not keep the module loaded; skipping visual_sidechain_get_signals and the 'visual-sidechain' vendor API");
+		return false;
+	}
 
 	if (!global_ph) {
 		obs_log(LOG_INFO, "Global proc_handler unavailable; skipping vendor API");
@@ -622,15 +632,6 @@ bool vs_vendor_api_register_with_ph(proc_handler_t *global_ph, signal_handler_t 
 
 	if (!ws_ph) {
 		obs_log(LOG_INFO, "obs-websocket is not loaded; skipping 'visual-sidechain' vendor API registration");
-		return false;
-	}
-
-	/* obs-websocket copies a request's callback before it calls it: a late call can arrive after unload, so no
-	 * request is registered unless the module stays loaded (obs/mfd-module-pin.h); also when Midi Fadester's own
-	 * vendor did not register */
-	if (!mfd_pin_module_for_late_callbacks()) {
-		obs_log(LOG_WARNING,
-			"Could not keep the module loaded; skipping 'visual-sidechain' vendor API registration");
 		return false;
 	}
 

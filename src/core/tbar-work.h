@@ -63,6 +63,7 @@ struct mfd_tbar_host {
 	void (*first_watch_begin)(void *ctx);
 	void (*first_watch_end)(void *ctx);
 	bool (*first_watch_one_start)(void *ctx, const void *source);
+	bool (*first_watch_no_start)(void *ctx); /* mfd_tbar_first_watch_no_start */
 };
 
 /*
@@ -86,6 +87,8 @@ void mfd_tbar_first_watch_on_start(struct mfd_tbar_first_watch *w, const void *s
 void mfd_tbar_first_watch_on_stop(struct mfd_tbar_first_watch *w, const void *source);
 /* Exactly one start was heard, on `source`, and no stop on it after that start. */
 bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const void *source);
+/* Nothing started at all, and every transition was watched: OBS really did not start (the write can be undone). */
+bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w);
 
 /* The most names of earlier throws kept for one OBS run. Beyond it (or when memory runs out) every name counts as
  * used: no new throw opens, rather than an old name becoming free again. */

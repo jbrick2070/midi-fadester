@@ -131,6 +131,8 @@ target_sources(
     # Visual Sidechain (part of Midi Fadester since 0.9.0)
     src/vs/vs-module.h
     src/vs/vs-module.c
+    src/vs/vs-hotkey-gate.h
+    src/vs/vs-hotkey-gate.c
     src/vs/vs-conflict.c
     src/vs/core/audio-ring.h
     src/vs/core/audio-ring.c

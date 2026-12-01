@@ -55,6 +55,9 @@ int vs_fader_slot_from_name(const char *name);
 
 void vs_fader_bridge_reset(void);
 void vs_fader_bridge_attach(proc_handler_t *ph, signal_handler_t *sh);
+/* As vs_fader_bridge_attach; publishes the visual_sidechain_get_signals proc only with publish_get_signals. libobs keeps
+ * a proc until it exits, so it is published only while the module stays loaded (obs/mfd-module-pin.h). */
+void vs_fader_bridge_attach_with(proc_handler_t *ph, signal_handler_t *sh, bool publish_get_signals);
 void vs_fader_bridge_detach(void);
 
 bool vs_fader_bridge_is_midi_fadester_loaded(void);

@@ -349,9 +349,10 @@ static bool is_fader_host_uniform_name(const char *name)
 /* User parameters share the source's settings and OBS properties namespace. Keep this exact-name
  * inventory aligned with shader-filter.c and audio-tap.c; do not reserve broad prefixes that would
  * unnecessarily reject otherwise compatible custom shaders. */
-static bool is_host_property_name(const char *name)
+bool vs_shader_is_host_property_name(const char *name)
 {
 	static const char *const names[] = {
+		"vs_image_inputs",
 		"preset_shader",
 		"shader_file_path",
 		"override_entire_effect",
@@ -596,7 +597,7 @@ static bool parse_uniforms_from_source(const char *src, bool override_entire_eff
 				type_str[t_len] = '\0';
 				memcpy(name_str, n_start, n_len);
 				name_str[n_len] = '\0';
-				if (is_host_property_name(name_str) ||
+				if (vs_shader_is_host_property_name(name_str) ||
 				    (!override_entire_effect && is_fader_host_uniform_name(name_str))) {
 					out_res->error = VS_SHADER_ERR_RESERVED_UNIFORM;
 					snprintf(
