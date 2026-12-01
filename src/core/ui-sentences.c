@@ -475,7 +475,7 @@ static void format_assignment(const struct mfd_ui_strip_input *in, struct mfd_ui
 	case MFD_TARGET_SINGLE_LAYER:
 		if (has_text(sa) && in->auto_follow) {
 			/* the card rewrites itself when the scene changes: it says why, before that happens */
-			say(as, as_size, mfd_text("Assign.Follows", "Follows the scene on air: %1"), sa, NULL, NULL,
+			say(as, as_size, mfd_text("Assign.Follows", "Follows the scene in Program: %1"), sa, NULL, NULL,
 			    NULL);
 			say(sl, sl_size, mfd_text("Svg.Layer", "Layer: %1"), sa, NULL, NULL, NULL);
 		} else if (has_text(sa)) {
@@ -779,8 +779,8 @@ void mfd_ui_format_live_scene_note(const char *scene_name, char *out, size_t out
 		out[0] = '\0';
 		return;
 	}
-	say(out, out_size, mfd_text("Note.LiveScene", "You will see this when scene %1 is on air."), scene_name, NULL,
-	    NULL, NULL);
+	say(out, out_size, mfd_text("Note.LiveScene", "You will see this when scene %1 is in Program."), scene_name,
+	    NULL, NULL, NULL);
 }
 
 void mfd_ui_format_shared_layer_note(const char *layer_name, const char *const *other_scenes, size_t other_scene_count,

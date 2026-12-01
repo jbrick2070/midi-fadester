@@ -391,7 +391,7 @@ struct mfd_vj_command {
 	char source[MFD_SOURCE_NAME_MAX];
 };
 
-/* What "Fill empty faders from the scene on air" did. */
+/* What "Fill empty faders from the scene in Program" did. */
 enum mfd_fill_status {
 	MFD_FILL_OK = 0,          /* at least one strip filled */
 	MFD_FILL_NO_SCENE,        /* no scene on air, or the scene asked for is not there */

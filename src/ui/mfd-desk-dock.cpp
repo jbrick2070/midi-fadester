@@ -1568,13 +1568,14 @@ void MfdDeskDock::refresh()
 	} else if (view_.blackout_failure == (int)MFD_BLACKOUT_NO_CHANNEL ||
 		   view_.blackout_failure == (int)MFD_BLACKOUT_NO_COLOR_SOURCE) {
 		/* F-13: the press did nothing on air. The button is grey again, which is true; this line says why. */
-		setLabel(blackout_,
-			 view_.blackout_failure == (int)MFD_BLACKOUT_NO_CHANNEL
-				 ? mfdText("Desk.BlackoutNoChannel",
-					   "Blackout is not on air: other plugins hold every OBS output "
-					   "channel above the scene.")
-				 : mfdText("Desk.BlackoutNoSource",
-					   "Blackout is not on air: OBS has no Color Source to make it from."));
+		setLabel(
+			blackout_,
+			view_.blackout_failure == (int)MFD_BLACKOUT_NO_CHANNEL
+				? mfdText("Desk.BlackoutNoChannel",
+					  "Blackout is not showing in Program: other plugins hold every OBS output "
+					  "channel above the scene.")
+				: mfdText("Desk.BlackoutNoSource",
+					  "Blackout is not showing in Program: OBS has no Color Source to make it from."));
 		setCss(blackout_, QStringLiteral("color: #0b1120; background-color: #fbbf24; font-weight: bold; "
 						 "padding: 4px;"));
 	} else {

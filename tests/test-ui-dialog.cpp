@@ -1266,7 +1266,7 @@ int main(int argc, char **argv)
 	/* before the engine has applied the layout, Master has no job and the notice does not claim one */
 	REQUIRE(fr_text->text() ==
 		QStringLiteral("Set up for you: the crossfader switches scenes, and faders 1 to 8 follow "
-			       "the scene on air. Click a strip to change it."));
+			       "the scene in Program. Click a strip to change it."));
 	REQUIRE(!eng.first_run_layout_applied);
 	mfd_engine_apply_first_run_layout(&eng); /* what the UI thread does once OBS has finished loading */
 	pump_ui();
@@ -1275,7 +1275,7 @@ int main(int argc, char **argv)
 	REQUIRE(eng.fader_slots[0].target_type == MFD_TARGET_TBAR);
 	REQUIRE(fr_text->text() ==
 		QStringLiteral(
-			"Set up for you: the crossfader switches scenes, faders 1 to 8 follow the scene on air, and "
+			"Set up for you: the crossfader switches scenes, faders 1 to 8 follow the scene in Program, and "
 			"Master is the volume of Desktop Audio. Click a strip to change it."));
 	REQUIRE(!fr_text->text().contains(QLatin1Char('?'))); /* a notice, not a question */
 	REQUIRE(fr_yes->text() == QStringLiteral("OK"));
@@ -1874,7 +1874,7 @@ int main(int argc, char **argv)
 	combo_right->setCurrentIndex(combo_right->findData(QStringLiteral("Color 2")));
 	pump_ui();
 	REQUIRE(same_refusal->isHidden());
-	REQUIRE(live_note->text() == QStringLiteral("You will see this when scene Red is on air."));
+	REQUIRE(live_note->text() == QStringLiteral("You will see this when scene Red is in Program."));
 	REQUIRE(!shared_note->isHidden());
 	REQUIRE(shared_note->text() == QStringLiteral("Color 2 is also in scene Blue; it will fade there too."));
 	REQUIRE(btn_next->isEnabled());

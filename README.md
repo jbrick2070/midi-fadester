@@ -10,7 +10,7 @@ Midi Fadester turns the faders and knobs on a MIDI controller into live controls
 
 [![Demo: the APC40's top row fades and cuts between VJ scenes in time with the beat, Session blacks Program out, and the Fadester Desk dock follows](docs/demo/Midi-Fadester-0.9.1-demo-preview.webp)](docs/demo/Midi-Fadester-0.9.1-demo.mp4)
 
-**[Watch the one-minute demo](docs/demo/Midi-Fadester-0.9.1-demo.mp4)** (MP4, 7 MB, recorded on a 0.9.1 development build): the crossfader throws the Studio Mode T-bar, the top row fades Preview to Program in time with the beat (1 bar, then 2 bars) and its yellow pad cuts, Session fades Program to black and back, channel faders fade the layers of the scene on air, Visual Sidechain's Beat Zoom moves with the music, and Panic turns every effect off; the Fadester Desk dock follows all of it. The "Your controller" APC40 in the corner is a drawing of the desk moves; OBS was driven by a script for the recording.
+**[Watch the one-minute demo](docs/demo/Midi-Fadester-0.9.1-demo.mp4)** (MP4, 7 MB, recorded on a 0.9.1 development build): the crossfader throws the Studio Mode T-bar, the top row fades Preview to Program in time with the beat (1 bar, then 2 bars) and its yellow pad cuts, Session fades Program to black and back, channel faders fade the layers of the scene in Program, Visual Sidechain's Beat Zoom moves with the music, and Panic turns every effect off; the Fadester Desk dock follows all of it. The "Your controller" APC40 in the corner is a drawing of the desk moves; OBS was driven by a script for the recording.
 
 > **Disclaimer:** Midi Fadester is an independent third-party plugin for OBS Studio. It is not made, endorsed, or supported by the OBS Project or by Akai Professional / inMusic Brands.
 
@@ -81,7 +81,7 @@ Download one file from the [latest release](https://github.com/jbrick2070/midi-f
 ## The first five minutes
 
 1. **Plug in the controller**, ideally before you start OBS. Plugged in later, it is picked up when the system reports it; if not, the controller bar shows a **Reconnect** button.
-2. **An APC40 mkII sets itself up** the first time: the crossfader switches scenes, faders 1 to 8 fill themselves from the scene on air and follow it, and Master becomes the volume of Desktop Audio (if your OBS has that source). The **Fadester Desk** dock opens by itself that one time, and **Tools → Midi Fadester** shows a blue bar saying what was set up: click **OK**. The small **Start empty** clears all 18 strips instead, after asking, and the faders then no longer fill themselves.
+2. **An APC40 mkII sets itself up** the first time: the crossfader switches scenes, faders 1 to 8 fill themselves from the scene in Program and follow it, and Master becomes the volume of Desktop Audio (if your OBS has that source). The **Fadester Desk** dock opens by itself that one time, and **Tools → Midi Fadester** shows a blue bar saying what was set up: click **OK**. The small **Start empty** clears all 18 strips instead, after asking, and the faders then no longer fill themselves.
 
    ![First run: what was set up](docs/screenshots/01-first-run-offer.png)
 
@@ -142,7 +142,7 @@ Every move gets a short glide (**Smoothing**, 30 ms by default). If a value move
 
 ## APC40 mkII pads
 
-With an APC40 mkII connected, the desk is a VJ deck: columns 1 to 8 are the sources of the scene on air, the pads blend, flash, fade and show or hide them, the top row cuts or fades Preview on air in beats, Scene Launch picks scenes and Session blacks Program out. The **Fadester Desk** dock (**Docks → Fadester Desk**) shows the same desk on screen. Every pad, light and dock button: **[APC40 mkII pads](docs/APC40.md)**.
+With an APC40 mkII connected, the desk is a VJ deck: columns 1 to 8 are the sources of the scene in Program, the pads blend, flash, fade and show or hide them, the top row cuts or fades Preview on air in beats, Scene Launch picks scenes and Session blacks Program out. The **Fadester Desk** dock (**Docks → Fadester Desk**) shows the same desk on screen. Every pad, light and dock button: **[APC40 mkII pads](docs/APC40.md)**.
 
 ![The Fadester Desk dock](docs/screenshots/13-desk-dock.png)
 
