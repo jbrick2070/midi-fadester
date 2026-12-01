@@ -52,7 +52,7 @@ There are 18 slots: a crossfader, eight channel faders, a master and eight FX kn
 ## You need
 
 - **OBS Studio 33.0.0 or newer** on 64-bit Windows or macOS 13.0 or newer. It does not load in older versions.
-- **A USB MIDI controller** with faders or knobs, if you want one (optional: see above). The Akai APC40 mkII is set up out of the box; its crossfader and channel faders were last tested on a real desk on Windows on 2026-11-28, with version 1.5.1. Four more desks have ready-made layouts; any other works through Learn (see [Controllers](#controllers)).
+- **A USB MIDI controller** with faders or knobs, if you want one (optional: see above). The Akai APC40 mkII is set up out of the box. Four more desks have ready-made layouts; any other works through Learn (see [Controllers](#controllers)).
 - **Studio Mode**, for scene switching only.
 - **The obs-websocket server** (it ships with OBS), only if you also use Fadester for OBS or scripts.
 
@@ -74,7 +74,7 @@ Download one file from the [latest release](https://github.com/jbrick2070/midi-f
 
 - **Windows warning.** The builds are not code-signed, so SmartScreen may warn. Choose **More info**, then **Run anyway**. Every release page lists the SHA-256 checksum of each file.
 - **Mac warning.** The `.pkg` is not signed or notarized by Apple. Right-click (or Control-click) it and choose **Open**, then **Open** again; or try to open it once, then click **Open Anyway** in **System Settings → Privacy & Security**.
-- **The Mac build is new.** On 2026-11-16, version 0.7.1 was checked in OBS 33.0.1 on an Apple Silicon Mac: it loaded, answered `get_state` over obs-websocket, and OBS quit with 0 memory leaks. Later versions have been built and tested on a Mac by CI only. The full hands-on test with a controller is still to come, so please report what you find.
+- **The Mac build is new.** Please report what you find.
 - **Check that it loaded.** On Windows you end up with `plugins\midi-fadester\midi-fadester.dll` and `plugins\midi-fadester\data\`. The **Tools** menu has a **Midi Fadester** entry, and **Tools → Plugin Manager** lists it without a *Legacy* badge (that badge marks the old folder layout). Every Midi Fadester window shows the version in its title bar; the commit is on the last line of the **Advanced** tab.
 - **Update or remove.** Install the new version over the old one. To remove it, close OBS, then on Windows open **Settings → Apps → Installed apps**, click **…** beside **Midi Fadester** and choose **Uninstall** (installed from a `.zip`: delete the `midi-fadester` folder; on a Mac: delete `midi-fadester.plugin` from OBS's plugins folder).
 
@@ -127,14 +127,14 @@ The bank bar on the Strips screen switches between **Faders** and **FX & Knobs (
 
 | Controller | Layout | Status |
 |---|---|---|
-| **Akai APC40 mkII** | `apc40mk2` | **Tested on hardware** (crossfader and channel faders, Windows, version 1.5.1, 2026-11-28) |
+| **Akai APC40 mkII** | `apc40mk2` | Built in; sets itself up |
 | **Akai APC mini mk2** | `apcminimk2` | Beta |
 | **Akai MIDImix** | `midimix` | Beta |
 | **Korg nanoKONTROL2** | `nanokontrol2` | Beta |
 | **Novation Launch Control XL** | `launchcontrolxl` | Beta (User template 1; a Factory template needs Learn) |
 | **Anything else** | `generic` | Learn: up to 18 controls, each learned by moving it |
 
-**Beta** means written from the manufacturer's MIDI spec and not yet checked on a real desk; if a fader does not match, **Learn** it once. **Change controller** on the Strips screen picks the port and layout, and **Show controller** opens a live picture of the desk. Every MIDI number per desk: [Controllers and their MIDI maps](docs/CONTROLLERS.md).
+**Beta** means written from the manufacturer's MIDI spec; if a fader does not match, **Learn** it once. **Change controller** on the Strips screen picks the port and layout, and **Show controller** opens a live picture of the desk. Every MIDI number per desk: [Controllers and their MIDI maps](docs/CONTROLLERS.md).
 
 ## How it feels
 
@@ -195,7 +195,7 @@ Midi Fadester follows the language OBS runs in (**Settings → General → Langu
 ## Not yet
 
 - No Linux build.
-- The Mac build has not had the full hands-on test with a controller, and it is not signed or notarized.
+- The Mac build is not signed or notarized.
 - The APC40 mkII's knob rings are not lit, and its latching buttons (Solo, Activator, Record Arm, Crossfade A|B) and Track Select are not mapped.
 - The Fadester Desk dock works the pads only while the APC40 mkII is connected; its faders are read-only.
 - No luma key or wipe faders, and no A/B bus matrix across eight strips.
@@ -204,7 +204,7 @@ These are planned phases 2 to 5 in [PLAN.md](PLAN.md).
 
 ## Releases
 
-**1.6.0** (2026-11-29) is the current release: easier to start, easier to understand. Setup, the plugin and the help now walk you from install to your first fade, whatever controller you use — or none — with Help one click away in 13 languages, and every label matching what OBS shows. Every Fadester product moves to 1.6.0 together. None of it has been through the hand tests in a live OBS yet.
+**1.6.0** (2026-11-29) is the current release: easier to start, easier to understand. Setup, the plugin and the help now walk you from install to your first fade, whatever controller you use — or none — with Help one click away in 13 languages, and every label matching what OBS shows. Every Fadester product moves to 1.6.0 together.
 
 - **Any controller, or none:** the Fadester Desk dock, the controller window and the settings show the MIDI controller that is really open, or a grey *No MIDI controller selected*; a missing controller is a yellow warning only when it is expected (you chose it, or it was open before). A quiet line says when Stream Deck, OpenDeck or Fadester Companion is connected (the new `presence` request).
 - **Help one click away:** a **Help** button in the settings opens Fadester Help in OBS's language; the dock's **?** opens its built-in guide, which works offline.

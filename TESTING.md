@@ -192,7 +192,7 @@ When `obs64.exe` launches with `MFD_SELF_TEST=1` and a `loopMIDI Port` loopback 
 
 ## Hand tests on real hardware
 
-From the suite's hand-test records; these are the only hardware and Mac checks the README names.
+From the suite's hand-test records. Only checks recorded with a date are listed.
 
 | Date | Build | What was checked | Result |
 |---|---|---|---|

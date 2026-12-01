@@ -1,3 +1,9 @@
+/*
+ * Midi Fadester - layer opacity mixer (mfd_layer_mixer.effect)
+ * Copyright (C) 2026 Jeffrey A. Brick
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
 uniform float4x4 ViewProj;
 uniform texture2d image;
 uniform float opacity = 1.0;
