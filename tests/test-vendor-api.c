@@ -854,6 +854,68 @@ static void *mt_tick_worker(void *arg)
 	return NULL;
 }
 
+/* A fake obs-websocket dispatcher thread for the "presence" request: it calls the registered callback (the gated
+ * UTF-8 wrapper) through its own copied pointer, over and over, while the main thread shuts the vendor API down. The
+ * gate probe runs inside the gate after the UTF-8 pass: once mfd_vendor_api_shutdown has returned no call may still
+ * be inside or enter, and a call that starts after it gives no reply (Codex review of 1.6.0, finding 1). */
+struct presence_dispatch_ctx {
+	struct mfd_engine *eng;
+	mfd_vendor_request_fn callback;
+	volatile bool shutdown_done;
+	volatile bool stop;
+	volatile long calls;
+	volatile long calls_after_shutdown;
+	volatile long late_replies;
+	volatile long early_replies;
+};
+
+static volatile bool g_presence_gate_unloaded = false;
+static volatile long g_presence_gate_inside = 0;
+static volatile long g_presence_gate_violations = 0;
+
+static volatile bool g_presence_probe_armed = false;
+static volatile bool g_presence_probe_release = false;
+
+/* One armed call stays inside the gate until the test releases it (or 200 ms pass), so shutdown starts with a call
+ * inside: a shutdown that does not wait for it returns with it still there. */
+static void presence_gate_probe(void)
+{
+	os_atomic_inc_long(&g_presence_gate_inside);
+	if (os_atomic_load_bool(&g_presence_gate_unloaded))
+		os_atomic_inc_long(&g_presence_gate_violations);
+	if (os_atomic_exchange_bool(&g_presence_probe_armed, false)) {
+		const uint64_t t0 = os_gettime_ns();
+		while (!os_atomic_load_bool(&g_presence_probe_release) && os_gettime_ns() - t0 < 200000000ULL)
+			os_sleep_ms(1);
+	}
+	if (os_atomic_load_bool(&g_presence_gate_unloaded))
+		os_atomic_inc_long(&g_presence_gate_violations);
+	os_atomic_dec_long(&g_presence_gate_inside);
+}
+
+static void *presence_dispatch_worker(void *arg)
+{
+	struct presence_dispatch_ctx *ctx = arg;
+	while (!os_atomic_load_bool(&ctx->stop)) {
+		obs_data_t *req = obs_data_create_from_json("{\"app\":\"companion\",\"ttlMs\":10000}");
+		obs_data_t *res = obs_data_create();
+		const bool after = os_atomic_load_bool(&ctx->shutdown_done);
+		ctx->callback(req, res, ctx->eng);
+		if (after) {
+			os_atomic_inc_long(&ctx->calls_after_shutdown);
+			if (obs_data_has_user_value(res, "ok")) {
+				os_atomic_inc_long(&ctx->late_replies);
+			}
+		} else if (obs_data_get_bool(res, "ok")) {
+			os_atomic_inc_long(&ctx->early_replies);
+		}
+		os_atomic_inc_long(&ctx->calls);
+		obs_data_release(req);
+		obs_data_release(res);
+	}
+	return NULL;
+}
+
 static void *mt_vendor_worker(void *arg)
 {
 	struct mt_stress_ctx *ctx = (struct mt_stress_ctx *)arg;
@@ -8513,7 +8575,52 @@ int main(void)
 		REQUIRE(mt_ph != NULL && mt_sh != NULL);
 		REQUIRE(mfd_bridge_register_with_handlers(mt_ph, mt_sh, mt_eng));
 
-		mfd_vendor_api_shutdown(mt_eng);
+		/* Shutdown while fake dispatcher threads keep calling the registered presence callback, several rounds;
+		 * mfd_bridge_register_with_handlers(NULL, NULL, ...) opens the gate again between them, as registering does */
+		mfd_vendor_set_gate_probe_for_test(presence_gate_probe);
+		for (int round = 0; round < 8; ++round) {
+			if (round > 0) {
+				mfd_bridge_register_with_handlers(NULL, NULL, mt_eng);
+			}
+			os_atomic_store_bool(&g_presence_gate_unloaded, false);
+			struct presence_dispatch_ctx pd;
+			memset(&pd, 0, sizeof(pd));
+			pd.eng = mt_eng;
+			pd.callback = mfd_vendor_presence_callback_for_test();
+			REQUIRE(pd.callback != NULL);
+			pthread_t th_pd[4];
+			for (int i = 0; i < 4; ++i) {
+				REQUIRE(pthread_create(&th_pd[i], NULL, presence_dispatch_worker, &pd) == 0);
+			}
+			while (os_atomic_load_long(&pd.calls) < 40L) {
+				os_sleep_ms(1);
+			}
+			/* shut down while the armed call is held inside the gate */
+			os_atomic_store_bool(&g_presence_probe_release, false);
+			os_atomic_store_bool(&g_presence_probe_armed, true);
+			while (os_atomic_load_bool(&g_presence_probe_armed) ||
+			       os_atomic_load_long(&g_presence_gate_inside) == 0L) {
+				os_sleep_ms(0);
+			}
+			mfd_vendor_api_shutdown(
+				mt_eng); /* returns only once the held call has left (after its 200 ms) */
+			/* the whole call, its UTF-8 pass included, has left */
+			REQUIRE(os_atomic_load_long(&g_presence_gate_inside) == 0L);
+			os_atomic_store_bool(&g_presence_probe_release, true);
+			os_atomic_store_bool(&g_presence_gate_unloaded, true);
+			os_atomic_store_bool(&pd.shutdown_done, true);
+			while (os_atomic_load_long(&pd.calls_after_shutdown) < 400L) {
+				os_sleep_ms(1);
+			}
+			os_atomic_store_bool(&pd.stop, true);
+			for (int i = 0; i < 4; ++i) {
+				REQUIRE(pthread_join(th_pd[i], NULL) == 0);
+			}
+			REQUIRE(os_atomic_load_long(&pd.late_replies) == 0L);
+			REQUIRE(os_atomic_load_long(&pd.early_replies) > 0L);
+			REQUIRE(os_atomic_load_long(&g_presence_gate_violations) == 0L);
+		}
+		mfd_vendor_set_gate_probe_for_test(NULL);
 		req = obs_data_create();
 		res = obs_data_create();
 		mfd_vendor_handle_get_state(req, res, mt_eng);

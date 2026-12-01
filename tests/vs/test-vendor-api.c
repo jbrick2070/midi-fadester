@@ -15,6 +15,7 @@
 
 #include <util/bmem.h>
 #include <util/platform.h>
+#include <util/threading.h>
 
 #include <assert.h>
 #include <math.h>
@@ -820,11 +821,121 @@ static void test_vendor_deck_commands_and_events(void)
 	proc_handler_destroy(global_ph);
 }
 
+/* Shutdown while fake obs-websocket dispatcher threads keep calling a registered request through a pointer they copied
+ * (obs-websocket copies the callback and lets go of its lock before it calls it). The probe runs inside the gate, after
+ * the handler: once vs_vendor_api_shutdown has returned, no call may still be inside and none may enter, and a call
+ * started after it gives no reply (Codex review of 1.6.0, finding 1). */
+static volatile bool g_gate_unloaded = false;
+static volatile long g_gate_inside = 0;
+static volatile long g_gate_violations = 0;
+
+static void gate_probe(void)
+{
+	os_atomic_inc_long(&g_gate_inside);
+	if (os_atomic_load_bool(&g_gate_unloaded))
+		os_atomic_inc_long(&g_gate_violations);
+	for (volatile int i = 0; i < 500; ++i) {
+	}
+	if (os_atomic_load_bool(&g_gate_unloaded))
+		os_atomic_inc_long(&g_gate_violations);
+	os_atomic_dec_long(&g_gate_inside);
+}
+
+struct gate_dispatch_ctx {
+	ws_req_fn fn;
+	void *priv_data;
+	volatile bool stop;
+	volatile long calls;
+	volatile long late_replies;
+};
+
+static void *gate_dispatch_worker(void *arg)
+{
+	struct gate_dispatch_ctx *ctx = arg;
+	while (!os_atomic_load_bool(&ctx->stop)) {
+		obs_data_t *req = obs_data_create();
+		obs_data_t *resp = obs_data_create();
+		const bool after = os_atomic_load_bool(&g_gate_unloaded);
+		ctx->fn(req, resp, ctx->priv_data);
+		if (after && obs_data_has_user_value(resp, "success"))
+			os_atomic_inc_long(&ctx->late_replies);
+		os_atomic_inc_long(&ctx->calls);
+		obs_data_release(req);
+		obs_data_release(resp);
+	}
+	return NULL;
+}
+
+static void test_vendor_shutdown_gate(void)
+{
+	g_req_count = 0;
+	g_event_count = 0;
+	vs_vendor_api_reset();
+	vs_fader_bridge_reset();
+
+	proc_handler_t *global_ph = proc_handler_create();
+	signal_handler_t *global_sh = signal_handler_create();
+	g_fake_ws_ph = proc_handler_create();
+	proc_handler_add(global_ph, "void obs_websocket_api_get_ph(out ptr ph)", proc_obs_websocket_api_get_ph, NULL);
+	proc_handler_add(g_fake_ws_ph, "void vendor_register(in string name, out ptr vendor)", proc_vendor_register,
+			 NULL);
+	proc_handler_add(
+		g_fake_ws_ph,
+		"void vendor_request_register(in ptr vendor, in string type, in ptr callback, out bool success)",
+		proc_vendor_request_register, NULL);
+	proc_handler_add(g_fake_ws_ph, "void vendor_event_emit(in ptr vendor, in string type, in ptr data)",
+			 proc_vendor_event_emit, NULL);
+
+	for (int round = 0; round < 10; ++round) {
+		g_req_count = 0;
+		os_atomic_store_bool(&g_gate_unloaded, false);
+		assert(vs_vendor_api_register_with_ph(global_ph, global_sh));
+		const struct registered_req *r = find_req("get_safety");
+		assert(r != NULL);
+		vs_vendor_api_set_gate_probe_for_test(gate_probe);
+
+		struct gate_dispatch_ctx ctx;
+		memset(&ctx, 0, sizeof(ctx));
+		ctx.fn = r->fn; /* the dispatcher's own copy of the callback */
+		ctx.priv_data = r->priv_data;
+		pthread_t th[4];
+		for (int i = 0; i < 4; ++i)
+			assert(pthread_create(&th[i], NULL, gate_dispatch_worker, &ctx) == 0);
+		while (os_atomic_load_long(&ctx.calls) < 500L)
+			os_sleep_ms(0);
+
+		/* No OBS runs here (obs_get_proc_handler would read a NULL obs), so the cached vendor is cleared first and
+		 * shutdown skips the unregister step; its gate close and wait are the code under test. */
+		vs_vendor_api_reset();
+		vs_vendor_api_shutdown();
+		assert(os_atomic_load_long(&g_gate_inside) == 0L);
+		os_atomic_store_bool(&g_gate_unloaded, true);
+
+		const long late = os_atomic_load_long(&ctx.calls);
+		while (os_atomic_load_long(&ctx.calls) - late < 500L)
+			os_sleep_ms(0);
+		os_atomic_store_bool(&ctx.stop, true);
+		for (int i = 0; i < 4; ++i)
+			pthread_join(th[i], NULL);
+		assert(os_atomic_load_long(&g_gate_violations) == 0L);
+		assert(os_atomic_load_long(&ctx.late_replies) == 0L);
+		vs_vendor_api_set_gate_probe_for_test(NULL);
+	}
+
+	vs_vendor_api_reset();
+	vs_fader_bridge_reset();
+	proc_handler_destroy(g_fake_ws_ph);
+	g_fake_ws_ph = NULL;
+	signal_handler_destroy(global_sh);
+	proc_handler_destroy(global_ph);
+}
+
 int main(void)
 {
 	test_vendor_safety_requests_and_events();
 	test_vendor_tempo_requests_and_events();
 	test_vendor_deck_commands_and_events();
+	test_vendor_shutdown_gate();
 	puts("test-vendor-api: all assertions passed");
 	return 0;
 }

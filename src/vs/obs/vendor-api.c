@@ -12,6 +12,8 @@
 #include "vendor-api.h"
 #include "tubester/deck-filter.h"
 #include "tubester/speed.h"
+#include "obs/mfd-call-gate.h"
+#include "obs/mfd-module-pin.h"
 
 #include <obs-module.h>
 #include <plugin-support.h>
@@ -33,6 +35,21 @@ struct obs_websocket_request_callback {
 static proc_handler_t *g_ws_ph = NULL;
 static obs_websocket_vendor g_vendor = NULL;
 static vs_safety_walk_schedule_fn g_safety_walk_scheduler = NULL;
+
+/* obs-websocket copies a request's callback and lets go of its lock before it calls it, so unregistering does not stop
+ * a call already on its way. Every registered callback enters this gate first and leaves it last; shutdown closes it
+ * before unregistering and waits for it to empty, and a call that arrives after that turns back without touching
+ * anything (Codex review of 1.6.0, finding 1, as Midi Fadester's own vendor; see obs/mfd-call-gate.h). */
+static struct mfd_call_gate g_vendor_gate = MFD_CALL_GATE_INIT;
+
+#ifdef VS_VENDOR_TEST_HOOKS
+static void (*g_gate_probe)(void) = NULL;
+
+void vs_vendor_api_set_gate_probe_for_test(void (*probe)(void))
+{
+	g_gate_probe = probe;
+}
+#endif
 
 void vs_vendor_api_set_safety_walk_scheduler(vs_safety_walk_schedule_fn fn)
 {
@@ -542,6 +559,37 @@ void vs_vendor_api_on_tick(uint64_t video_frame_ts, float dt_sec, const struct v
 	vs_vendor_api_emit_signals_changed();
 }
 
+#ifdef VS_VENDOR_TEST_HOOKS
+#define VS_GATE_PROBE()                 \
+	do {                            \
+		if (g_gate_probe)       \
+			g_gate_probe(); \
+	} while (0)
+#else
+#define VS_GATE_PROBE() ((void)0)
+#endif
+
+#define VS_GATED_HANDLER(handler)                                                                         \
+	static void handler##_gated(obs_data_t *request_data, obs_data_t *response_data, void *priv_data) \
+	{                                                                                                 \
+		if (!mfd_call_gate_enter(&g_vendor_gate))                                                 \
+			return;                                                                           \
+		handler(request_data, response_data, priv_data);                                          \
+		VS_GATE_PROBE();                                                                          \
+		mfd_call_gate_leave(&g_vendor_gate);                                                      \
+	}
+VS_GATED_HANDLER(vs_vendor_handle_get_signals)
+VS_GATED_HANDLER(vs_vendor_handle_get_decks)
+VS_GATED_HANDLER(vs_vendor_handle_deck_command)
+VS_GATED_HANDLER(vs_vendor_handle_get_safety)
+VS_GATED_HANDLER(vs_vendor_handle_panic)
+VS_GATED_HANDLER(vs_vendor_handle_restore)
+VS_GATED_HANDLER(vs_vendor_handle_tap_tempo)
+VS_GATED_HANDLER(vs_vendor_handle_set_bpm)
+VS_GATED_HANDLER(vs_vendor_handle_lock_bpm)
+VS_GATED_HANDLER(vs_vendor_handle_resync_downbeat)
+#undef VS_GATED_HANDLER
+
 static bool register_one_vendor_request(proc_handler_t *ws_ph, obs_websocket_vendor vendor, const char *req_name,
 					obs_websocket_request_callback_function fn, void *priv_data)
 {
@@ -590,18 +638,23 @@ bool vs_vendor_api_register_with_ph(proc_handler_t *global_ph, signal_handler_t 
 
 	g_ws_ph = ws_ph;
 	g_vendor = vendor;
+	mfd_call_gate_open(&g_vendor_gate);
+	mfd_pin_module_for_late_callbacks(); /* also when Midi Fadester's own vendor did not register */
 
-	const bool r1 = register_one_vendor_request(ws_ph, vendor, "get_signals", vs_vendor_handle_get_signals, NULL);
-	const bool r2 = register_one_vendor_request(ws_ph, vendor, "get_decks", vs_vendor_handle_get_decks, NULL);
-	const bool r3 = register_one_vendor_request(ws_ph, vendor, "deck_command", vs_vendor_handle_deck_command, NULL);
-	const bool r4 = register_one_vendor_request(ws_ph, vendor, "get_safety", vs_vendor_handle_get_safety, NULL);
-	const bool r5 = register_one_vendor_request(ws_ph, vendor, "panic", vs_vendor_handle_panic, NULL);
-	const bool r6 = register_one_vendor_request(ws_ph, vendor, "restore", vs_vendor_handle_restore, NULL);
-	const bool r7 = register_one_vendor_request(ws_ph, vendor, "tap_tempo", vs_vendor_handle_tap_tempo, NULL);
-	const bool r8 = register_one_vendor_request(ws_ph, vendor, "set_bpm", vs_vendor_handle_set_bpm, NULL);
-	const bool r9 = register_one_vendor_request(ws_ph, vendor, "lock_bpm", vs_vendor_handle_lock_bpm, NULL);
-	const bool r10 =
-		register_one_vendor_request(ws_ph, vendor, "resync_downbeat", vs_vendor_handle_resync_downbeat, NULL);
+	const bool r1 =
+		register_one_vendor_request(ws_ph, vendor, "get_signals", vs_vendor_handle_get_signals_gated, NULL);
+	const bool r2 = register_one_vendor_request(ws_ph, vendor, "get_decks", vs_vendor_handle_get_decks_gated, NULL);
+	const bool r3 =
+		register_one_vendor_request(ws_ph, vendor, "deck_command", vs_vendor_handle_deck_command_gated, NULL);
+	const bool r4 =
+		register_one_vendor_request(ws_ph, vendor, "get_safety", vs_vendor_handle_get_safety_gated, NULL);
+	const bool r5 = register_one_vendor_request(ws_ph, vendor, "panic", vs_vendor_handle_panic_gated, NULL);
+	const bool r6 = register_one_vendor_request(ws_ph, vendor, "restore", vs_vendor_handle_restore_gated, NULL);
+	const bool r7 = register_one_vendor_request(ws_ph, vendor, "tap_tempo", vs_vendor_handle_tap_tempo_gated, NULL);
+	const bool r8 = register_one_vendor_request(ws_ph, vendor, "set_bpm", vs_vendor_handle_set_bpm_gated, NULL);
+	const bool r9 = register_one_vendor_request(ws_ph, vendor, "lock_bpm", vs_vendor_handle_lock_bpm_gated, NULL);
+	const bool r10 = register_one_vendor_request(ws_ph, vendor, "resync_downbeat",
+						     vs_vendor_handle_resync_downbeat_gated, NULL);
 
 	obs_log(LOG_INFO,
 		"Registered obs-websocket vendor '%s' (get_signals=%d, get_decks=%d, deck_command=%d, get_safety=%d, panic=%d, restore=%d, tap_tempo=%d, set_bpm=%d, lock_bpm=%d, resync_downbeat=%d)",
@@ -615,6 +668,7 @@ void vs_vendor_api_shutdown(void)
 	static const char *const k_requests[] = {"get_signals", "get_decks",      "deck_command", "get_safety",
 						 "panic",       "restore",        "tap_tempo",    "set_bpm",
 						 "lock_bpm",    "resync_downbeat"};
+	mfd_call_gate_close(&g_vendor_gate); /* no websocket call enters after this */
 	/* Ask obs-websocket for its proc handler again, as Midi Fadester's own vendor shutdown does, instead of trusting the
 	 * one cached at registration: unregister only while that same handler is still the one obs-websocket hands out. */
 	proc_handler_t *ws_ph = NULL;
@@ -636,6 +690,8 @@ void vs_vendor_api_shutdown(void)
 			calldata_free(&cd);
 		}
 	}
+	/* Every call that entered has left before anything it uses goes away (vs_module_unload continues after this) */
+	mfd_call_gate_wait_idle(&g_vendor_gate);
 	vs_vendor_api_reset();
 }
 

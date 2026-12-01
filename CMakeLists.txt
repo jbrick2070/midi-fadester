@@ -42,6 +42,8 @@ else()
 endif()
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE "${_midi_backend}")
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${_midi_libraries})
+# dlopen and dladdr for obs/mfd-module-pin.c outside Windows (empty where the C library has them)
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS})
 
 set_target_properties(
   ${CMAKE_PROJECT_NAME}
@@ -99,6 +101,10 @@ target_sources(
     src/obs/obs-websocket-api.h
     src/obs/mfd-vendor-api.h
     src/obs/mfd-vendor-api.c
+    src/obs/mfd-call-gate.h
+    src/obs/mfd-call-gate.c
+    src/obs/mfd-module-pin.h
+    src/obs/mfd-module-pin.c
     src/ui/mfd-text-qt.hpp
     src/ui/mfd-text-qt.cpp
     src/ui/mfd-svg-canvas.hpp

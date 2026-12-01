@@ -49,6 +49,9 @@ WizardSmallImageBackColor=none
 WizardSmallImageBackColorDynamicDark=none
 ; The Windows display language when it is one of the suite's 13, else English (the first listed); never a question.
 ShowLanguageDialog=no
+; Every run follows the current Windows language, not the one an earlier install used (Inno Setup's default), so the
+; pages and the Help shortcut change with Windows (Codex review of 1.6.0, finding 3).
+UsePreviousLanguage=no
 
 [Languages]
 ; The suite's 13 languages, as Fadester Suite Setup lists them. Inno Setup's own pages come from its language files; an
@@ -204,6 +207,62 @@ tr.ObsStopped=OBS Studio açık olduğu için kurulum hiçbir şeyi değiştirme
 zhcn.ObsStopped=OBS Studio 正在运行，安装程序已停止，未做任何更改。请用“文件”>“退出”关闭 OBS，然后重新运行安装程序。
 zhtw.ObsStopped=OBS Studio 正在執行，安裝程式已停止，未做任何變更。請以「檔案」>「離開」關閉 OBS，然後重新執行安裝程式。
 
+; OBS could not be checked (Windows' process list did not answer): treated as open, so nothing changes while OBS might
+; run (Codex review of 1.6.0, finding 2). Same buttons as the OBS-open box; %1 is BtnTryAgain. The title is shown by
+; setup and by the uninstaller, so it names neither.
+en.ObsUnknownTitle=Could not check for OBS Studio
+de.ObsUnknownTitle=Es konnte nicht geprüft werden, ob OBS Studio läuft
+es.ObsUnknownTitle=No se pudo comprobar si OBS Studio está abierto
+fr.ObsUnknownTitle=Impossible de vérifier si OBS Studio est ouvert
+it.ObsUnknownTitle=Impossibile verificare se OBS Studio è aperto
+ja.ObsUnknownTitle=OBS Studio が開いているか確認できませんでした
+ko.ObsUnknownTitle=OBS Studio가 열려 있는지 확인할 수 없습니다
+nl.ObsUnknownTitle=Kon niet controleren of OBS Studio is geopend
+ptbr.ObsUnknownTitle=Não foi possível verificar se o OBS Studio está aberto
+ru.ObsUnknownTitle=Не удалось проверить, открыт ли OBS Studio
+tr.ObsUnknownTitle=OBS Studio'nun açık olup olmadığı denetlenemedi
+zhcn.ObsUnknownTitle=无法检查 OBS Studio 是否正在运行
+zhtw.ObsUnknownTitle=無法檢查 OBS Studio 是否正在執行
+en.ObsUnknown=Windows did not say whether OBS is running, so setup has changed nothing. Make sure OBS is closed (File > Exit), then click %1. If this box keeps coming back, restart Windows and run setup again.
+de.ObsUnknown=Windows hat nicht gemeldet, ob OBS läuft, daher hat Setup nichts geändert. Stellen Sie sicher, dass OBS geschlossen ist (Datei > Beenden), und klicken Sie dann auf „%1“. Erscheint dieses Fenster immer wieder, starten Sie Windows neu und führen Sie Setup erneut aus.
+es.ObsUnknown=Windows no indicó si OBS se está ejecutando, así que el instalador no ha cambiado nada. Asegúrate de que OBS está cerrado (Archivo > Salir) y haz clic en «%1». Si este cuadro sigue apareciendo, reinicia Windows y vuelve a ejecutar el instalador.
+fr.ObsUnknown=Windows n'a pas indiqué si OBS est en cours d'exécution : rien n'a été modifié. Vérifiez qu'OBS est fermé (Fichier > Quitter), puis cliquez sur « %1 ». Si ce message revient, redémarrez Windows et relancez l'installation.
+it.ObsUnknown=Windows non ha indicato se OBS è in esecuzione, quindi l'installazione non ha modificato nulla. Assicurati che OBS sia chiuso (Archivio > Esci), poi fai clic su «%1». Se questo messaggio continua a comparire, riavvia Windows ed esegui di nuovo l'installazione.
+ja.ObsUnknown=OBS が実行中かどうかを Windows から確認できなかったため、セットアップは何も変更していません。OBS が閉じていること (「ファイル」>「終了」) を確かめてから、「%1」をクリックしてください。この画面が繰り返し表示される場合は、Windows を再起動してからセットアップをもう一度実行してください。
+ko.ObsUnknown=Windows에서 OBS 실행 여부를 알려 주지 않아 설치 프로그램은 아무것도 바꾸지 않았습니다. OBS가 닫혀 있는지(파일 > 끝내기) 확인한 다음 '%1'을(를) 클릭하세요. 이 창이 계속 나타나면 Windows를 다시 시작하고 설치 프로그램을 다시 실행하세요.
+nl.ObsUnknown=Windows gaf niet aan of OBS draait, dus Setup heeft niets gewijzigd. Zorg dat OBS gesloten is (Bestand > Afsluiten) en klik daarna op %1. Komt dit venster steeds terug, start Windows dan opnieuw en voer Setup nogmaals uit.
+ptbr.ObsUnknown=O Windows não informou se o OBS está em execução, então a instalação não alterou nada. Verifique se o OBS está fechado (Arquivo > Encerrar OBS) e clique em %1. Se esta caixa continuar aparecendo, reinicie o Windows e execute a instalação novamente.
+ru.ObsUnknown=Windows не сообщил, запущен ли OBS, поэтому установщик ничего не изменил. Убедитесь, что OBS закрыт («Файл» > «Выход»), затем нажмите «%1». Если это окно появляется снова, перезапустите Windows и снова запустите установщик.
+tr.ObsUnknown=Windows, OBS'nin çalışıp çalışmadığını bildirmedi; bu yüzden kurulum hiçbir şeyi değiştirmedi. OBS'nin kapalı olduğundan emin olun (Dosya > Çıkış), ardından '%1' düğmesine tıklayın. Bu pencere yeniden çıkmaya devam ederse Windows'u yeniden başlatın ve kurulumu yeniden çalıştırın.
+zhcn.ObsUnknown=Windows 未能告知 OBS 是否正在运行，因此安装程序未做任何更改。请确认 OBS 已关闭（“文件”>“退出”），然后点击“%1”。如果此窗口反复出现，请重新启动 Windows，然后重新运行安装程序。
+zhtw.ObsUnknown=Windows 未能告知 OBS 是否正在執行，因此安裝程式未做任何變更。請確認 OBS 已關閉（「檔案」>「離開」），然後按一下「%1」。如果此視窗反覆出現，請重新啟動 Windows，然後重新執行安裝程式。
+en.ObsUnknownUninst=Windows did not say whether OBS is running, so nothing has been removed yet. Make sure OBS is closed (File > Exit), then click %1 to remove Midi Fadester. If this box keeps coming back, restart Windows and try again.
+de.ObsUnknownUninst=Windows hat nicht gemeldet, ob OBS läuft, daher wurde noch nichts entfernt. Stellen Sie sicher, dass OBS geschlossen ist (Datei > Beenden), und klicken Sie dann auf „%1“, um Midi Fadester zu entfernen. Erscheint dieses Fenster immer wieder, starten Sie Windows neu und versuchen Sie es erneut.
+es.ObsUnknownUninst=Windows no indicó si OBS se está ejecutando, así que todavía no se ha quitado nada. Asegúrate de que OBS está cerrado (Archivo > Salir) y haz clic en «%1» para quitar Midi Fadester. Si este cuadro sigue apareciendo, reinicia Windows y vuelve a intentarlo.
+fr.ObsUnknownUninst=Windows n'a pas indiqué si OBS est en cours d'exécution : rien n'a encore été supprimé. Vérifiez qu'OBS est fermé (Fichier > Quitter), puis cliquez sur « %1 » pour supprimer Midi Fadester. Si ce message revient, redémarrez Windows et réessayez.
+it.ObsUnknownUninst=Windows non ha indicato se OBS è in esecuzione, quindi non è ancora stato rimosso nulla. Assicurati che OBS sia chiuso (Archivio > Esci), poi fai clic su «%1» per rimuovere Midi Fadester. Se questo messaggio continua a comparire, riavvia Windows e riprova.
+ja.ObsUnknownUninst=OBS が実行中かどうかを Windows から確認できなかったため、まだ何も削除していません。OBS が閉じていること (「ファイル」>「終了」) を確かめてから、「%1」をクリックすると Midi Fadester を削除します。この画面が繰り返し表示される場合は、Windows を再起動してからもう一度お試しください。
+ko.ObsUnknownUninst=Windows에서 OBS 실행 여부를 알려 주지 않아 아직 아무것도 제거하지 않았습니다. OBS가 닫혀 있는지(파일 > 끝내기) 확인한 다음 '%1'을(를) 클릭하면 Midi Fadester를 제거합니다. 이 창이 계속 나타나면 Windows를 다시 시작하고 다시 시도하세요.
+nl.ObsUnknownUninst=Windows gaf niet aan of OBS draait, dus er is nog niets verwijderd. Zorg dat OBS gesloten is (Bestand > Afsluiten) en klik daarna op %1 om Midi Fadester te verwijderen. Komt dit venster steeds terug, start Windows dan opnieuw en probeer het nogmaals.
+ptbr.ObsUnknownUninst=O Windows não informou se o OBS está em execução, então nada foi removido ainda. Verifique se o OBS está fechado (Arquivo > Encerrar OBS) e clique em %1 para remover o Midi Fadester. Se esta caixa continuar aparecendo, reinicie o Windows e tente novamente.
+ru.ObsUnknownUninst=Windows не сообщил, запущен ли OBS, поэтому пока ничего не удалено. Убедитесь, что OBS закрыт («Файл» > «Выход»), затем нажмите «%1», чтобы удалить Midi Fadester. Если это окно появляется снова, перезапустите Windows и повторите попытку.
+tr.ObsUnknownUninst=Windows, OBS'nin çalışıp çalışmadığını bildirmedi; bu yüzden henüz hiçbir şey kaldırılmadı. OBS'nin kapalı olduğundan emin olun (Dosya > Çıkış), ardından Midi Fadester'ı kaldırmak için '%1' düğmesine tıklayın. Bu pencere yeniden çıkmaya devam ederse Windows'u yeniden başlatın ve tekrar deneyin.
+zhcn.ObsUnknownUninst=Windows 未能告知 OBS 是否正在运行，因此目前尚未移除任何内容。请确认 OBS 已关闭（“文件”>“退出”），然后点击“%1”以移除 Midi Fadester。如果此窗口反复出现，请重新启动 Windows 后重试。
+zhtw.ObsUnknownUninst=Windows 未能告知 OBS 是否正在執行，因此目前尚未移除任何內容。請確認 OBS 已關閉（「檔案」>「離開」），然後按一下「%1」以移除 Midi Fadester。如果此視窗反覆出現，請重新啟動 Windows 後再試一次。
+en.ObsUnknownStopped=Windows did not say whether OBS Studio is running, so setup stopped before changing anything. Make sure OBS is closed (File > Exit), then run setup again. If this keeps happening, restart Windows first.
+de.ObsUnknownStopped=Windows hat nicht gemeldet, ob OBS Studio läuft, daher hat Setup angehalten, bevor etwas geändert wurde. Stellen Sie sicher, dass OBS geschlossen ist (Datei > Beenden), und führen Sie Setup dann erneut aus. Passiert das immer wieder, starten Sie zuerst Windows neu.
+es.ObsUnknownStopped=Windows no indicó si OBS Studio se está ejecutando, así que el instalador se detuvo sin cambiar nada. Asegúrate de que OBS está cerrado (Archivo > Salir) y vuelve a ejecutar el instalador. Si sigue ocurriendo, reinicia Windows primero.
+fr.ObsUnknownStopped=Windows n'a pas indiqué si OBS Studio est en cours d'exécution : l'installation s'est arrêtée sans rien modifier. Vérifiez qu'OBS est fermé (Fichier > Quitter), puis relancez l'installation. Si cela se reproduit, redémarrez d'abord Windows.
+it.ObsUnknownStopped=Windows non ha indicato se OBS Studio è in esecuzione, quindi l'installazione si è fermata senza modificare nulla. Assicurati che OBS sia chiuso (Archivio > Esci), poi esegui di nuovo l'installazione. Se succede ancora, riavvia prima Windows.
+ja.ObsUnknownStopped=OBS Studio が実行中かどうかを Windows から確認できなかったため、何も変更せずにセットアップを中止しました。OBS が閉じていること (「ファイル」>「終了」) を確かめてから、セットアップをもう一度実行してください。繰り返し起こる場合は、先に Windows を再起動してください。
+ko.ObsUnknownStopped=Windows에서 OBS Studio 실행 여부를 알려 주지 않아 아무것도 바꾸지 않고 설치를 중단했습니다. OBS가 닫혀 있는지(파일 > 끝내기) 확인한 다음 설치 프로그램을 다시 실행하세요. 계속 이런 경우 먼저 Windows를 다시 시작하세요.
+nl.ObsUnknownStopped=Windows gaf niet aan of OBS Studio draait, dus Setup is gestopt zonder iets te wijzigen. Zorg dat OBS gesloten is (Bestand > Afsluiten) en voer Setup daarna opnieuw uit. Gebeurt dit steeds, start Windows dan eerst opnieuw.
+ptbr.ObsUnknownStopped=O Windows não informou se o OBS Studio está em execução, então a instalação parou sem alterar nada. Verifique se o OBS está fechado (Arquivo > Encerrar OBS) e execute a instalação novamente. Se continuar acontecendo, reinicie o Windows primeiro.
+ru.ObsUnknownStopped=Windows не сообщил, запущен ли OBS Studio, поэтому установка остановлена, ничего не изменив. Убедитесь, что OBS закрыт («Файл» > «Выход»), и снова запустите установщик. Если это повторяется, сначала перезапустите Windows.
+tr.ObsUnknownStopped=Windows, OBS Studio'nun çalışıp çalışmadığını bildirmedi; bu yüzden kurulum hiçbir şeyi değiştirmeden durdu. OBS'nin kapalı olduğundan emin olun (Dosya > Çıkış), ardından kurulumu yeniden çalıştırın. Bu tekrarlanırsa önce Windows'u yeniden başlatın.
+zhcn.ObsUnknownStopped=Windows 未能告知 OBS Studio 是否正在运行，安装程序已停止，未做任何更改。请确认 OBS 已关闭（“文件”>“退出”），然后重新运行安装程序。如果反复出现，请先重新启动 Windows。
+zhtw.ObsUnknownStopped=Windows 未能告知 OBS Studio 是否正在執行，安裝程式已停止，未做任何變更。請確認 OBS 已關閉（「檔案」>「離開」），然後重新執行安裝程式。如果反覆出現，請先重新啟動 Windows。
+
 [Files]
 Source: "..\release\Package\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
@@ -230,8 +289,16 @@ Name: "{group}\{cm:IconHelp}"; Filename: "https://jbrick2070.github.io/streamdec
 
 [Code]
 
-{ ---------- OBS must be closed: setup and uninstall never close it (owner rule), they ask, with Try again ---------- }
-function ProcessRunning(const Name: String): Boolean;
+{ ---------- OBS must be closed: setup and uninstall never close it (owner rule), they ask, with Try again ----------
+  Fail closed (Codex review of 1.6.0, finding 2): OBS counts as closed only when Windows says so. WMI is asked first;
+  when it fails, PowerShell's Get-Process (Windows' own process list, not WMI) is asked; when both fail the answer is
+  "unknown", which is treated like "open": nothing is installed or removed, and a silent run stops with an error. }
+const
+  ObsClosed = 0;
+  ObsOpen = 1;
+  ObsUnknown = 2;
+
+function ObsStateByWmi(var State: Integer): Boolean;
 var
   Locator, Service, Found: Variant;
 begin
@@ -239,66 +306,222 @@ begin
   try
     Locator := CreateOleObject('WbemScripting.SWbemLocator');
     Service := Locator.ConnectServer('.', 'root\CIMV2');
-    Found := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''' + Name + '''');
-    Result := Found.Count > 0;
+    Found := Service.ExecQuery('SELECT ProcessId FROM Win32_Process WHERE Name = ''obs64.exe'' OR Name = ''obs32.exe''');
+    if Found.Count > 0 then
+      State := ObsOpen
+    else
+      State := ObsClosed;
+    Result := True;
   except
-    Log('Could not check running processes: ' + GetExceptionMessage);
+    Log('OBS-CHECK: WMI could not list processes: ' + GetExceptionMessage);
   end;
 end;
 
-function ObsRunning(): Boolean;
+{ The PowerShell check runs hidden and is given ObsCheckTimeoutMs: a PowerShell that hangs is ended and counts as no
+  answer (Sonnet review of the Codex fixes, S2). Setup is a 32-bit program, so handles and pointers are 32 bits here. }
+const
+  ObsCheckTimeoutMs = 15000;
+  MfdCreateNoWindow = $08000000;
+  MfdWaitObject0 = 0;
+  MfdRunOk = 0;
+  MfdRunNotStarted = 1;
+  MfdRunTimedOut = 2;
+
+type
+  TMfdStartupInfo = record
+    cb: DWORD;
+    lpReserved, lpDesktop, lpTitle: Longint;
+    dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags: DWORD;
+    wShowWindow, cbReserved2: Word;
+    lpReserved2, hStdInput, hStdOutput, hStdError: Longint;
+  end;
+  TMfdProcessInfo = record
+    hProcess, hThread: Longint;
+    dwProcessId, dwThreadId: DWORD;
+  end;
+
+function MfdCreateProcess(lpApplicationName, lpCommandLine: String; lpProcessAttributes, lpThreadAttributes: Longint;
+  bInheritHandles: BOOL; dwCreationFlags: DWORD; lpEnvironment, lpCurrentDirectory: Longint;
+  var lpStartupInfo: TMfdStartupInfo; var lpProcessInformation: TMfdProcessInfo): BOOL;
+  external 'CreateProcessW@kernel32.dll stdcall';
+function MfdWaitForSingleObject(hHandle: Longint; dwMilliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function MfdGetExitCodeProcess(hProcess: Longint; var lpExitCode: DWORD): BOOL;
+  external 'GetExitCodeProcess@kernel32.dll stdcall';
+function MfdTerminateProcess(hProcess: Longint; uExitCode: Cardinal): BOOL;
+  external 'TerminateProcess@kernel32.dll stdcall';
+function MfdCloseHandle(hObject: Longint): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+{ Runs Exe with Params hidden and waits up to TimeoutMs. MfdRunOk with ExitCode; MfdRunNotStarted; or MfdRunTimedOut
+  after ending the process. }
+function RunHiddenWithTimeout(const Exe, Params: String; TimeoutMs: Integer; var ExitCode: DWORD): Integer;
+var
+  StartupInfo: TMfdStartupInfo;
+  ProcessInfo: TMfdProcessInfo;
+  CommandLine: String;
 begin
-  Result := ProcessRunning('obs64.exe') or ProcessRunning('obs32.exe');
+  { every field zero (no desktop, title, position or std handles), then the size }
+  StartupInfo.lpReserved := 0; StartupInfo.lpDesktop := 0; StartupInfo.lpTitle := 0;
+  StartupInfo.dwX := 0; StartupInfo.dwY := 0; StartupInfo.dwXSize := 0; StartupInfo.dwYSize := 0;
+  StartupInfo.dwXCountChars := 0; StartupInfo.dwYCountChars := 0; StartupInfo.dwFillAttribute := 0;
+  StartupInfo.dwFlags := 0; StartupInfo.wShowWindow := 0; StartupInfo.cbReserved2 := 0;
+  StartupInfo.lpReserved2 := 0; StartupInfo.hStdInput := 0; StartupInfo.hStdOutput := 0; StartupInfo.hStdError := 0;
+  StartupInfo.cb := SizeOf(StartupInfo);
+  CommandLine := '"' + Exe + '" ' + Params;
+  if not MfdCreateProcess(Exe, CommandLine, 0, 0, False, MfdCreateNoWindow, 0, 0, StartupInfo, ProcessInfo) then
+  begin
+    Log('OBS-CHECK: ' + Exe + ' did not start: ' + SysErrorMessage(DLLGetLastError));
+    Result := MfdRunNotStarted;
+    Exit;
+  end;
+  if MfdWaitForSingleObject(ProcessInfo.hProcess, TimeoutMs) = MfdWaitObject0 then
+  begin
+    if not MfdGetExitCodeProcess(ProcessInfo.hProcess, ExitCode) then
+      ExitCode := $FFFFFFFF;
+    Result := MfdRunOk;
+  end
+  else
+  begin
+    MfdTerminateProcess(ProcessInfo.hProcess, 1);
+    MfdWaitForSingleObject(ProcessInfo.hProcess, 2000);
+    Log('OBS-CHECK: ' + Exe + ' gave no answer in ' + IntToStr(TimeoutMs div 1000) + ' s and was ended.');
+    Result := MfdRunTimedOut;
+  end;
+  MfdCloseHandle(ProcessInfo.hThread);
+  MfdCloseHandle(ProcessInfo.hProcess);
 end;
 
-{ True once OBS is closed. Interactive: a box with the setup's own Try again and Cancel buttons, in setup's language;
-  False on Cancel. Silent (WizardSilent / UninstallSilent): never a box, whatever /SUPPRESSMSGBOXES says: False at
-  once, logged, so an unattended run stops instead of waiting for a click. }
-function WaitForObsClosed(const Message: String; Silent: Boolean): Boolean;
+{ Exit 10: OBS runs; 11: it does not; anything else, a timeout or no start: no answer. The whole process list is read
+  with -ErrorAction Stop (it holds at least PowerShell itself, so an empty one is a failure) and only then filtered by
+  name, so an enumeration error can never read as "OBS is not running" (agy review of the Codex fixes, A1). }
+function ObsStateByPowerShell(var State: Integer): Boolean;
+var
+  Code: DWORD;
+  Run: Integer;
+begin
+  Result := False;
+  Run := RunHiddenWithTimeout(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoLogo -NoProfile -NonInteractive -Command "try { $all = @(Get-Process -ErrorAction Stop); ' +
+    'if ($all.Count -eq 0) { exit 12 }; ' +
+    'if (@($all | Where-Object { $_.ProcessName -eq ''obs64'' -or $_.ProcessName -eq ''obs32'' }).Count -gt 0) ' +
+    '{ exit 10 } else { exit 11 } } catch { exit 12 }"', ObsCheckTimeoutMs, Code);
+  if Run <> MfdRunOk then
+    Exit;
+  if Code = 10 then
+    State := ObsOpen
+  else if Code = 11 then
+    State := ObsClosed
+  else
+  begin
+    Log('OBS-CHECK: PowerShell gave no answer (exit ' + IntToStr(Code) + ')');
+    Exit;
+  end;
+  Result := True;
+end;
+
+function ObsState(): Integer;
+begin
+  if ObsStateByWmi(Result) then
+    Exit;
+  if ObsStateByPowerShell(Result) then
+  begin
+    Log('OBS-CHECK: answered by PowerShell after WMI failed.');
+    Exit;
+  end;
+  Log('OBS-UNKNOWN: Windows did not say whether OBS runs; treated as open.');
+  Result := ObsUnknown;
+end;
+
+{ True once OBS is known to be closed. Interactive: a box with the setup's own Try again and Cancel buttons, in setup's
+  language, saying either that OBS is open or that it could not be checked; False on Cancel. Silent (WizardSilent /
+  UninstallSilent): never a box, whatever /SUPPRESSMSGBOXES says: False at once, logged, so an unattended run stops
+  instead of waiting for a click. LastState is the last answer (ObsOpen or ObsUnknown when False). }
+function WaitForObsClosed(const OpenMessage, UnknownMessage: String; Silent: Boolean; var LastState: Integer): Boolean;
+var
+  Title, Text: String;
 begin
   Result := True;
-  while ObsRunning() do
+  LastState := ObsState();
+  while LastState <> ObsClosed do
   begin
     if Silent then
     begin
-      Log('OBS-RUNNING: silent run, OBS is open: stopping without a box.');
+      if LastState = ObsUnknown then
+        Log('OBS-UNKNOWN: silent run, OBS could not be checked: stopping without a box.')
+      else
+        Log('OBS-RUNNING: silent run, OBS is open: stopping without a box.');
       Result := False;
       Exit;
     end;
-    Log('OBS-RUNNING: asked to close OBS.');
-    if TaskDialogMsgBox(CustomMessage('ObsOpenTitle'), FmtMessage(Message, [CustomMessage('BtnTryAgain')]), mbError,
+    if LastState = ObsUnknown then
+    begin
+      Log('OBS-UNKNOWN: asked to make sure OBS is closed.');
+      Title := CustomMessage('ObsUnknownTitle');
+      Text := UnknownMessage;
+    end
+    else
+    begin
+      Log('OBS-RUNNING: asked to close OBS.');
+      Title := CustomMessage('ObsOpenTitle');
+      Text := OpenMessage;
+    end;
+    if TaskDialogMsgBox(Title, FmtMessage(Text, [CustomMessage('BtnTryAgain')]), mbError,
                         MB_RETRYCANCEL, [CustomMessage('BtnTryAgain'), CustomMessage('BtnCancel')], 0) <> IDRETRY then
     begin
       Result := False;
       Exit;
     end;
+    LastState := ObsState();
   end;
 end;
 
-{ A silent install while OBS runs stops before any page: setup exits with a non-zero code and changes nothing. }
+{ A silent install while OBS runs, or while it cannot be checked, stops before any page: setup exits with a non-zero
+  code and changes nothing. }
 function InitializeSetup(): Boolean;
+var
+  State: Integer;
 begin
   Result := True;
-  if WizardSilent and ObsRunning() then
+  if WizardSilent then
   begin
-    Log('OBS-RUNNING: silent setup stopped before changing anything.');
-    Result := False;
+    State := ObsState();
+    if State = ObsOpen then
+    begin
+      Log('OBS-RUNNING: silent setup stopped before changing anything.');
+      Result := False;
+    end
+    else if State = ObsUnknown then
+    begin
+      Log('OBS-UNKNOWN: silent setup stopped before changing anything (OBS could not be checked).');
+      Result := False;
+    end;
   end;
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  State: Integer;
 begin
   Result := True;
   if CurPageID = wpReady then
-    Result := WaitForObsClosed(CustomMessage('ObsOpen'), WizardSilent);
+    Result := WaitForObsClosed(CustomMessage('ObsOpen'), CustomMessage('ObsUnknown'), WizardSilent, State);
 end;
 
-{ The uninstaller, also as Windows' quiet uninstall (/SILENT): refuses while OBS runs, and a silent one exits at once. }
+{ The uninstaller, also as Windows' quiet uninstall (/SILENT): refuses while OBS runs or cannot be checked, and a
+  silent one exits at once. }
 function InitializeUninstall(): Boolean;
+var
+  State: Integer;
 begin
-  Result := WaitForObsClosed(CustomMessage('ObsOpenUninst'), UninstallSilent);
+  Result := WaitForObsClosed(CustomMessage('ObsOpenUninst'), CustomMessage('ObsUnknownUninst'), UninstallSilent, State);
   if not Result then
-    Log('UNINSTALL-OBS-RUNNING: nothing was removed.');
+  begin
+    if State = ObsUnknown then
+      Log('UNINSTALL-OBS-UNKNOWN: nothing was removed.')
+    else
+      Log('UNINSTALL-OBS-RUNNING: nothing was removed.');
+  end;
 end;
 
 { Visual Sidechain is part of Midi Fadester since 0.9.0. The old standalone plugin would load next to it and register
@@ -352,13 +575,21 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Cmd: String;
-  Code: Integer;
+  Code, State: Integer;
 begin
   Result := '';
-  if not WaitForObsClosed(CustomMessage('ObsOpen'), WizardSilent) then
+  if not WaitForObsClosed(CustomMessage('ObsOpen'), CustomMessage('ObsUnknown'), WizardSilent, State) then
   begin
-    Log('OBS-RUNNING: setup stopped before changing anything.');
-    Result := CustomMessage('ObsStopped');
+    if State = ObsUnknown then
+    begin
+      Log('OBS-UNKNOWN: setup stopped before changing anything.');
+      Result := CustomMessage('ObsUnknownStopped');
+    end
+    else
+    begin
+      Log('OBS-RUNNING: setup stopped before changing anything.');
+      Result := CustomMessage('ObsStopped');
+    end;
     Exit;
   end;
   if OldVsUninstaller(Cmd) then
