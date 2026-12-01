@@ -296,6 +296,8 @@ foreach(
     "stopped|mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host())|OBS's transition stopped"
     "exit|g_tbar_desk.close()|collection change and exit"
     "ops|mfd_vendor_set_tbar_ops(&g_tbar_ops)|module load"
+    "disabled|midi_throw_left_to_operator_on_ui_thread(epoch)|a disabled slider on the MIDI path"
+    "disabled-engine|mfd_engine_on_external_tbar_reset(mfd_engine_get())|a disabled slider on the MIDI path"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)

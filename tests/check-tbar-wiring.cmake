@@ -61,6 +61,43 @@ require_in_order(
   "if (do_set) {"
 )
 
+# A disabled slider on the MIDI path (Codex round 1 on 6f9f391): nothing is written, and a throw under way ends
+# cleanly, its T-bar left to the operator: Midi Fadester's throw state cleared (the T-bar requests not kept busy), the
+# epoch counted as released (no later command of it writes), and the engine told, so its latch is let go.
+require_in_order(
+  "a disabled slider on the MIDI path"
+  "${_exec}"
+  "if (epoch <= g_tbar_ui_last_released_epoch) {"
+  "if (!mfd_tbar_slider_drivable(g_tbar_slider.data())) {"
+  "midi_throw_left_to_operator_on_ui_thread(epoch);"
+  "return;"
+  "mfd_tbar_record_on_midi_write(&g_tbar_record, tbar_host());"
+  "g_tbar_slider->setValue(pos_1024);"
+  "obs_frontend_release_tbar();"
+)
+function_body("static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)" _left)
+require_in_order(
+  "a disabled slider on the MIDI path"
+  "${_left}"
+  "g_tbar_ui_throw_active = false;"
+  "g_pending_deferred_tbar.active = false;"
+  "g_tbar_ui_last_released_epoch = epoch;"
+  "Qt::QueuedConnection"
+)
+require_in_order(
+  "a disabled slider on the MIDI path"
+  "${_left}"
+  "mfd_engine_on_external_tbar_reset(mfd_engine_get());"
+)
+string(FIND "${_left}" "setValue" _left_writes)
+string(FIND "${_left}" "release_tbar" _left_releases)
+if(NOT _left_writes EQUAL -1 OR NOT _left_releases EQUAL -1)
+  set(
+    _faults
+    "${_faults}\n  a disabled slider on the MIDI path: the throw left to the operator must not write or release"
+  )
+endif()
+
 function_body("static void connect_record_signals(QSlider *slider)" _conn)
 require_in_order(
   "the slider's signals"
