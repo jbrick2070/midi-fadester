@@ -15,6 +15,8 @@
 #include "obs/shader-filter.h"
 #include "help-row.h"
 
+#include <util/platform.h>
+
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -546,6 +548,82 @@ static void test_rename_is_followed_to_the_renamed_filter_only(void)
 	obs_source_release(parent);
 }
 
+/* OBS's Missing Files dialog (1.6.0): a Shader Filter's custom shader file that is not there is offered for relocation,
+ * only while the preset is a custom file, and never a URL or a share; the callback moves it or clears it. (Image
+ * inputs need a compiled shader, so a GPU: not here.) */
+static size_t shader_missing_count(obs_source_t *f, obs_missing_files_t **out)
+{
+	obs_missing_files_t *files = obs_source_get_missing_files(f);
+	size_t n = obs_missing_files_count(files);
+	if (out)
+		*out = files;
+	else
+		obs_missing_files_destroy(files);
+	return n;
+}
+
+static void set_shader_setting(obs_source_t *f, const char *key, const char *value)
+{
+	obs_data_t *s = obs_data_create();
+	obs_data_set_string(s, key, value);
+	obs_source_update(f, s);
+	obs_data_release(s);
+}
+
+static void test_shader_missing_files(void)
+{
+	const char *here_name = "vs-test-shader-file.shader";
+	FILE *fp = fopen(here_name, "wb");
+	assert(fp);
+	fputs("// test", fp);
+	fclose(fp);
+	char *here = os_get_abs_path_ptr(here_name);
+	assert(here);
+#ifdef _WIN32
+	const char *gone = "C:\\vs-test-no-such-folder\\gone.shader";
+#else
+	const char *gone = "/vs-test-no-such-folder/gone.shader";
+#endif
+	obs_data_t *settings = obs_data_create();
+	obs_data_set_string(settings, "preset_shader", "__custom_file__");
+	obs_data_set_string(settings, "shader_file_path", gone);
+	obs_source_t *f = obs_source_create("visual_sidechain_shader_filter", "vs-test-shader-missing", settings, NULL);
+	obs_data_release(settings);
+	assert(f);
+
+	obs_missing_files_t *files = NULL;
+	assert(shader_missing_count(f, &files) == 1);
+	assert(strcmp(obs_missing_file_get_path(obs_missing_files_get_file(files, 0)), gone) == 0);
+	obs_missing_file_issue_callback(obs_missing_files_get_file(files, 0), here);
+	obs_missing_files_destroy(files);
+	obs_data_t *now = obs_source_get_settings(f);
+	assert(strcmp(obs_data_get_string(now, "shader_file_path"), here) == 0);
+	obs_data_release(now);
+	assert(shader_missing_count(f, NULL) == 0); /* there now */
+
+	set_shader_setting(f, "shader_file_path", "https://example.com/a.shader");
+	assert(shader_missing_count(f, NULL) == 0);
+	set_shader_setting(f, "shader_file_path", "\\\\server\\share\\a.shader");
+	assert(shader_missing_count(f, NULL) == 0);
+	set_shader_setting(f, "shader_file_path", gone);
+	assert(shader_missing_count(f, NULL) == 1);
+	set_shader_setting(f, "preset_shader",
+			   "fft-spectral-aura.shader"); /* a built-in preset: the path is not used */
+	assert(shader_missing_count(f, NULL) == 0);
+	set_shader_setting(f, "preset_shader", "__custom_file__");
+	assert(shader_missing_count(f, &files) == 1);
+	obs_missing_file_issue_callback(obs_missing_files_get_file(files, 0), ""); /* cleared */
+	obs_missing_files_destroy(files);
+	now = obs_source_get_settings(f);
+	assert(strcmp(obs_data_get_string(now, "shader_file_path"), "") == 0);
+	obs_data_release(now);
+	assert(shader_missing_count(f, NULL) == 0);
+
+	obs_source_release(f);
+	bfree(here);
+	os_unlink(here_name);
+}
+
 int main(void)
 {
 	/* Headless libobs initialization only: no OBS executable, modules, video, audio, or user configuration. */
@@ -562,6 +640,7 @@ int main(void)
 	assert(shader_props);
 	vs_test_assert_help_is_last_row(shader_props, "shader");
 	obs_properties_destroy(shader_props);
+	test_shader_missing_files();
 	const char *suffixes[] = {"amount_pct", "min_value", "max_value", "custom_low_hz", "custom_high_hz"};
 	const char *labels[40];
 	size_t count = 0;

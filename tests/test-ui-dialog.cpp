@@ -12,6 +12,8 @@
 #include "obs/mfd-blackout.h"
 #include "obs/mfd-vendor-api.h"
 #include "obs/mfd-help-open.h"
+#include "obs/mfd-hotkeys.h"
+#include "core/desk-hotkeys.h"
 #include "core/help-url.h"
 #include "core/mixer-math.h"
 #include "core/tbar-logic.h"
@@ -1238,6 +1240,23 @@ int main(int argc, char **argv)
 		mfd_help_open_page(MFD_HELP_FILTERS_PAGE, "fade");
 		REQUIRE(filter_opens == 2);
 		mfd_desk_dock_shutdown();
+
+		/* The Fadester Desk's OBS hotkeys (1.6.0): a posted action acts on the module's engine while the gate is
+		 * open, does nothing before OBS has loaded, and is turned back once OBS has sent EXIT. */
+		mfd_blackout_init();
+		mfd_hotkeys_open_for_test();
+		mfd_engine_set_test_frontend_state(mfd_engine_get(), false, true, "Blue", "Red", true);
+		REQUIRE(mfd_hotkeys_run_for_test(MFD_DESK_HK_BLACKOUT));
+		REQUIRE(!mfd_blackout_is_on()); /* OBS still loading: nothing */
+		mfd_engine_set_test_frontend_state(mfd_engine_get(), true, true, "Blue", "Red", true);
+		REQUIRE(mfd_hotkeys_run_for_test(MFD_DESK_HK_BLACKOUT));
+		REQUIRE(mfd_blackout_is_on());
+		REQUIRE(mfd_hotkeys_run_for_test(MFD_DESK_HK_BLACKOUT));
+		REQUIRE(!mfd_blackout_is_on());
+		mfd_hotkeys_frontend_event_for_test(OBS_FRONTEND_EVENT_EXIT);
+		REQUIRE(!mfd_hotkeys_run_for_test(MFD_DESK_HK_BLACKOUT)); /* after EXIT: turned back */
+		REQUIRE(!mfd_blackout_is_on());
+
 		mfd_engine_destroy_mutex(mfd_engine_get());
 		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
 	}
@@ -1247,7 +1266,7 @@ int main(int argc, char **argv)
 	/* before the engine has applied the layout, Master has no job and the notice does not claim one */
 	REQUIRE(fr_text->text() ==
 		QStringLiteral("Set up for you: the crossfader switches scenes, and faders 1 to 8 follow "
-			       "the scene on air. Click a strip to change it."));
+			       "the scene in Program. Click a strip to change it."));
 	REQUIRE(!eng.first_run_layout_applied);
 	mfd_engine_apply_first_run_layout(&eng); /* what the UI thread does once OBS has finished loading */
 	pump_ui();
@@ -1256,7 +1275,7 @@ int main(int argc, char **argv)
 	REQUIRE(eng.fader_slots[0].target_type == MFD_TARGET_TBAR);
 	REQUIRE(fr_text->text() ==
 		QStringLiteral(
-			"Set up for you: the crossfader switches scenes, faders 1 to 8 follow the scene on air, and "
+			"Set up for you: the crossfader switches scenes, faders 1 to 8 follow the scene in Program, and "
 			"Master is the volume of Desktop Audio. Click a strip to change it."));
 	REQUIRE(!fr_text->text().contains(QLatin1Char('?'))); /* a notice, not a question */
 	REQUIRE(fr_yes->text() == QStringLiteral("OK"));
@@ -1855,7 +1874,7 @@ int main(int argc, char **argv)
 	combo_right->setCurrentIndex(combo_right->findData(QStringLiteral("Color 2")));
 	pump_ui();
 	REQUIRE(same_refusal->isHidden());
-	REQUIRE(live_note->text() == QStringLiteral("You will see this when scene Red is on air."));
+	REQUIRE(live_note->text() == QStringLiteral("You will see this when scene Red is in Program."));
 	REQUIRE(!shared_note->isHidden());
 	REQUIRE(shared_note->text() == QStringLiteral("Color 2 is also in scene Blue; it will fade there too."));
 	REQUIRE(btn_next->isEnabled());
@@ -2819,7 +2838,7 @@ int main(int argc, char **argv)
 			     {"Reset", "Reset all", "Blend", "Hold BPM", "Beat 1", "Fade out", "Fade"}) {
 				REQUIRE(texts.contains(QString::fromUtf8(new_word)));
 			}
-			REQUIRE(texts.count(QStringLiteral("Fade")) == 1);     /* one Fade: Preview on air */
+			REQUIRE(texts.count(QStringLiteral("Fade")) == 1);     /* one Fade: Preview to Program */
 			REQUIRE(texts.count(QStringLiteral("Blackout")) == 1); /* one Blackout: Program to black */
 			REQUIRE(desk->findChild<QPushButton *>(QStringLiteral("mfdDeskBlackoutBtn"))
 					->toolTip()
@@ -2919,11 +2938,11 @@ int main(int argc, char **argv)
 			}
 			const QPoint fade_at = fade->mapTo(sd, QPoint(0, 0));
 
-			/* U1-03: ON AIR and PREVIEW are two lines, each with its word, and the largest text on the dock */
+			/* U1-03: PROGRAM and PREVIEW are two lines, each with its word, and the largest text on the dock */
 			auto *on_air = sd->findChild<QLabel *>(QStringLiteral("mfdDeskOnAir"));
 			auto *preview = sd->findChild<QLabel *>(QStringLiteral("mfdDeskPreview"));
 			REQUIRE(on_air && preview && on_air->isVisible() && preview->isVisible());
-			REQUIRE(on_air->text() == QStringLiteral("ON AIR  Red"));
+			REQUIRE(on_air->text() == QStringLiteral("PROGRAM  Red"));
 			REQUIRE(preview->text() == QStringLiteral("PREVIEW  Blue"));
 			REQUIRE(preview->mapTo(sd, QPoint(0, 0)).y() > on_air->mapTo(sd, QPoint(0, 0)).y());
 			for (QLabel *l : sd->findChildren<QLabel *>()) {
@@ -2946,12 +2965,17 @@ int main(int argc, char **argv)
 				}
 				REQUIRE(sd->findChild<QPushButton *>(QStringLiteral("mfdDeskPad_0_0"))
 						->toolTip()
-						.startsWith(QStringLiteral("Cut Preview on air")));
+						.startsWith(QStringLiteral("Cut Preview to Program")));
 				REQUIRE(sd->findChild<QPushButton *>(QStringLiteral("mfdDeskPad_0_1"))
 						->toolTip()
 						.contains(QStringLiteral("Below 96 BPM, OBS caps this fade at 20 s")));
 				REQUIRE(sd->findChild<QPushButton *>(QStringLiteral("mfdDeskPad_0_3"))->toolTip() ==
-					QStringLiteral("Fade Preview on air over 8 beats"));
+					QStringLiteral("Fade Preview to Program over 8 beats"));
+				/* 1 and 1/2 beat: their own texts, no "1 beats" */
+				REQUIRE(sd->findChild<QPushButton *>(QStringLiteral("mfdDeskPad_0_6"))->toolTip() ==
+					QStringLiteral("Fade Preview to Program over 1 beat"));
+				REQUIRE(sd->findChild<QPushButton *>(QStringLiteral("mfdDeskPad_0_7"))->toolTip() ==
+					QString::fromUtf8("Fade Preview to Program over \xC2\xBD beat"));
 				/* the other rows carry no text: their row name says what they do */
 				REQUIRE(sd->findChild<QPushButton *>(QStringLiteral("mfdDeskPad_1_0"))
 						->text()
@@ -2972,8 +2996,8 @@ int main(int argc, char **argv)
 			again();
 			REQUIRE(fade->isVisible() && !fade->isEnabled() && !cut_pad->isEnabled());
 			REQUIRE(cut_pad->toolTip().startsWith(
-				QStringLiteral("Preview and on air are the same scene.")));
-			REQUIRE(status->text().startsWith(QStringLiteral("Preview and on air are the same scene.")));
+				QStringLiteral("Preview and Program are the same scene.")));
+			REQUIRE(status->text().startsWith(QStringLiteral("Preview and Program are the same scene.")));
 
 			/* Studio Mode off */
 			mfd_engine_set_test_frontend_state(&eng, true, false, "", "Red", true);
@@ -3557,7 +3581,7 @@ int main(int argc, char **argv)
 				pump_ui();
 				mfd_engine_flush_pending_ui_work(&eng);
 				REQUIRE(g_dock_cmd_count == 0);
-				REQUIRE(status->text() == QStringLiteral("That scene is on air already."));
+				REQUIRE(status->text() == QStringLiteral("That scene is in Program already."));
 				/* with the APC40 back and Learn running, the grid stays and so do the scene buttons */
 				eng.midi_dev.is_open = true;
 				const int was_learning = eng.learning_slot_index;

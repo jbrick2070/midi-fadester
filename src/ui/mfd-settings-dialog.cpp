@@ -410,8 +410,8 @@ public:
 			if (!confirm(mfdText("Dialog.FirstRun.Custom", "Start empty"),
 				     mfdText("Dialog.FirstRun.ConfirmText",
 					     "Clear all 18 strips? The crossfader, the faders, Master and the FX knobs "
-					     "lose their jobs, and the faders no longer fill themselves from the scene on "
-					     "air."),
+					     "lose their jobs, and the faders no longer fill themselves from the scene in "
+					     "Program."),
 				     mfdText("Dialog.FirstRun.Custom", "Start empty"))) {
 				return;
 			}
@@ -658,12 +658,12 @@ public:
 				has_master
 					? mfdFill(mfdText("Dialog.FirstRun.Text",
 							  "Set up for you: the crossfader switches scenes, faders 1 to "
-							  "8 follow the scene on air, and Master is the volume of %1. "
+							  "8 follow the scene in Program, and Master is the volume of %1. "
 							  "Click a strip to change it."),
 						  {QString::fromUtf8(master.source_a_name)})
 					: mfdText("Dialog.FirstRun.TextNoMaster",
 						  "Set up for you: the crossfader switches scenes, and faders 1 to 8 "
-						  "follow the scene on air. Click a strip to change it.");
+						  "follow the scene in Program. Click a strip to change it.");
 			if (first_run_text_->text() != text) {
 				first_run_text_->setText(text);
 			}
@@ -1207,8 +1207,8 @@ private:
 		/* what each pad row does is one click away on the dock itself (its "?" button, U1-09): three paragraphs here left the
 		 * strip table three rows */
 		auto *vj_fill_bar = new QHBoxLayout();
-		auto *btn_vj_fill =
-			new QPushButton(mfdText("Dialog.VjFill", "Fill empty faders from the scene on air"), adv_tab);
+		auto *btn_vj_fill = new QPushButton(
+			mfdText("Dialog.VjFill", "Fill empty faders from the scene in Program"), adv_tab);
 		btn_vj_fill->setObjectName(QStringLiteral("mfdAdvVjFill"));
 		vj_fill_bar->addWidget(btn_vj_fill);
 		vj_fill_result_ = new QLabel(adv_tab);
@@ -2368,7 +2368,7 @@ private:
 	QSpinBox *vj_fade_spin_ = nullptr;
 	QLabel *vj_fill_result_ = nullptr;
 
-	/* "Fill empty faders from the scene on air": the engine fills them, the line beside the button says how it went. */
+	/* "Fill empty faders from the scene in Program": the engine fills them, the line beside the button says how it went. */
 	void fill_faders_from_scene()
 	{
 		enum mfd_fill_status st = MFD_FILL_NO_SCENE;
@@ -2379,10 +2379,10 @@ private:
 		switch (st) {
 		case MFD_FILL_OK:
 			msg = n == 1 ? mfdFill(mfdText("Dialog.VjFill.One",
-						       "Filled 1 fader from %1. It follows the scene on air."),
+						       "Filled 1 fader from %1. It follows the scene in Program."),
 					       {sc})
 				     : mfdFill(mfdText("Dialog.VjFill.Many",
-						       "Filled %1 faders from %2. They follow the scene on air."),
+						       "Filled %1 faders from %2. They follow the scene in Program."),
 					       {QString::number(n), sc});
 			break;
 		case MFD_FILL_NO_EMPTY_STRIPS:
@@ -2395,7 +2395,7 @@ private:
 			break;
 		case MFD_FILL_NO_SCENE:
 		default:
-			msg = mfdText("Dialog.VjFill.NoScene", "No scene is on air.");
+			msg = mfdText("Dialog.VjFill.NoScene", "No scene is in Program.");
 			break;
 		}
 		if (vj_fill_result_) {

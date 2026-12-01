@@ -55,6 +55,9 @@ void tub_decks_describe(obs_data_t *out);
 /* Tests only: whether the deck listed under deck_id holds its own weak reference to its source, which keeps the weak
  * control valid from the source's release until the deck's destroy; out_expired says whether the source is released. */
 bool tub_deck_test_own_weak(const char *deck_id, bool *out_expired);
+/* Tests only: whether the deck will send its tape to the page again (send_tape); clear sets it back to false. */
+struct obs_source;
+bool tub_deck_test_send_tape(struct obs_source *deck, bool clear);
 #endif
 
 enum tub_deck_op {

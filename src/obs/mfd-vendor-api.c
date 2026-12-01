@@ -1344,7 +1344,7 @@ void mfd_vendor_handle_fill_from_scene(obs_data_t *request_data, obs_data_t *res
 	if (st == MFD_FILL_NO_SCENE) {
 		obs_data_set_string(response_data, "error", "scene_not_found");
 		obs_data_set_string(response_data, "comment",
-				    used[0] != '\0' ? "That scene is not in OBS." : "No scene is on air.");
+				    used[0] != '\0' ? "That scene is not in OBS." : "No scene is in Program.");
 		obs_data_set_string(response_data, "error_code", "scene_not_found");
 		return;
 	}

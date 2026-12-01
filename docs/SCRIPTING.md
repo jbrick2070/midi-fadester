@@ -16,7 +16,7 @@ Midi Fadester registers an obs-websocket 5 vendor API. Call it with `CallVendorR
 | `reset_fx` | Clean / All FX Off, instant or over a timed ramp. |
 | `mix_reply` | Accepts a shared mix provider's reply only while its matching request UUID is pending. The response includes `accepted`. |
 | `presence` | A controller app says it is connected to OBS, so the Fadester Desk dock can say "Stream Deck connected". See [Presence](#presence). |
-| `fill_from_scene` | Fills empty channel faders 1–8 from a scene's video sources (`scene`, Program when left out), bottom first, as strips that follow the scene on air; `all: true` also refills the *Show or hide a layer* strips. Returns `scene`, `filled` and `status` (`ok`, `no_empty_strips`, `no_video_layers`), or `scene_not_found`. |
+| `fill_from_scene` | Fills empty channel faders 1–8 from a scene's video sources (`scene`, Program when left out), bottom first, as strips that follow the scene in Program; `all: true` also refills the *Show or hide a layer* strips. Returns `scene`, `filled` and `status` (`ok`, `no_empty_strips`, `no_video_layers`), or `scene_not_found`. |
 
 | Event | When |
 |---|---|

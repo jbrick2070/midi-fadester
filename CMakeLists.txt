@@ -87,6 +87,8 @@ target_sources(
     src/core/presence.c
     src/core/help-url.h
     src/core/help-url.c
+    src/core/desk-hotkeys.h
+    src/core/desk-hotkeys.c
     src/midi/winmm-device.h
     src/obs/mfd-layer-filter.h
     src/obs/mfd-layer-filter.c
@@ -105,6 +107,8 @@ target_sources(
     src/obs/mfd-call-gate.c
     src/obs/mfd-module-pin.h
     src/obs/mfd-module-pin.c
+    src/obs/mfd-hotkeys.h
+    src/obs/mfd-hotkeys.cpp
     src/ui/mfd-text-qt.hpp
     src/ui/mfd-text-qt.cpp
     src/ui/mfd-svg-canvas.hpp

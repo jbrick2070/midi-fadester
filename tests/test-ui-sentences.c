@@ -618,7 +618,7 @@ int main(void)
 	in.source_a_name = "Plasma";
 	in.auto_follow = true;
 	mfd_ui_format_strip_presentation(&in, &sp);
-	REQUIRE(strcmp(sp.assignment_sentence, "Follows the scene on air: Plasma") == 0);
+	REQUIRE(strcmp(sp.assignment_sentence, "Follows the scene in Program: Plasma") == 0);
 	in.auto_follow = false;
 	mfd_ui_format_strip_presentation(&in, &sp);
 	REQUIRE(strcmp(sp.assignment_sentence, "Shows or hides Plasma in VJ 4 Plasma") == 0);
@@ -897,7 +897,7 @@ int main(void)
 	REQUIRE(strcmp(sentence, "FX 1 controls Blur (Radius) on Cam 1") == 0);
 
 	mfd_ui_format_live_scene_note("Red", sentence, sizeof(sentence));
-	REQUIRE(strcmp(sentence, "You will see this when scene Red is on air.") == 0);
+	REQUIRE(strcmp(sentence, "You will see this when scene Red is in Program.") == 0);
 
 	const char *others[] = {"Blue", "Green", "Yellow"};
 	mfd_ui_format_shared_layer_note("Color 2", others, 0U, sentence, sizeof(sentence));

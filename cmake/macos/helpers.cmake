@@ -51,6 +51,20 @@ function(set_target_properties_plugin target)
 
   target_install_resources(${target})
 
+  # OBS 32+ Plugin Manager metadata: libobs reads manifest.json from the module's data path, which for a
+  # .plugin bundle is Contents/Resources
+  if(CMAKE_OSX_ARCHITECTURES MATCHES "arm64" AND CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
+    set(PLUGIN_OS_ARCH "macos-universal")
+  elseif(CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
+    set(PLUGIN_OS_ARCH "macos-x86_64")
+  elseif(NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "x86_64")
+    set(PLUGIN_OS_ARCH "macos-x86_64") # no architectures given: the build machine's own
+  else()
+    set(PLUGIN_OS_ARCH "macos-arm64")
+  endif()
+  configure_file(cmake/common/manifest.json.in "${CMAKE_CURRENT_BINARY_DIR}/manifest.json" @ONLY)
+  target_add_resource(${target} "${CMAKE_CURRENT_BINARY_DIR}/manifest.json")
+
   add_custom_command(
     TARGET ${target}
     POST_BUILD

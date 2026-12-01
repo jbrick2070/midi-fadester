@@ -6155,12 +6155,13 @@ static void vj_take_locked(struct mfd_engine *eng)
 		return;
 	}
 	if (strcmp(preview, eng->cached_program_scene) == 0) {
-		obs_log(LOG_INFO, "APC40: \"%s\" is in Preview and on air already, so there is nothing to fade to",
+		obs_log(LOG_INFO,
+			"Fadester Desk: \"%s\" is in Preview and on air already, so there is nothing to fade to",
 			preview);
 		return;
 	}
 	if (vj_tbar_busy_locked(eng)) {
-		obs_log(LOG_INFO, "APC40: a crossfader throw is under way, so the scene buttons wait for it");
+		obs_log(LOG_INFO, "Fadester Desk: a crossfader throw is under way, so the scene buttons wait for it");
 	} else {
 		/* names the scene meant, checked again on the UI thread before it goes on air */
 		vj_queue_cmd_locked(eng, MFD_VJ_CMD_TAKE, preview, NULL, 0);
@@ -6176,7 +6177,7 @@ static void vj_scene_fade_locked(struct mfd_engine *eng, int pad)
 		return; /* nothing waiting in Preview: nothing to fade to */
 	}
 	if (vj_tbar_busy_locked(eng)) {
-		obs_log(LOG_INFO, "APC40: a crossfader throw is under way, so the scene fades wait for it");
+		obs_log(LOG_INFO, "Fadester Desk: a crossfader throw is under way, so the scene fades wait for it");
 		return;
 	}
 	vj_queue_cmd_locked(eng, MFD_VJ_CMD_SCENE_FADE, preview, NULL, pad);
@@ -6192,11 +6193,11 @@ static void vj_scene_locked(struct mfd_engine *eng, int j, bool direct)
 	const char *name = eng->cached_scenes[j];
 	if (strcmp(name, eng->cached_program_scene) == 0) {
 		/* already on air: putting it in Preview too would leave nothing to fade to */
-		obs_log(LOG_INFO, "APC40: \"%s\" is on air already, so its Scene Launch button does nothing", name);
+		obs_log(LOG_INFO, "Fadester Desk: \"%s\" is on air already, so its scene button does nothing", name);
 		return;
 	}
 	if (vj_tbar_busy_locked(eng)) {
-		obs_log(LOG_INFO, "APC40: a crossfader throw is under way, so the scene buttons wait for it");
+		obs_log(LOG_INFO, "Fadester Desk: a crossfader throw is under way, so the scene buttons wait for it");
 	} else if (direct || !mfd_engine_is_studio_mode_active(eng)) {
 		vj_queue_cmd_locked(eng, MFD_VJ_CMD_PROGRAM, name, NULL, 0);
 	} else if (strcmp(name, vj_preview_locked(eng)) == 0 && strcmp(name, eng->cached_program_scene) != 0) {
@@ -7381,7 +7382,8 @@ static void vj_run_command(struct mfd_engine *eng, const struct mfd_vj_command *
 		bool already = on_air && strcmp(obs_source_get_name(on_air), cmd->scene) == 0;
 		obs_source_release(on_air);
 		if (already) {
-			obs_log(LOG_INFO, "APC40: \"%s\" is on air already, so it is left as it is", cmd->scene);
+			obs_log(LOG_INFO, "Fadester Desk: \"%s\" is on air already, so it is left as it is",
+				cmd->scene);
 			break;
 		}
 		obs_source_t *src = obs_get_source_by_name(cmd->scene);
@@ -7402,7 +7404,7 @@ static void vj_run_command(struct mfd_engine *eng, const struct mfd_vj_command *
 		bool already = on_air && cmd->scene[0] != '\0' && strcmp(obs_source_get_name(on_air), cmd->scene) == 0;
 		obs_source_release(on_air);
 		if (already) { /* a second fast press: the first one has put it on air already */
-			obs_log(LOG_INFO, "APC40: \"%s\" is on air already, so there is nothing to fade to",
+			obs_log(LOG_INFO, "Fadester Desk: \"%s\" is on air already, so there is nothing to fade to",
 				cmd->scene);
 			break;
 		}
@@ -7415,7 +7417,8 @@ static void vj_run_command(struct mfd_engine *eng, const struct mfd_vj_command *
 		}
 		obs_source_t *want = obs_get_source_by_name(cmd->scene);
 		if (want) {
-			obs_log(LOG_INFO, "APC40: Preview changed before the take, so \"%s\" goes to Preview instead",
+			obs_log(LOG_INFO,
+				"Fadester Desk: Preview changed before the take, so \"%s\" goes to Preview instead",
 				cmd->scene);
 			obs_frontend_set_current_preview_scene(want);
 			obs_source_release(want);
@@ -7457,7 +7460,7 @@ static void vj_run_command(struct mfd_engine *eng, const struct mfd_vj_command *
 		obs_frontend_set_transition_duration(ms);
 		obs_frontend_preview_program_trigger_transition();
 		obs_frontend_set_transition_duration(user_ms);
-		obs_log(LOG_INFO, "APC40: scene fade to \"%s\" over %d ms (%s, %.0f BPM)", cmd->scene, ms,
+		obs_log(LOG_INFO, "Fadester Desk: scene fade to \"%s\" over %d ms (%s, %.0f BPM)", cmd->scene, ms,
 			cmd->arg < 0 ? "cut" : "top row", bpm);
 		break;
 	}
@@ -7854,8 +7857,23 @@ void mfd_engine_desk_fade(struct mfd_engine *eng)
 		return;
 	}
 	mfd_engine_lock(eng);
-	vj_take_locked(eng);
-	mfd_engine_mark_ui_dirty(eng, false); /* under the lock: the unlock wakes the UI thread */
+	if (eng->frontend_finished_loading) { /* as the scene buttons: nothing while OBS loads */
+		vj_take_locked(eng);
+		mfd_engine_mark_ui_dirty(eng, false); /* under the lock: the unlock wakes the UI thread */
+	}
+	mfd_engine_unlock(eng);
+}
+
+void mfd_engine_desk_scene_fade(struct mfd_engine *eng, int pad)
+{
+	if (!eng || pad < 0 || pad >= (int)MFD_VJ_STRIPS) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	if (eng->frontend_finished_loading) {
+		vj_scene_fade_locked(eng, pad == 0 ? -1 : pad); /* pad 0 is the yellow cut, as on the top row */
+		mfd_engine_mark_ui_dirty(eng, false);           /* under the lock: the unlock wakes the UI thread */
+	}
 	mfd_engine_unlock(eng);
 }
 
@@ -7865,10 +7883,33 @@ void mfd_engine_desk_blackout(struct mfd_engine *eng)
 		return;
 	}
 	mfd_engine_lock(eng);
-	mfd_blackout_toggle(eng->cached_transition_ms); /* lock order: engine, then the blackout's own */
-	eng->vj_state_dirty = true;
-	mfd_engine_mark_ui_dirty(eng, false);
+	if (eng->frontend_finished_loading) {                   /* no blackout can be on before OBS has loaded */
+		mfd_blackout_toggle(eng->cached_transition_ms); /* lock order: engine, then the blackout's own */
+		eng->vj_state_dirty = true;
+		mfd_engine_mark_ui_dirty(eng, false);
+	}
 	mfd_engine_unlock(eng);
+}
+
+enum mfd_desk_press_result mfd_engine_hotkey_scene(struct mfd_engine *eng, int scene)
+{
+	if (!eng || scene < 0 || scene >= (int)MFD_VJ_SCENES) {
+		return MFD_DESK_REJECTED;
+	}
+	enum mfd_desk_press_result r = MFD_DESK_REJECTED;
+	mfd_engine_lock(eng);
+	/* never through the APC40's Scene Launch button: a strip that learned it, or Shift held on the desk, does not
+	 * change what a keyboard key does */
+	if (eng->frontend_finished_loading && scene < eng->cached_scene_count && !vj_tbar_busy_locked(eng)) {
+		uint32_t drops = eng->vj_cmd_drops;
+		vj_scene_locked(eng, scene, false);
+		if (eng->vj_cmd_drops == drops) { /* a dropped command did nothing */
+			r = MFD_DESK_ACCEPTED;
+		}
+		mfd_engine_mark_ui_dirty(eng, false); /* under the lock: the unlock wakes the UI thread */
+	}
+	mfd_engine_unlock(eng);
+	return r;
 }
 
 void mfd_engine_desk_vjster(struct mfd_engine *eng, int steps, bool reset, bool play_pause)
