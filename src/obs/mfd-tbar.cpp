@@ -762,7 +762,8 @@ static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)
 				/* a throw that started after this was queued is a new one: leave it. Its first command may still
 				 * be queued (g_tbar_ui_throw_active not yet set), but the engine let go of the latch for it, which
 				 * raised the throw epoch past this one. */
-				if (!g_tbar_ui_throw_active && g_tbar_throw_epoch.load(std::memory_order_acquire) <= epoch) {
+				if (!g_tbar_ui_throw_active &&
+				    g_tbar_throw_epoch.load(std::memory_order_acquire) <= epoch) {
 					mfd_engine_on_external_tbar_reset(mfd_engine_get());
 				}
 			},
