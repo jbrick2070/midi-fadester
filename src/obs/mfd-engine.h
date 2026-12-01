@@ -356,8 +356,9 @@ typedef bool (*mfd_tbar_apply_fn)(enum mfd_tbar_state state, float t_norm, bool 
 				  bool *out_aborted_throw, char *out_err, size_t err_size);
 typedef void (*mfd_tbar_unlatch_fn)(void);
 /*
- * The T-bar driver's parked command (C-07). With run == false it only answers whether a command is parked and waits
- * for a retry: called from the video tick, so it must read an atomic and nothing else. With run == true it tries the
+ * The T-bar driver's parked command (C-07), and its look for a missing slider. With run == false it only answers
+ * whether a command is parked (or a look is due) and waits for a retry: called from the video tick, so it reads
+ * atomics and the clock and nothing else. With run == true it tries the
  * parked command again: called on the UI thread from mfd_engine_flush_pending_ui_work, no engine lock held. The engine
  * drives the retry from its tick; the driver has no timer.
  */

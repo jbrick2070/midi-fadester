@@ -164,7 +164,9 @@ static QSlider *connect_record_signals(QSlider *slider)
 		return slider;
 	}
 	if (!slider && g_record_slider.isNull()) {
-		mfd_tbar_record_end(&g_tbar_record, tbar_host()); /* the slider it was bound to is gone */
+		/* the slider it was bound to is gone; a no-op when no throw is open (also after shutdown, whose record is
+		 * ended and freed: open is false) */
+		mfd_tbar_record_end(&g_tbar_record, tbar_host());
 		return nullptr;
 	}
 	/* Another slider (or none) from now on. The old slider's signals go first, so nothing it sends while the old
@@ -735,15 +737,22 @@ static void schedule_deferred_flush(void)
 }
 
 /* mfd_tbar_deferred_fn: see mfd-engine.h. */
+static bool slider_relook_wanted(void);
+static void request_slider_reresolve(uint64_t refused_epoch);
+
+/* Also the clock for looking for a missing or ambiguous slider again (slider_relook_wanted). */
 static bool mfd_tbar_deferred(bool run)
 {
 	if (!run) {
-		return g_deferred_retry_wanted.load(std::memory_order_acquire);
+		return g_deferred_retry_wanted.load(std::memory_order_acquire) || slider_relook_wanted();
 	}
 	if (g_deferred_retry_wanted.exchange(false, std::memory_order_acq_rel)) {
 		flush_deferred_tbar_on_ui_thread();
 	}
-	return g_deferred_retry_wanted.load(std::memory_order_acquire);
+	if (slider_relook_wanted()) {
+		request_slider_reresolve(g_tbar_throw_epoch.load(std::memory_order_acquire));
+	}
+	return g_deferred_retry_wanted.load(std::memory_order_acquire) || slider_relook_wanted();
 }
 
 /* The parked command is given up: the engine has counted its throw as running or done, so it is told to start over
@@ -3591,13 +3600,15 @@ static void request_slider_reresolve(uint64_t refused_epoch)
 	if (!app) {
 		return;
 	}
+	/* Two callers on two threads (the engine's driver, on its tick; the re-look below, on OBS's thread): the due check
+	 * and the claim are one compare-exchange from the value the check saw, so only one of them posts. */
 	const uint64_t now = os_gettime_ns();
-	if (!mfd_tbar_midi_reresolve_due(now, g_reresolve_last_ns.load(std::memory_order_relaxed),
-					 g_reresolve_queued.load(std::memory_order_acquire), MFD_TBAR_RERESOLVE_GAP_NS,
-					 MFD_TBAR_RERESOLVE_EXPIRY_NS)) {
+	bool queued_seen = g_reresolve_queued.load(std::memory_order_acquire);
+	if (!mfd_tbar_midi_reresolve_due(now, g_reresolve_last_ns.load(std::memory_order_relaxed), queued_seen,
+					 MFD_TBAR_RERESOLVE_GAP_NS, MFD_TBAR_RERESOLVE_EXPIRY_NS) ||
+	    !g_reresolve_queued.compare_exchange_strong(queued_seen, true, std::memory_order_acq_rel)) {
 		return;
 	}
-	g_reresolve_queued.store(true, std::memory_order_release);
 	g_reresolve_last_ns.store(now, std::memory_order_relaxed);
 	const bool posted = QMetaObject::invokeMethod(
 		app,
@@ -3617,6 +3628,24 @@ static void request_slider_reresolve(uint64_t refused_epoch)
 	if (!posted) {
 		g_reresolve_queued.store(false, std::memory_order_release);
 	}
+}
+
+/*
+ * Sonnet round 9: once the engine has recorded a T-bar error the strip is unavailable and the driver is not called
+ * again, so a refusal no longer asks for a look. While Studio Mode is on and no slider is recognised, the engine's
+ * tick (through mfd_tbar_deferred) keeps asking OBS's thread to look again, at most once per
+ * MFD_TBAR_RERESOLVE_GAP_NS; it stops when the slider is found, Studio Mode goes off, or the T-bar is shut down (the
+ * engine drops the hook). Any thread: atomics and the clock only.
+ */
+static bool slider_relook_wanted(void)
+{
+	if (!g_studio_mode_active.load(std::memory_order_relaxed) ||
+	    g_slider_tbar_found.load(std::memory_order_relaxed)) {
+		return false;
+	}
+	return mfd_tbar_midi_reresolve_due(os_gettime_ns(), g_reresolve_last_ns.load(std::memory_order_relaxed),
+					   g_reresolve_queued.load(std::memory_order_acquire),
+					   MFD_TBAR_RERESOLVE_GAP_NS, MFD_TBAR_RERESOLVE_EXPIRY_NS);
 }
 
 bool mfd_tbar_driver_apply(enum mfd_tbar_state state, float t_norm, bool force_complete, bool force_abort,

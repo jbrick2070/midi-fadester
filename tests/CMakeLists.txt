@@ -313,6 +313,8 @@ foreach(
     "refusal-hand-off|mfd_tbar_midi_refusal_hands_off(|the look again"
     "survives|mfd_tbar_slider_survives(slider|the record's slider"
     "found-again|mfd_engine_clear_tbar_error(mfd_engine_get())|the slider found again"
+    "relook|request_slider_reresolve(g_tbar_throw_epoch.load(std::memory_order_acquire))|the look while missing"
+    "relook-claim|!g_reresolve_queued.compare_exchange_strong(queued_seen, true, std::memory_order_acq_rel)|the look while missing"
     "record-slider|mfd_tbar_record_end(&g_tbar_record, tbar_host())|the record's slider"
     "output0-after|after.output0 = out0_now != nullptr|the slider after the set"
     "released|mfd_tbar_midi_mark_released(&st, epoch)|the MIDI path's decision"

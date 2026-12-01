@@ -163,7 +163,7 @@ require_in_order(
   "${_rr}"
   "QCoreApplication *app = QCoreApplication::instance();"
   "mfd_tbar_midi_reresolve_due("
-  "g_reresolve_queued.store(true, std::memory_order_release);"
+  "g_reresolve_queued.compare_exchange_strong(queued_seen, true, std::memory_order_acq_rel)"
   "if (!g_tbar_receiver) {"
   "refresh_studio_mode_state_on_ui_thread();"
   "mfd_tbar_midi_refusal_hands_off("
@@ -182,6 +182,28 @@ require_in_order(
   "slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });"
   "if (!slider || !g_tbar_receiver) {"
   "g_record_slider = slider;"
+)
+# While no slider is recognised in Studio Mode, the engine's tick keeps asking for a look (Sonnet round 9)
+function_body("static bool mfd_tbar_deferred(bool run)" _deferred)
+require_in_order(
+  "the look while missing"
+  "${_deferred}"
+  "slider_relook_wanted();"
+  "if (slider_relook_wanted()) {"
+  "request_slider_reresolve(g_tbar_throw_epoch.load(std::memory_order_acquire));"
+)
+function_body("static bool slider_relook_wanted(void)" _relook)
+require_in_order(
+  "the look while missing"
+  "${_relook}"
+  "g_studio_mode_active.load(std::memory_order_relaxed)"
+  "g_slider_tbar_found.load(std::memory_order_relaxed)"
+  "mfd_tbar_midi_reresolve_due("
+)
+require_in_order(
+  "the look while missing"
+  "${_rr}"
+  "!g_reresolve_queued.compare_exchange_strong(queued_seen, true, std::memory_order_acq_rel)"
 )
 # The slider found again clears the engine's T-bar error, so the strip is writable again (agy round 8)
 function_body("static void store_slider_found(bool found)" _found)

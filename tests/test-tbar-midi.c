@@ -325,6 +325,39 @@ static int test_refusal_hands_off(void)
 	return 0;
 }
 
+/* Sonnet round 9: with the strip made unavailable by a recorded T-bar error, nothing calls the driver, so the engine's
+ * tick keeps asking for a look while Studio Mode is on and no slider is recognised (obs/mfd-tbar.cpp,
+ * slider_relook_wanted), paced by the same rule: the duplicate going away is noticed within one gap, and nothing is
+ * asked once the slider is found or Studio Mode is off. Here each look runs at once (queued, then done). */
+static int test_relook_while_missing(void)
+{
+	const uint64_t gap = 250, expiry = 2000;
+	uint64_t last = 0;
+	int looks = 0;
+	bool found = false, studio = true;
+	uint64_t found_at = 0;
+	for (uint64_t t = 16; t <= 3000; t += 16) {
+		if (t >= 1500 && studio && !found && t < 2000) {
+			found = true; /* the duplicate went away: the next look finds it */
+		}
+		if (t >= 2500) {
+			studio = false;
+		}
+		const bool wanted = studio && !found && mfd_tbar_midi_reresolve_due(t, last, false, gap, expiry);
+		if (wanted) {
+			last = t;
+			++looks;
+		}
+		if (found && found_at == 0) {
+			found_at = t;
+		}
+	}
+	/* about one look per gap while missing (0 to 1.5 s), none after */
+	REQUIRE(looks >= 5 && looks <= 7);
+	REQUIRE(last < 1500 && found_at >= 1500);
+	return 0;
+}
+
 int main(void)
 {
 	REQUIRE(test_before() == 0);
@@ -333,6 +366,7 @@ int main(void)
 	REQUIRE(test_sequences() == 0);
 	REQUIRE(test_reresolve_rate() == 0);
 	REQUIRE(test_refusal_hands_off() == 0);
+	REQUIRE(test_relook_while_missing() == 0);
 	printf("test-tbar-midi: PASS\n");
 	return 0;
 }
