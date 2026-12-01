@@ -70,7 +70,7 @@ On a new installation it opens by itself the first time an APC40 mkII is seen. A
 - the MIDI controller that is open (any controller, not only the APC40; *No MIDI controller selected* when there is none) and the version, with **?** (the dock's built-in guide, *What the pads do*, which works offline; its **More help on the web** link at the top opens Fadester Help's Fadester Desk page) and a gear (the settings dialog), and below it the controller apps connected to OBS (*Stream Deck connected*);
 - a red bar while Visual Sidechain is panicked (*Press Restore*) and a red bar while Program is black (*Press End blackout*), always at the top;
 - the reason something waits, with its button: **Reconnect** when a MIDI controller you chose or used before is gone, **Turn on** when the pads are switched off, **Turn on Studio Mode** when Studio Mode is off;
-- **ON AIR** and **PREVIEW** with the scene names, the largest text on the dock;
+- **PROGRAM** and **PREVIEW** with the scene names, the largest text on the dock;
 - the five scene buttons (a filled dot marks the scene in Program, a ring the one in Preview);
 - the pad grid in the APC40's own colours with each column's source name above it: the framed row **Fade, beats** (✂ 32 16 8 4 2 1 ½), then Show / hide, Fade out, Flash, Blend and Reset, and the eight fader levels. A fader that waits to pick up shows an amber bar with a marker where it starts to act;
 - **Reset all** and **Shift** (for the next pad only; the row names then read Show at 100 %, Cut out, Dark (hold) and Next blend);
