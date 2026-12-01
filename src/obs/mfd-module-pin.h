@@ -18,8 +18,9 @@ extern "C" {
  * pinned, such a late call runs this module's code, finds its vendor's gate closed (obs/mfd-call-gate.h) and returns,
  * instead of jumping into unloaded memory (Codex review of 1.6.0, finding 1). OBS unloads modules only at exit, so
  * nothing is kept longer. Both vendors (midi-fadester and visual-sidechain) call it once they are registered; only the
- * first call does anything. Main thread (module load). Returns whether the module is pinned: the T-bar requests are
- * registered only when it is (T-bar design v7, 3.1).
+ * first call does anything. Main thread (module load). Returns whether the module is pinned. Nothing that can be
+ * called after unload is published unless it is: no obs-websocket request of either vendor, no in-process bridge proc
+ * (libobs keeps procs until it exits) and no hotkey (T-bar design v7, 3.1; Codex final review, finding 2).
  */
 bool mfd_pin_module_for_late_callbacks(void);
 

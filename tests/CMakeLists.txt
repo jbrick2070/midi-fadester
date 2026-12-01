@@ -292,6 +292,7 @@ foreach(
     "midi|mfd_tbar_record_on_midi_write(&g_tbar_record, tbar_host())|the MIDI path"
     "value|mfd_tbar_record_on_value_changed(&g_tbar_record, tbar_host(), value)|the slider's signals"
     "start|on_watched_transition_start, nullptr)|the transition's signals"
+    "first|obs_frontend_get_transitions(&list)|the first write's watch"
     "stopped|mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host())|OBS's transition stopped"
     "exit|g_tbar_desk.close()|collection change and exit"
     "ops|mfd_vendor_set_tbar_ops(&g_tbar_ops)|module load"

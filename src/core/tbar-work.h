@@ -44,17 +44,55 @@ struct mfd_tbar_host {
 	bool (*slider_signals_blocked)(void *ctx);
 	/* setValue; with block_signals its signals are blocked for the write. */
 	void (*slider_write)(void *ctx, int value, bool block_signals);
-	void (*set_tbar_position)(void *ctx, int value); /* obs_frontend_set_tbar_position */
-	void (*release_tbar)(void *ctx);                 /* obs_frontend_release_tbar */
-	bool (*midi_throw_active)(void *ctx);            /* the MIDI path's throw, or its wait for the end */
-	bool (*midi_parked)(void *ctx);                  /* a MIDI command parked until a transition ends */
+	/* The corrective position of a first move whose transition OBS swapped (3.4 step 12), on that transition only:
+	 * obs_transition_set_manual_time(source, clamp(value / 1024, 0.01, 0.99)), as OBS's TBarChanged sets it. Not
+	 * obs_frontend_set_tbar_position, which acts on whatever is on output 0 when it runs. `source` is a transition
+	 * output 0 held in this job (the host keeps it alive), so it can be followed here. */
+	void (*set_transition_time)(void *ctx, const void *source, int value);
+	void (*release_tbar)(void *ctx);      /* obs_frontend_release_tbar */
+	bool (*midi_throw_active)(void *ctx); /* the MIDI path's throw, or its wait for the end */
+	bool (*midi_parked)(void *ctx);       /* a MIDI command parked until a transition ends */
 	bool (*preview_is_program)(void *ctx);
 	/* The record's watch on its transition's signals. The watch holds the transition while it lasts. */
 	void (*watch)(void *ctx, const void *source);
 	void (*unwatch)(void *ctx);
 	bool (*watch_started)(void *ctx); /* transition_start came since watch(), or it could not be watched */
 	bool (*watch_stopped)(void *ctx); /* transition_stop or transition_video_stop came since watch() */
+	/*
+	 * The first write's watch (a move from 0): from just before the write until after the record's own watch is
+	 * connected (the two overlap, so nothing in between is missed), every transition_start, transition_stop and
+	 * transition_video_stop on output 0's transition and on every transition OBS could put there, fed to struct
+	 * mfd_tbar_first_watch below. first_watch_one_start answers mfd_tbar_first_watch_one_start for `source`.
+	 */
+	void (*first_watch_begin)(void *ctx);
+	void (*first_watch_end)(void *ctx);
+	bool (*first_watch_one_start)(void *ctx, const void *source);
+	bool (*first_watch_no_start)(void *ctx); /* mfd_tbar_first_watch_no_start */
 };
+
+/*
+ * What the first write's watch heard. The write itself starts exactly one transition (OBS's TBarChanged, through
+ * obs_transition_start, possibly on a scene's own transition it swapped onto output 0). Anything more (a second start,
+ * a stop on that transition after its start, a start on another one) means someone replaced or ended it from inside the
+ * write: the throw cannot be told apart from theirs, and no record opens. Stops heard before the start are the end of
+ * an earlier transition and do not count.
+ */
+struct mfd_tbar_first_watch {
+	bool uncertain; /* a transition could not be watched */
+	unsigned starts;
+	const void *started; /* where the first start came */
+	bool stop_after_start;
+};
+
+void mfd_tbar_first_watch_reset(struct mfd_tbar_first_watch *w);
+/* Not all of OBS's transitions could be watched: the watch confirms nothing. */
+void mfd_tbar_first_watch_uncertain(struct mfd_tbar_first_watch *w);
+void mfd_tbar_first_watch_on_start(struct mfd_tbar_first_watch *w, const void *source);
+void mfd_tbar_first_watch_on_stop(struct mfd_tbar_first_watch *w, const void *source);
+/* Exactly one start was heard, on `source`, and no stop on it after that start. */
+bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const void *source);
+/* Nothing started at all, and every transition was watched: OBS really did not start (the write can be undone). */
+bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w);
 
 /* The most names of earlier throws kept for one OBS run. Beyond it (or when memory runs out) every name counts as
  * used: no new throw opens, rather than an old name becoming free again. */

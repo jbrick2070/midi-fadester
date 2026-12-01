@@ -104,6 +104,47 @@ visual_sidechain_add_test(
 target_link_libraries(vs-test-vendor-api PRIVATE plugin-support)
 # the shutdown gate's probe exists only in the test program, never in the plugin
 target_compile_definitions(vs-test-vendor-api PRIVATE VS_VENDOR_TEST_HOOKS)
+# the module pin's failure switch (Codex final #2)
+target_compile_definitions(vs-test-vendor-api PRIVATE MFD_ENGINE_TEST_HOOKS)
+
+# The hotkeys' gate (agy final r1 #2): closed without the module pin, closed at OBS's exit, drained at unload; and
+# vs-module.c's use of it, a source check with a negative test for each hook
+visual_sidechain_add_test(
+  test-hotkey-gate
+  test-hotkey-gate.c
+  "${CMAKE_SOURCE_DIR}/src/vs/vs-hotkey-gate.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-module-pin.c"
+)
+target_link_libraries(vs-test-hotkey-gate PRIVATE plugin-support)
+target_compile_definitions(vs-test-hotkey-gate PRIVATE MFD_ENGINE_TEST_HOOKS)
+add_test(
+  NAME vs-check-hotkeys-wiring
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE=${CMAKE_SOURCE_DIR}/src/vs/vs-module.c" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-hotkeys-wiring.cmake"
+)
+foreach(
+  _case
+  IN
+  ITEMS
+    "enter|if (!vs_hotkey_gate_enter())|does not enter and leave it"
+    "pin|if (vs_hotkey_gate_open_if_pinned()) {|registered outside"
+    "exit|vs_hotkey_gate_close()|the gate is not closed"
+    "drain|vs_hotkey_gate_close_and_drain()|the gate is not drained"
+)
+  string(REPLACE "|" ";" _parts "${_case}")
+  list(GET _parts 0 _name)
+  list(GET _parts 1 _remove)
+  list(GET _parts 2 _expected)
+  add_test(
+    NAME vs-check-hotkeys-wiring-catches-${_name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-hotkeys-wiring.cmake"
+      "-DSCRIPT_ARGS=-DSOURCE=${CMAKE_SOURCE_DIR}/src/vs/vs-module.c|||-DREMOVE=${_remove}" "-DEXPECT=${_expected}" -P
+      "${CMAKE_SOURCE_DIR}/tests/expect-failure.cmake"
+  )
+endforeach()
 visual_sidechain_add_test(
   test-modulator-properties
   test-modulator-properties.c

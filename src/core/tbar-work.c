@@ -120,6 +120,50 @@ void mfd_tbar_record_on_transition_stopped(struct mfd_tbar_record *r, const stru
 	}
 }
 
+void mfd_tbar_first_watch_reset(struct mfd_tbar_first_watch *w)
+{
+	if (w) {
+		memset(w, 0, sizeof(*w));
+	}
+}
+
+void mfd_tbar_first_watch_uncertain(struct mfd_tbar_first_watch *w)
+{
+	if (w) {
+		w->uncertain = true;
+	}
+}
+
+void mfd_tbar_first_watch_on_start(struct mfd_tbar_first_watch *w, const void *source)
+{
+	if (!w) {
+		return;
+	}
+	if (w->starts == 0) {
+		w->started = source;
+	}
+	if (w->starts < 2) {
+		++w->starts; /* two is already too many */
+	}
+}
+
+void mfd_tbar_first_watch_on_stop(struct mfd_tbar_first_watch *w, const void *source)
+{
+	if (w && w->starts > 0 && source == w->started) {
+		w->stop_after_start = true;
+	}
+}
+
+bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const void *source)
+{
+	return w && !w->uncertain && w->starts == 1 && source && w->started == source && !w->stop_after_start;
+}
+
+bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w)
+{
+	return w && !w->uncertain && w->starts == 0;
+}
+
 /* False when its transition could not be watched: then the record is not opened. */
 static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name, const void *source)
 {
@@ -156,6 +200,15 @@ static void record_check(struct mfd_tbar_record *r, const struct mfd_tbar_host *
 	}
 }
 
+/* Output 0 still holds `source`, a transition that is not running */
+static bool output0_idle_on(const struct mfd_tbar_host *h, const void *source)
+{
+	struct mfd_tbar_out0 o;
+	memset(&o, 0, sizeof(o));
+	h->output0(h->ctx, &o);
+	return o.present && o.is_transition && o.source == source && !o.active;
+}
+
 static void fill_state(struct mfd_tbar_answer *a, const struct mfd_tbar_record *r, const struct mfd_tbar_out0 *o)
 {
 	a->has_state = true;
@@ -179,8 +232,8 @@ static void refresh_state(struct mfd_tbar_answer *a, const struct mfd_tbar_recor
 }
 
 /*
- * After every call into OBS (3.4): OBS calls other plugins from inside setValue, obs_frontend_set_tbar_position and
- * obs_frontend_release_tbar, and one of them could do anything. The slider must still be alive and still pass 3.5,
+ * After every call into OBS (3.4): OBS calls other plugins from inside setValue and obs_frontend_release_tbar, and one
+ * of them could do anything; another thread can act during any call, the corrective position included. The slider must still be alive and still pass 3.5,
  * the requests not closed, Studio Mode on, the slider at the value this job set, and the record (when it must be
  * open) open with the same name. Any miss: tbar_unconfirmed, and the job makes no further call.
  */
@@ -228,6 +281,9 @@ static void unconfirmed(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, co
 	}
 	refresh_state(a, r, h);
 }
+
+static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
+		       struct mfd_tbar_answer *a, const void *source_before);
 
 static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		      struct mfd_tbar_answer *a, const struct mfd_tbar_out0 *o)
@@ -288,6 +344,20 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 		}
 	}
 
+	if (req->from > 0) {
+		move_write(h, r, req, a, source_before);
+		return;
+	}
+	/* a first move: the watch hears every transition from before the write until the record opens */
+	h->first_watch_begin(h->ctx);
+	move_write(h, r, req, a, source_before);
+	h->first_watch_end(h->ctx);
+}
+
+/* Steps 10 to 13 of a move */
+static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
+		       struct mfd_tbar_answer *a, const void *source_before)
+{
 	/* 10. the write: a plain setValue, signals not blocked, as a hand would move it (A1.2) */
 	own_write(h, r, req->to, false);
 	if (!recheck(h, r, req->to, req->from > 0 ? req->throw_name : NULL)) {
@@ -307,14 +377,27 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 			return;
 		}
 		if (!after.active) {
+			/* a transition that started and already stopped inside the write (a listener ended it) went on
+			 * air: that is not "did not start", and OBS's cancel is not called on it */
+			if (!h->first_watch_no_start(h->ctx)) {
+				unconfirmed(a, r, h);
+				return;
+			}
 			/* undo in the same job: slider back to 0 with its signals blocked, then OBS's own cancel */
 			own_write(h, r, 0, true);
-			if (!recheck(h, r, 0, NULL)) {
+			/* OBS's cancel acts on whatever is on output 0 when it runs, and nothing in OBS 33 ties it to the
+			 * transition checked here. So it runs only on exactly what was checked: no start heard (another
+			 * thread), and output 0 still the same transition, not running. Anything else: no cancel, the T-bar
+			 * is left to the operator (unconfirmed). The few instructions between this check and OBS's own read
+			 * of output 0 remain (docs/SCRIPTING.md, TESTING.md L11). */
+			if (!recheck(h, r, 0, NULL) || !h->first_watch_no_start(h->ctx) ||
+			    !output0_idle_on(h, after.source)) {
 				unconfirmed(a, r, h);
 				return;
 			}
 			h->release_tbar(h->ctx);
-			if (!recheck(h, r, 0, NULL)) {
+			/* ...and one during the cancel leaves "did not start" unsure */
+			if (!recheck(h, r, 0, NULL) || !h->first_watch_no_start(h->ctx)) {
 				unconfirmed(a, r, h);
 				return;
 			}
@@ -322,9 +405,16 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 			refresh_state(a, r, h);
 			return;
 		}
+		/* exactly the one start the write made, on the transition now there, before anything more is written to
+		 * it: a listener that replaced it (on another transition too) gets no corrective position */
+		if (!h->first_watch_one_start(h->ctx, after.source)) {
+			unconfirmed(a, r, h);
+			return;
+		}
 		/* 12. OBS swapped in a scene's own transition and gave the position to the old one: once more */
 		if (after.source != source_before) {
-			h->set_tbar_position(h->ctx, req->to);
+			/* on the transition just checked, never on one another thread put there since */
+			h->set_transition_time(h->ctx, after.source, req->to);
 			if (!recheck(h, r, req->to, NULL)) {
 				unconfirmed(a, r, h);
 				return;
@@ -337,7 +427,21 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 				return;
 			}
 		}
+		/* and still so after the corrective position: a listener inside it that stopped the transition and started
+		 * another (also on the same transition) leaves no throw to name */
+		if (!h->first_watch_one_start(h->ctx, after.source)) {
+			unconfirmed(a, r, h);
+			return;
+		}
 		if (!record_open(r, h, req->throw_name, after.source)) {
+			unconfirmed(a, r, h);
+			return;
+		}
+		/* The two watches overlap: the first one is still listening while the record's is connected, so a stop
+		 * or start in between (OBS's video or audio side, another thread) is heard by one of them. Both are read
+		 * again now that the record's watch is in place. */
+		if (!h->first_watch_one_start(h->ctx, after.source) || h->watch_started(h->ctx) ||
+		    h->watch_stopped(h->ctx)) {
 			unconfirmed(a, r, h);
 			return;
 		}

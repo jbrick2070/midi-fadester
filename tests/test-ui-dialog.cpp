@@ -13,6 +13,7 @@
 #include "obs/mfd-vendor-api.h"
 #include "obs/mfd-help-open.h"
 #include "obs/mfd-hotkeys.h"
+#include "obs/mfd-module-pin.h"
 #include "core/desk-hotkeys.h"
 #include "core/help-url.h"
 #include "core/mixer-math.h"
@@ -1256,6 +1257,13 @@ int main(int argc, char **argv)
 		mfd_hotkeys_frontend_event_for_test(OBS_FRONTEND_EVENT_EXIT);
 		REQUIRE(!mfd_hotkeys_run_for_test(MFD_DESK_HK_BLACKOUT)); /* after EXIT: turned back */
 		REQUIRE(!mfd_blackout_is_on());
+		/* Codex final #2: without the module pin no hotkey is registered and the gate stays closed */
+		mfd_pin_force_failure_for_test(true);
+		mfd_hotkeys_register();
+		REQUIRE(!mfd_hotkeys_registered_for_test());
+		REQUIRE(!mfd_hotkeys_run_for_test(MFD_DESK_HK_BLACKOUT));
+		REQUIRE(!mfd_blackout_is_on());
+		mfd_pin_force_failure_for_test(false);
 
 		mfd_engine_destroy_mutex(mfd_engine_get());
 		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);

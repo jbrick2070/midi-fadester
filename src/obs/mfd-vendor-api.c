@@ -2226,13 +2226,21 @@ bool mfd_vendor_tbar_prepare_for_test(void)
 bool mfd_vendor_api_register(struct mfd_engine *eng)
 {
 	os_atomic_store_bool(&g_vendor_shutting_down, false);
-	mfd_call_gate_open(&g_vendor_gate);
 	proc_handler_t *global_ph = obs_get_proc_handler();
 	signal_handler_t *global_sh = obs_get_signal_handler();
 
+	/* libobs keeps the bridge procs until it exits, and obs-websocket copies a request's callback before it calls it:
+	 * both can call this module after unload. Nothing is published unless the module stays loaded
+	 * (obs/mfd-module-pin.h). */
+	if (!mfd_pin_module_for_late_callbacks()) {
+		obs_log(LOG_WARNING,
+			"Could not keep the module loaded; skipping the in-process bridge and the vendor API");
+		return false;
+	}
+	mfd_call_gate_open(&g_vendor_gate); /* only once something can be called */
+
 	if (global_ph && global_sh) {
 		mfd_bridge_register_with_handlers(global_ph, global_sh, eng);
-		mfd_pin_module_for_late_callbacks(); /* libobs keeps the procs until it exits */
 		obs_log(LOG_INFO,
 			"Registered in-process bridge procs (midi_fadester_get_slot_value, midi_fadester_set_fader_value) and signal (midi_fadester_fader_changed)");
 	}
@@ -2247,7 +2255,6 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 		obs_log(LOG_INFO, "obs-websocket is not loaded; skipping 'midi-fadester' vendor API registration");
 		return false;
 	}
-	mfd_pin_module_for_late_callbacks();
 
 	/* BroadcastCustomEvent is delivered to network clients, not native OBS event callbacks.
 	 * The provider sends the same correlated response to this fixed vendor request. */

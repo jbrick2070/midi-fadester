@@ -6,7 +6,8 @@
  * The T-bar requests' work on OBS's thread (T-bar design v7, 3.3 and 3.4; checklist M11, M13-M25) against a stand-in
  * for OBS. The stand-in models what OBS 33 does: a setValue with signals not blocked reaches OBS's TBarChanged (which
  * starts a manual transition the first time, possibly swapping in a scene's own transition and giving the position to
- * the old one), then the record's own valueChanged handler; obs_frontend_set_tbar_position is TBarChanged alone;
+ * the old one), then the record's own valueChanged handler; the corrective position is obs_transition_set_manual_time
+ * on the transition the work names (a listener there stands for another thread acting meanwhile);
  * obs_frontend_release_tbar is TBarReleased (finish at 921 and above, cancel at 102 and below, then the slider parked at
  * 0 with its signals blocked). A "listener" can act from inside any call into OBS, as another plugin could.
  */
@@ -40,6 +41,11 @@ enum listener_kind {
 	L_START_AGAIN, /* another transition starts on the record's source */
 	L_CLEAR_OUT,   /* output 0 emptied (a scene collection being cleared) */
 	L_STOP_SIGNAL, /* transition_stop on the record's source, nothing else changed (obs_transition_force_stop) */
+	L_REPLACE,     /* output 0's transition stopped and started again on the same source: a replacement throw */
+	L_START_OTHER, /* another of OBS's transitions starts */
+	L_STOP_ONLY,   /* a stop on output 0's transition that leaves it looking active */
+	L_START_STOP,  /* the transition the write started is ended at once: not active any more */
+	L_SWAP_START,  /* another transition is started and put on output 0 (a replacement on another source) */
 };
 
 struct stub {
@@ -66,6 +72,21 @@ struct stub {
 	bool started, stopped;
 	bool watch_fails;   /* the host cannot watch the transition */
 	bool release_emits; /* an OBS whose release parks the slider with its signals on (not OBS 33) */
+	/* the first write's watch */
+	bool first_watching, first_watch_fails;
+	int first_begins, first_ends;
+	struct mfd_tbar_first_watch fw;
+	/* another thread acts on the transition while the record's watch is being connected */
+	enum { H_NONE, H_BEFORE, H_AFTER_STOP, H_AFTER_REPLACE } handoff;
+	/* another thread starts output 0's transition during the undo's write (1) or OBS's cancel (2) */
+	int start_during_undo;
+	const void *set_time_on; /* the transition the corrective position went to */
+	/* another thread replaces output 0's transition right after the Nth first_watch_one_start check */
+	int replace_after_one_start;
+	int one_start_calls;
+	/* ...or starts a transition right after the Nth first_watch_no_start check */
+	int start_after_no_start;
+	int no_start_calls;
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
 };
@@ -113,6 +134,26 @@ static bool s_blocked(void *c)
 	return ((struct stub *)c)->blocked_by_other;
 }
 
+/* a transition's signals, as the watches hear them */
+static void emit_start(struct stub *s, const void *src)
+{
+	if (s->first_watching) {
+		mfd_tbar_first_watch_on_start(&s->fw, src);
+	}
+	if (s->watching && s->watched == src) {
+		s->started = true;
+	}
+}
+static void emit_stop(struct stub *s, const void *src)
+{
+	if (s->first_watching) {
+		mfd_tbar_first_watch_on_stop(&s->fw, src);
+	}
+	if (s->watching && s->watched == src) {
+		s->stopped = true;
+	}
+}
+
 static float clamp_cursor(int v)
 {
 	float t = (float)v / 1024.0f;
@@ -124,13 +165,16 @@ static void obs_tbar_changed(struct stub *s, int v)
 {
 	if (!s->tbar_active) {
 		s->tbar_active = true;
-		if (s->obs_starts) {
+		/* OBS 33's TransitionToScene starts nothing while a transition is part-way */
+		if (s->obs_starts && !s->active) {
 			s->active = true;
 			if (s->swap_on_start) {
 				s->out_src = &SRC_B; /* the position went to the old transition */
 				s->cursor = 0.0f;
+				emit_start(s, s->out_src);
 				return;
 			}
+			emit_start(s, s->out_src);
 		}
 	}
 	if (s->active) {
@@ -209,6 +253,28 @@ static void maybe_listener(struct stub *s, bool emits_event)
 	case L_STOP_SIGNAL:
 		s->stopped = true;
 		break;
+	case L_REPLACE: /* obs_transition_start on the running transition: obs_transition_set stops it, then it starts */
+		emit_stop(s, s->out_src);
+		emit_start(s, s->out_src);
+		s->active = true;
+		break;
+	case L_START_OTHER:
+		emit_start(s, &SRC_C);
+		break;
+	case L_STOP_ONLY:
+		emit_stop(s, s->out_src);
+		break;
+	case L_SWAP_START:
+		s->out_src = &SRC_C;
+		s->active = true;
+		s->cursor = 0.5f;
+		emit_start(s, &SRC_C);
+		break;
+	case L_START_STOP:
+		emit_stop(s, s->out_src);
+		s->active = false;
+		s->cursor = 0.0f;
+		break;
 	case L_RELEASE:
 		if (emits_event) {
 			obs_tbar_released(s);
@@ -236,6 +302,9 @@ static void s_write(void *c, int v, bool block)
 	s->value = v;
 	if (block) {
 		++s->blocked_writes;
+		if (s->start_during_undo == 1) {
+			emit_start(s, s->out_src);
+		}
 		return; /* no signal: OBS hears nothing, no listener runs */
 	}
 	++s->writes;
@@ -245,12 +314,15 @@ static void s_write(void *c, int v, bool block)
 		mfd_tbar_record_on_value_changed(&s->rec, &s->host, v); /* our own slot, after OBS's */
 	}
 }
-static void s_set_pos(void *c, int v)
+static void s_set_time(void *c, const void *src, int v)
 {
 	struct stub *s = c;
 	++s->calls;
 	++s->set_pos_calls;
-	obs_tbar_changed(s, v);
+	s->set_time_on = src;
+	if (src == s->out_src && s->active) {
+		s->cursor = clamp_cursor(v);
+	}
 	maybe_listener(s, true);
 }
 static void s_release(void *c)
@@ -259,6 +331,9 @@ static void s_release(void *c)
 	++s->calls;
 	++s->release_calls;
 	obs_tbar_released(s);
+	if (s->start_during_undo == 2) {
+		emit_start(s, s->out_src);
+	}
 	maybe_listener(s, false);
 }
 static bool s_midi_throw(void *c)
@@ -280,9 +355,20 @@ static void s_watch(void *c, const void *src)
 		s->started = true;
 		return;
 	}
+	if (s->handoff == H_BEFORE) { /* stopped and started again just before the listener is connected */
+		emit_stop(s, src);
+		emit_start(s, src);
+	}
 	s->watching = true;
 	s->watched = src;
 	s->started = s->stopped = false;
+	if (s->handoff == H_AFTER_STOP || s->handoff == H_AFTER_REPLACE) { /* just after */
+		emit_stop(s, src);
+		if (s->handoff == H_AFTER_REPLACE) {
+			emit_start(s, src);
+		}
+	}
+	s->handoff = H_NONE;
 }
 static void s_unwatch(void *c)
 {
@@ -297,6 +383,49 @@ static bool s_started(void *c)
 static bool s_stopped(void *c)
 {
 	return ((struct stub *)c)->stopped;
+}
+
+static void s_first_begin(void *c)
+{
+	struct stub *s = c;
+	++s->first_begins;
+	s->first_watching = true;
+	mfd_tbar_first_watch_reset(&s->fw);
+	if (s->first_watch_fails) {
+		mfd_tbar_first_watch_uncertain(&s->fw);
+	}
+}
+static void s_first_end(void *c)
+{
+	struct stub *s = c;
+	++s->first_ends;
+	s->first_watching = false;
+}
+/* another thread puts a new, running transition on output 0 */
+static void other_thread_replaces(struct stub *s)
+{
+	s->out_src = &SRC_C;
+	s->active = true;
+	s->cursor = 0.5f;
+	emit_start(s, &SRC_C);
+}
+static bool s_first_no_start(void *c)
+{
+	struct stub *s = c;
+	const bool none = s->first_watching && mfd_tbar_first_watch_no_start(&s->fw);
+	if (++s->no_start_calls == s->start_after_no_start) {
+		other_thread_replaces(s);
+	}
+	return none;
+}
+static bool s_first_one_start(void *c, const void *src)
+{
+	struct stub *s = c;
+	const bool one = s->first_watching && mfd_tbar_first_watch_one_start(&s->fw, src);
+	if (++s->one_start_calls == s->replace_after_one_start) {
+		other_thread_replaces(s);
+	}
+	return one;
 }
 
 /* Studio Mode on, output 0 holds the idle selected transition, the slider at rest */
@@ -321,7 +450,7 @@ static void reset(void)
 	g.host.slider_max = s_max;
 	g.host.slider_signals_blocked = s_blocked;
 	g.host.slider_write = s_write;
-	g.host.set_tbar_position = s_set_pos;
+	g.host.set_transition_time = s_set_time;
 	g.host.release_tbar = s_release;
 	g.host.midi_throw_active = s_midi_throw;
 	g.host.midi_parked = s_midi_parked;
@@ -330,6 +459,10 @@ static void reset(void)
 	g.host.unwatch = s_unwatch;
 	g.host.watch_started = s_started;
 	g.host.watch_stopped = s_stopped;
+	g.host.first_watch_begin = s_first_begin;
+	g.host.first_watch_end = s_first_end;
+	g.host.first_watch_one_start = s_first_one_start;
+	g.host.first_watch_no_start = s_first_no_start;
 }
 
 #define T1 "11111111-1111-4111-8111-111111111111"
@@ -479,7 +612,7 @@ static int test_not_started_undone(void)
 	return 0;
 }
 
-/* M17: output 0 changed during the write (a scene's own transition) -> obs_frontend_set_tbar_position(to) once */
+/* M17: output 0 changed during the write (a scene's own transition) -> the corrective position once, on that transition */
 static int test_swapped_transition(void)
 {
 	reset();
@@ -523,7 +656,7 @@ static int run_case(int which, int at, enum listener_kind k, int *calls_after)
 		g.obs_starts = false;
 		a = do_move(T1, 0, 100);
 		break;
-	case 1: /* first move with a swapped transition: write, set_tbar_position */
+	case 1: /* first move with a swapped transition: write, corrective position */
 		g.swap_on_start = true;
 		a = do_move(T1, 0, 100);
 		break;
@@ -862,7 +995,7 @@ static int test_swap_then_stop_or_replace(void)
 		reset();
 		g.swap_on_start = true;
 		g.listener = kinds[i];
-		g.listener_at = 2; /* inside obs_frontend_set_tbar_position */
+		g.listener_at = 2; /* during the corrective position (another thread) */
 		struct mfd_tbar_answer a = do_move(T1, 0, 300);
 		REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 1);
 	}
@@ -1050,6 +1183,146 @@ static int test_obs_own_slider_changes(void)
 	return 0;
 }
 
+/* Codex final #1: a listener inside the first write replaces the transition on the same source (a stop, then a start
+ * again), or starts another: the record cannot tell that throw from the write's own, so none opens */
+static int test_first_write_replaced(void)
+{
+	/* the plain first move: one start heard, the watch ended */
+	reset();
+	REQUIRE(open_throw() == 0);
+	REQUIRE(g.first_begins == 1 && g.first_ends == 1 && !g.first_watching);
+	/* a move from above 0 does not use it */
+	REQUIRE(do_move(T1, 300, 500).status == MFD_TBAR_OK && g.first_begins == 1);
+
+	const enum listener_kind kinds[] = {L_REPLACE, L_START_OTHER, L_STOP_ONLY};
+	for (size_t i = 0; i < 3U; ++i) {
+		reset();
+		g.listener = kinds[i];
+		g.listener_at = 1; /* inside setValue, after OBS's TBarChanged started the transition */
+		struct mfd_tbar_answer a = do_move(T1, 0, 300);
+		REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && a.throw_name[0] == '\0');
+		REQUIRE(g.release_calls == 0 && g.first_ends == 1 && !g.first_watching);
+		/* the name was never open: no later request can act on the replacement under it */
+		REQUIRE(do_release(T1, 300, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.release_calls == 0);
+	}
+
+	/* a scene's own transition swapped in, then replaced inside the corrective position */
+	reset();
+	g.swap_on_start = true;
+	g.listener = L_REPLACE;
+	g.listener_at = 2;
+	struct mfd_tbar_answer a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 1 && g.first_ends == 1);
+
+	/* Codex final r1: a stop and a start on another thread while the record's watch is being connected, before
+	 * or after it connects, are heard by one watch or the other (they overlap); a stop alone just after, too */
+	for (int k = H_BEFORE; k <= H_AFTER_REPLACE; ++k) {
+		reset();
+		g.handoff = k;
+		a = do_move(T1, 0, 300);
+		REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && !g.watching && g.first_ends == 1);
+		REQUIRE(do_release(T1, 300, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.release_calls == 0);
+	}
+
+	/* agy final r1 #3: the transition the write started is stopped at once by a listener (not active afterwards):
+	 * not "did not start", and no undo through OBS's release */
+	reset();
+	g.listener = L_START_STOP;
+	g.listener_at = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.release_calls == 0 && g.blocked_writes == 0);
+	/* OBS really did not start: the undo still runs */
+	reset();
+	g.obs_starts = false;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_NO_START && g.release_calls == 1);
+	/* ...but not when the transitions could not all be watched */
+	reset();
+	g.obs_starts = false;
+	g.first_watch_fails = true;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
+
+	/* Codex final r2 #3: the write's transition replaced by one on another source: refused before the corrective
+	 * position is written to it */
+	reset();
+	g.listener = L_SWAP_START;
+	g.listener_at = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 0 && g.release_calls == 0);
+
+	/* Codex final r2 #4: OBS did not start, but a start comes from another thread after that check: during the
+	 * undo's write (OBS's cancel is not called), or during the cancel (not reported as "did not start") */
+	reset();
+	g.obs_starts = false;
+	g.start_during_undo = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.blocked_writes == 1 && g.release_calls == 0);
+	reset();
+	g.obs_starts = false;
+	g.start_during_undo = 2;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 1);
+
+	/* Codex final r3 #5: another thread replaces the swapped transition right after the check: the corrective
+	 * position goes to the transition checked (the replacement is untouched), and the move is unconfirmed */
+	reset();
+	g.swap_on_start = true;
+	g.replace_after_one_start = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 1);
+	REQUIRE(g.set_time_on == &SRC_B && g.out_src == &SRC_C && g.cursor == 0.5f);
+	/* the plain swapped move: the corrective position goes to the swapped transition */
+	reset();
+	g.swap_on_start = true;
+	REQUIRE(do_move(T1, 0, 300).status == MFD_TBAR_OK && g.set_time_on == &SRC_B);
+
+	/* Codex final r3 #4: another thread puts a running transition on output 0 right after the last watch check
+	 * before OBS's cancel: the cancel is not called (the T-bar is left to the operator) */
+	reset();
+	g.obs_starts = false;
+	g.start_after_no_start = 2; /* 1: "did OBS start?", 2: just before the cancel */
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0 && g.out_src == &SRC_C && g.active);
+
+	/* the transitions could not all be watched: nothing to confirm with */
+	reset();
+	g.first_watch_fails = true;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.first_ends == 1);
+	return 0;
+}
+
+/* The first watch's rule by itself */
+static int test_first_watch_rule(void)
+{
+	struct mfd_tbar_first_watch w;
+	mfd_tbar_first_watch_reset(&w);
+	REQUIRE(!mfd_tbar_first_watch_one_start(&w, &SRC_A)); /* nothing heard */
+	mfd_tbar_first_watch_on_stop(&w, &SRC_A);             /* an earlier transition's end */
+	mfd_tbar_first_watch_on_start(&w, &SRC_A);
+	REQUIRE(mfd_tbar_first_watch_one_start(&w, &SRC_A));
+	REQUIRE(!mfd_tbar_first_watch_one_start(&w, &SRC_B)); /* started elsewhere */
+	REQUIRE(!mfd_tbar_first_watch_one_start(&w, NULL));
+	mfd_tbar_first_watch_on_stop(&w, &SRC_B); /* a stop on another transition */
+	REQUIRE(mfd_tbar_first_watch_one_start(&w, &SRC_A));
+	mfd_tbar_first_watch_on_stop(&w, &SRC_A); /* stopped after its start */
+	REQUIRE(!mfd_tbar_first_watch_one_start(&w, &SRC_A));
+	mfd_tbar_first_watch_reset(&w);
+	mfd_tbar_first_watch_on_start(&w, &SRC_A);
+	mfd_tbar_first_watch_on_start(&w, &SRC_A); /* started twice */
+	REQUIRE(!mfd_tbar_first_watch_one_start(&w, &SRC_A));
+	for (int i = 0; i < 10; ++i) {
+		mfd_tbar_first_watch_on_start(&w, &SRC_A);
+	}
+	REQUIRE(!mfd_tbar_first_watch_one_start(&w, &SRC_A));
+	mfd_tbar_first_watch_reset(&w);
+	mfd_tbar_first_watch_on_start(&w, &SRC_A);
+	mfd_tbar_first_watch_uncertain(&w);
+	REQUIRE(!mfd_tbar_first_watch_one_start(&w, &SRC_A));
+	return 0;
+}
+
 int main(void)
 {
 	REQUIRE(test_answers_carry_state() == 0);
@@ -1076,6 +1349,8 @@ int main(void)
 	REQUIRE(test_release_blocked_signals() == 0);
 	REQUIRE(test_names_never_free_again() == 0);
 	REQUIRE(test_obs_own_slider_changes() == 0);
+	REQUIRE(test_first_write_replaced() == 0);
+	REQUIRE(test_first_watch_rule() == 0);
 	mfd_tbar_record_free(&g.rec);
 	printf("test-tbar-work: PASS\n");
 	return 0;

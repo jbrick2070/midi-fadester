@@ -50,6 +50,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <functional>
+#include <mutex>
 #include <thread>
 #include <utility>
 #include <vector>
@@ -254,9 +255,16 @@ static void host_slider_write(void *, int value, bool block_signals)
 	}
 }
 
-static void host_set_tbar_position(void *, int value)
+static void host_set_transition_time(void *, const void *source, int value)
 {
-	obs_frontend_set_tbar_position(value);
+	/* held in g_job_refs since this job read it from output 0 */
+	obs_source_t *tr = const_cast<obs_source_t *>(static_cast<const obs_source_t *>(source));
+	if (!tr || obs_source_get_type(tr) != OBS_SOURCE_TYPE_TRANSITION) {
+		return;
+	}
+	/* as OBS's TBarChanged (frontend/widgets/OBSBasic_Transitions.cpp:822-823) */
+	const float t = std::clamp(static_cast<float>(value) / 1024.0f, 0.01f, 0.99f);
+	obs_transition_set_manual_time(tr, t);
 }
 
 static void host_release_tbar(void *)
@@ -320,6 +328,108 @@ static void host_watch(void *ctx, const void *source)
 	g_watch_source = src;
 }
 
+/* The first write's watch (core/tbar-work.h): output 0's transition and every one in OBS's list (a scene's own
+ * transition and the Fade OBS falls back on come from that list), each held while watched. Stops come from OBS's video
+ * and audio side, so what was heard is kept under a lock. */
+static std::mutex g_first_watch_mutex;
+static mfd_tbar_first_watch g_first_watch;
+static std::vector<obs_source_t *> g_first_watch_sources;
+
+static void on_first_watch_start(void *data, calldata_t *cd)
+{
+	UNUSED_PARAMETER(data);
+	const void *src = calldata_ptr(cd, "source");
+	std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+	mfd_tbar_first_watch_on_start(&g_first_watch, src);
+}
+
+static void on_first_watch_stop(void *data, calldata_t *cd)
+{
+	UNUSED_PARAMETER(data);
+	const void *src = calldata_ptr(cd, "source");
+	std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+	mfd_tbar_first_watch_on_stop(&g_first_watch, src);
+}
+
+static void host_first_watch_end(void *)
+{
+	/* taken out first: nothing that runs while a source is released can see (or release) it again */
+	std::vector<obs_source_t *> sources;
+	sources.swap(g_first_watch_sources);
+	for (obs_source_t *src : sources) {
+		signal_handler_t *sh = obs_source_get_signal_handler(src);
+		if (sh) {
+			signal_handler_disconnect(sh, "transition_start", on_first_watch_start, nullptr);
+			signal_handler_disconnect(sh, "transition_stop", on_first_watch_stop, nullptr);
+			signal_handler_disconnect(sh, "transition_video_stop", on_first_watch_stop, nullptr);
+		}
+		obs_source_release(src);
+	}
+}
+
+static void first_watch_add(obs_source_t *src)
+{
+	if (!src ||
+	    std::find(g_first_watch_sources.begin(), g_first_watch_sources.end(), src) != g_first_watch_sources.end()) {
+		return;
+	}
+	signal_handler_t *sh = obs_source_get_signal_handler(src);
+	if (!sh) {
+		std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+		mfd_tbar_first_watch_uncertain(&g_first_watch);
+		return;
+	}
+	obs_source_t *held = obs_source_get_ref(src);
+	if (!held) {
+		std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+		mfd_tbar_first_watch_uncertain(&g_first_watch);
+		return;
+	}
+	signal_handler_connect(sh, "transition_start", on_first_watch_start, nullptr);
+	signal_handler_connect(sh, "transition_stop", on_first_watch_stop, nullptr);
+	signal_handler_connect(sh, "transition_video_stop", on_first_watch_stop, nullptr);
+	g_first_watch_sources.push_back(held);
+}
+
+static void host_first_watch_begin(void *ctx)
+{
+	host_first_watch_end(ctx);
+	{
+		std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+		mfd_tbar_first_watch_reset(&g_first_watch);
+	}
+	obs_source_t *out0 = obs_get_output_source(0);
+	first_watch_add(out0);
+	obs_source_release(out0);
+	obs_frontend_source_list list = {};
+	obs_frontend_get_transitions(&list);
+	for (size_t i = 0; i < list.sources.num; ++i) {
+		first_watch_add(list.sources.array[i]);
+	}
+	obs_frontend_source_list_free(&list);
+	if (g_first_watch_sources.empty()) {
+		std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+		mfd_tbar_first_watch_uncertain(&g_first_watch);
+	}
+}
+
+static bool host_first_watch_one_start(void *, const void *source)
+{
+	/* a transition the watch did not hold could have started unheard */
+	if (std::find(g_first_watch_sources.begin(), g_first_watch_sources.end(), source) ==
+	    g_first_watch_sources.end()) {
+		return false;
+	}
+	std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+	return mfd_tbar_first_watch_one_start(&g_first_watch, source);
+}
+
+static bool host_first_watch_no_start(void *)
+{
+	std::lock_guard<std::mutex> lock(g_first_watch_mutex);
+	return mfd_tbar_first_watch_no_start(&g_first_watch);
+}
+
 static bool host_watch_started(void *)
 {
 	return g_watch_started.load(std::memory_order_acquire);
@@ -343,7 +453,7 @@ static const mfd_tbar_host *tbar_host(void)
 		host_slider_max,
 		host_slider_signals_blocked,
 		host_slider_write,
-		host_set_tbar_position,
+		host_set_transition_time,
 		host_release_tbar,
 		host_midi_throw_active,
 		host_midi_parked,
@@ -352,6 +462,10 @@ static const mfd_tbar_host *tbar_host(void)
 		host_unwatch,
 		host_watch_started,
 		host_watch_stopped,
+		host_first_watch_begin,
+		host_first_watch_end,
+		host_first_watch_one_start,
+		host_first_watch_no_start,
 	};
 	return &host;
 }
@@ -3442,6 +3556,7 @@ void mfd_tbar_shutdown(void)
 	mfd_vendor_set_tbar_ops(nullptr);
 	mfd_tbar_record_end(&g_tbar_record, tbar_host());
 	host_unwatch(nullptr);
+	host_first_watch_end(nullptr);
 	g_job_refs.release_since(0);
 	mfd_tbar_record_free(&g_tbar_record);
 	QObject::disconnect(g_record_value_conn);

@@ -61,6 +61,9 @@
 #define S_FADER_GROUP "vs_shader_fader_group"
 #define S_FLASH_LIMIT_STATUS "vs_flash_limit_status"
 #define S_CUSTOM_FLASH_NOTICE "vs_custom_shader_flash_notice"
+/* The last compiled shader's image inputs, saved with the filter so that Missing Files can name their files while the
+ * shader itself is missing too (an array of {"name": ...}) */
+#define S_IMAGE_INPUTS "vs_image_inputs"
 
 #define PRESET_CUSTOM_FILE "__custom_file__"
 #define PRESET_CUSTOM_TEXT "__custom_text__"
@@ -136,6 +139,8 @@ struct vs_shader_filter {
 	 * the graphics thread takes that mutex inside the graphics lock (D-01). */
 	char texture_names[VS_SHADER_MAX_UNIFORMS][64];
 	size_t texture_name_count;
+	/* texture_names come from a shader that was read and parsed (else S_IMAGE_INPUTS in the settings stands in) */
+	bool texture_names_known;
 	/* The image inputs' setting names handed to OBS's Missing Files dialog, which may call back long after the shader
 	 * changed: copies that live as long as the filter. Under save_mutex (UI thread in practice). */
 	DARRAY(char *) missing_keys;
@@ -313,6 +318,7 @@ static void destroy_shader_effect_locked(struct vs_shader_filter *sf)
 	pthread_mutex_lock(&sf->save_mutex);
 	sf->save_slot_count = 0;
 	sf->texture_name_count = 0;
+	sf->texture_names_known = false;
 	pthread_mutex_unlock(&sf->save_mutex);
 	/* The effect is really freed now (it is not cached, D-03): no handle into it may survive. */
 	sf->p_image = NULL;
@@ -600,6 +606,12 @@ static void compile_shader(struct vs_shader_filter *sf, obs_data_t *settings)
 		if (file_path[0] == '\0') {
 			obs_enter_graphics();
 			destroy_shader_effect_locked(sf);
+			/* no shader file at all (the path cleared): it has no image inputs, so none is reported as
+			 * missing and saving clears the saved list */
+			pthread_mutex_lock(&sf->save_mutex);
+			sf->texture_name_count = 0;
+			sf->texture_names_known = true;
+			pthread_mutex_unlock(&sf->save_mutex);
 			sf->uses_feedback = false;
 			sf->feedback_seeded = false;
 			snprintf(sf->compile_error, sizeof(sf->compile_error), "%s",
@@ -787,6 +799,9 @@ static void compile_shader(struct vs_shader_filter *sf, obs_data_t *settings)
 	const bool ok = (sf->effect != NULL);
 	const size_t compiled_params = sf->parsed.param_count;
 	publish_save_slots_locked(sf);
+	pthread_mutex_lock(&sf->save_mutex);
+	sf->texture_names_known = true; /* parsed, compiled or not: its image inputs are known */
+	pthread_mutex_unlock(&sf->save_mutex);
 	obs_leave_graphics();
 
 	if (!ok) {
@@ -1032,11 +1047,31 @@ static void shader_filter_save(void *data, obs_data_t *settings)
 	 * No graphics lock here: Copy and Paste Filters call save while libobs holds the source's filter lock, and the
 	 * render thread takes the graphics lock first and the filter lock second, so the two threads froze each other
 	 * (D-01). save_slots is the copy the graphics-side code publishes. */
+	char names[VS_SHADER_MAX_UNIFORMS][sizeof(sf->texture_names[0])];
+	size_t name_count = 0u;
+	bool names_known = false;
 	pthread_mutex_lock(&sf->save_mutex);
 	for (size_t i = 0; i < sf->save_slot_count; i++) {
 		obs_data_set_double(settings, sf->save_slots[i].name, sf->save_slots[i].saved_value);
 	}
+	names_known = sf->texture_names_known;
+	name_count = sf->texture_name_count;
+	memcpy(names, sf->texture_names, name_count * sizeof(names[0]));
 	pthread_mutex_unlock(&sf->save_mutex);
+
+	/* The image inputs, for Missing Files when the collection is opened where the shader is missing too. Kept as
+	 * they were while no shader could be read (the saved list is all there is then). */
+	if (names_known) {
+		obs_data_array_t *inputs = obs_data_array_create();
+		for (size_t i = 0; i < name_count; i++) {
+			obs_data_t *item = obs_data_create();
+			obs_data_set_string(item, "name", names[i]);
+			obs_data_array_push_back(inputs, item);
+			obs_data_release(item);
+		}
+		obs_data_set_array(settings, S_IMAGE_INPUTS, inputs);
+		obs_data_array_release(inputs);
+	}
 }
 
 static void *shader_filter_create(obs_data_t *settings, obs_source_t *source)
@@ -2405,6 +2440,38 @@ static char *shader_missing_key(struct vs_shader_filter *sf, const char *name)
 	return key;
 }
 
+/* A collection saved before the image inputs were saved with the filter (before 1.6.0) has no list: while no shader can
+ * be read, every text setting that names a file of a type the image inputs take (Properties' own filter) stands in for
+ * one, so a missing image is never left out of the dialog. */
+static bool shader_path_is_image(const char *path)
+{
+	static const char *const k_ext[] = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tga", ".webp"};
+	const char *dot = path ? strrchr(path, '.') : NULL;
+	if (!dot)
+		return false;
+	for (size_t i = 0; i < sizeof(k_ext) / sizeof(k_ext[0]); i++) {
+		if (astrcmpi(dot, k_ext[i]) == 0)
+			return true;
+	}
+	return false;
+}
+
+static size_t shader_image_settings_by_extension(obs_data_t *settings, char names[][64], size_t count)
+{
+	obs_data_item_t *item = obs_data_first(settings);
+	for (; item && count < VS_SHADER_MAX_UNIFORMS; obs_data_item_next(&item)) {
+		const char *key = obs_data_item_get_name(item);
+		/* the filter's own settings are never image inputs (an audio source named "intro.gif" in
+		 * tap_source_name, for one) */
+		if (obs_data_item_gettype(item) != OBS_DATA_STRING || !key || key[0] == '\0' || strlen(key) >= 64 ||
+		    vs_shader_is_host_property_name(key) || !shader_path_is_image(obs_data_item_get_string(item)))
+			continue;
+		snprintf(names[count++], 64, "%s", key);
+	}
+	obs_data_item_release(&item); /* the loop may stop part-way */
+	return count;
+}
+
 static obs_missing_files_t *shader_filter_missing_files(void *data)
 {
 	struct vs_shader_filter *sf = (struct vs_shader_filter *)data;
@@ -2424,10 +2491,29 @@ static obs_missing_files_t *shader_filter_missing_files(void *data)
 	 * lock (OBS asks with the parent's filter mutex held, see texture_names) */
 	char names[VS_SHADER_MAX_UNIFORMS][sizeof(sf->texture_names[0])];
 	size_t count = 0u;
+	bool known = false;
 	pthread_mutex_lock(&sf->save_mutex);
+	known = sf->texture_names_known;
 	count = sf->texture_name_count;
 	memcpy(names, sf->texture_names, count * sizeof(names[0]));
 	pthread_mutex_unlock(&sf->save_mutex);
+	if (!known) {
+		/* no shader could be read (it may be missing as well): the image inputs saved with the filter */
+		count = 0u;
+		obs_data_array_t *inputs = obs_data_get_array(settings, S_IMAGE_INPUTS);
+		const size_t n = obs_data_array_count(inputs);
+		for (size_t i = 0; i < n && count < VS_SHADER_MAX_UNIFORMS; i++) {
+			obs_data_t *item = obs_data_array_item(inputs, i);
+			const char *name = obs_data_get_string(item, "name");
+			if (name && name[0] != '\0' && strlen(name) < sizeof(names[0]) &&
+			    !vs_shader_is_host_property_name(name))
+				snprintf(names[count++], sizeof(names[0]), "%s", name);
+			obs_data_release(item);
+		}
+		obs_data_array_release(inputs);
+		if (!obs_data_has_user_value(settings, S_IMAGE_INPUTS))
+			count = shader_image_settings_by_extension(settings, names, count);
+	}
 	for (size_t i = 0; i < count; i++) {
 		path = obs_data_get_string(settings, names[i]);
 		if (shader_path_missing(path))

@@ -16,8 +16,8 @@ extern "C" {
  * OBS hotkeys for the Fadester Desk's whole-scene actions (1.6.0), in Settings > Hotkeys: Fade Preview to Program,
  * Blackout, the five scene buttons, the top row's cut and its fades over 32 to 1/2 beats (core/desk-hotkeys.h). Each
  * does what the dock's button does, with or without an APC40. Their keys are saved by OBS in the profile and read back
- * here when the frontend has loaded and when the profile changes, as Visual Sidechain's hotkeys are. UI thread (module
- * load).
+ * here when the frontend has loaded and when the profile changes, as Visual Sidechain's hotkeys are. Registers nothing
+ * when the module cannot be kept loaded (obs/mfd-module-pin.h). UI thread (module load).
  */
 void mfd_hotkeys_register(void);
 
@@ -31,6 +31,8 @@ void mfd_hotkeys_shutdown(void);
 void mfd_hotkeys_open_for_test(void);
 bool mfd_hotkeys_run_for_test(int action);
 void mfd_hotkeys_frontend_event_for_test(int event);
+/* Whether mfd_hotkeys_register registered them (it does not when the module pin fails). */
+bool mfd_hotkeys_registered_for_test(void);
 #endif
 
 #ifdef __cplusplus

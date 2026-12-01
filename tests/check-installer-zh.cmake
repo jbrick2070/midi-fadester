@@ -3,13 +3,14 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 #
 # The installer's own language files and texts. Inno Setup ships no Chinese language file: zh-CN-pages.isl and
-# zh-TW-pages.isl stand in for it on top of English (the other eleven languages use Inno Setup's own files, which have
-# every message), and ko-options.isl names Korean for an Inno Setup without Korean.isl. This fails when
+# zh-TW-pages.isl stand in for it on top of English, and ko-pages.isl does the same for an Inno Setup without
+# Korean.isl (the other ten languages use Inno Setup's own files, which have every message). This fails when
 #  - one of those three files lacks the UTF-8 byte order mark (without it Inno Setup reads it in the old Chinese or
 #    Korean code page and shows garbled text, and still compiles);
-#  - a message the installer can show is missing from either Chinese file or has no Chinese in it: every msgXxx its
-#    script names, the window's title, buttons and exit question, and the messages of the pages and boxes it shows
-#    (Ready, Preparing, Installing, Finished with its restart question, the uninstaller, Retry and file errors);
+#  - a message the installer can show is missing from one of the three files or is not in its language (no Chinese
+#    character, no Hangul): every msgXxx its script names, the window's title, buttons and exit question, and the
+#    messages of the pages and boxes it shows (Ready, Preparing, Installing, Finished with its restart question, the
+#    uninstaller, Retry and file errors);
 #  - one of the script's own [CustomMessages] is missing in one of its 13 languages.
 # The same idea as streamdeck-fadester's suite-setup test. Run with:
 #   cmake -DSCRIPT=<installer-Windows.iss.in> -DLANG_DIR=<dir> -P check-installer-zh.cmake
@@ -117,15 +118,25 @@ set(
 set(_failures "")
 
 # 1. the byte order mark
-foreach(_file IN ITEMS zh-CN-pages.isl zh-TW-pages.isl ko-options.isl)
+foreach(_file IN ITEMS zh-CN-pages.isl zh-TW-pages.isl ko-pages.isl)
   file(READ "${LANG_DIR}/${_file}" _head LIMIT 3 HEX)
   if(NOT _head STREQUAL "efbbbf")
     list(APPEND _failures "${_file}: does not start with the UTF-8 byte order mark")
   endif()
 endforeach()
 
-# 2. Inno Setup's messages in both Chinese files
+# 2. Inno Setup's messages in the three page files
 file(READ "${SCRIPT}" _script)
+# ...which the script puts on top of English when Inno Setup has no file of its own for the language
+foreach(_entry IN ITEMS "ko|ko-pages.isl" "zhcn|zh-CN-pages.isl" "zhtw|zh-TW-pages.isl")
+  string(REPLACE "|" ";" _parts "${_entry}")
+  list(GET _parts 0 _lang)
+  list(GET _parts 1 _file)
+  string(FIND "${_script}" "Name: \"${_lang}\"; MessagesFile: \"compiler:Default.isl,{#Res}\\lang\\${_file}\"" _wired)
+  if(_wired EQUAL -1)
+    list(APPEND _failures "${SCRIPT}: ${_lang} does not use lang\\${_file} on top of Default.isl")
+  endif()
+endforeach()
 string(REGEX MATCHALL "msg[A-Z][A-Za-z0-9]+" _used "${_script}")
 set(_wanted ${_pages})
 foreach(_m IN LISTS _used)
@@ -134,7 +145,13 @@ foreach(_m IN LISTS _used)
 endforeach()
 list(REMOVE_DUPLICATES _wanted)
 list(LENGTH _wanted _message_count)
-foreach(_code IN ITEMS zh-CN zh-TW)
+# Chinese text: a character in U+4E00..U+9FFF is three UTF-8 bytes starting e4..e9. Korean: a Hangul syllable
+# (U+AC00..U+D7A3) starts ea..ed.
+foreach(_entry IN ITEMS "zh-CN|e[4-9]|Chinese" "zh-TW|e[4-9]|Chinese" "ko|e[a-d]|Korean")
+  string(REPLACE "|" ";" _parts "${_entry}")
+  list(GET _parts 0 _code)
+  list(GET _parts 1 _lead)
+  list(GET _parts 2 _language)
   file(READ "${LANG_DIR}/${_code}-pages.isl" _isl)
   string(REPLACE "\r" "" _isl "${_isl}")
   foreach(_key IN LISTS _wanted)
@@ -142,10 +159,9 @@ foreach(_code IN ITEMS zh-CN zh-TW)
       list(APPEND _failures "${_code}-pages.isl: no ${_key}")
       continue()
     endif()
-    # Chinese text: a character in U+4E00..U+9FFF is three UTF-8 bytes starting e4..e9
     string(HEX "${CMAKE_MATCH_1}" _hex)
-    if(NOT _hex MATCHES "^(..)*e[4-9]")
-      list(APPEND _failures "${_code}-pages.isl: ${_key} has no Chinese text")
+    if(NOT _hex MATCHES "^(..)*${_lead}")
+      list(APPEND _failures "${_code}-pages.isl: ${_key} has no ${_language} text")
     endif()
   endforeach()
 endforeach()
@@ -184,5 +200,5 @@ if(_failures)
 endif()
 message(
   STATUS
-  "Installer languages: 3 files start with the byte order mark; ${_message_count} Inno Setup messages in both Chinese files; ${_custom_count} own messages in all 13 languages"
+  "Installer languages: 3 files start with the byte order mark; ${_message_count} Inno Setup messages in the Chinese and Korean page files; ${_custom_count} own messages in all 13 languages"
 )

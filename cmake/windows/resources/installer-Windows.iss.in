@@ -3,8 +3,8 @@
 #define MyAppVersion "@CMAKE_PROJECT_VERSION@"
 #define MyAppPublisher "@PLUGIN_AUTHOR@"
 #define MyAppURL "@PLUGIN_WEBSITE@"
-; The suite's installer art and its Chinese and Korean page files, copied from streamdeck-fadester installer/art and
-; installer/lang (keep them the same)
+; The suite's installer art and its Chinese page files, copied from streamdeck-fadester installer/art and installer/lang
+; (keep them the same); ko-pages.isl, the Korean pages, is this installer's own
 #define Res "@MFD_INSTALLER_RESOURCES@"
 
 ; Every Fadester installer has the Windows 11 look (WizardStyle=modern dynamic windows11, as Fadester Suite Setup and the
@@ -55,7 +55,8 @@ UsePreviousLanguage=no
 
 [Languages]
 ; The suite's 13 languages, as Fadester Suite Setup lists them. Inno Setup's own pages come from its language files; an
-; Inno Setup without a Chinese (or Korean) file gets the suite's page files on top of English.
+; Inno Setup without a Chinese or Korean file gets the installer's own page files (lang\zh-CN-pages.isl,
+; lang\zh-TW-pages.isl, lang\ko-pages.isl) on top of English.
 Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
@@ -65,7 +66,7 @@ Name: "ja"; MessagesFile: "compiler:Languages\Japanese.isl"
 #if FileExists(CompilerPath + "Languages\Korean.isl")
 Name: "ko"; MessagesFile: "compiler:Languages\Korean.isl"
 #else
-Name: "ko"; MessagesFile: "compiler:Default.isl,{#Res}\lang\ko-options.isl"
+Name: "ko"; MessagesFile: "compiler:Default.isl,{#Res}\lang\ko-pages.isl"
 #endif
 Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
 Name: "ptbr"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
