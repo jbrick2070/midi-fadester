@@ -1,0 +1,157 @@
+/*
+ * Midi Fadester — test-tbar-slider
+ * Copyright (C) 2026 Jeffrey A. Brick
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * Recognising OBS's T-bar slider (T-bar design v7, 3.5; checklist M12), against widgets made the way OBS 33 makes its
+ * own: a SliderIgnoreScroll (Q_OBJECT) and the tBar itself, a SliderIgnoreClick, which adds no Q_OBJECT and so reports
+ * SliderIgnoreScroll (OBS 33: shared/qt/slider-ignorewheel, frontend/widgets/OBSBasic_StudioMode.cpp). The right
+ * widget passes; a subclass with its own Q_OBJECT, a plain QSlider, two matches, a changed range, a vertical or
+ * disabled slider, and one outside the main window are refused; a slider that stops passing is looked up again.
+ */
+
+#include "obs/mfd-tbar-slider.hpp"
+
+#include <QApplication>
+#include <QSlider>
+#include <QVBoxLayout>
+#include <QWidget>
+
+#include <cstdio>
+#include <memory>
+
+#define REQUIRE(cond)                                                                        \
+	do {                                                                                 \
+		if (!(cond)) {                                                               \
+			std::fprintf(stderr, "FAIL %s:%d: %s\n", __FILE__, __LINE__, #cond); \
+			return 1;                                                            \
+		}                                                                            \
+	} while (0)
+
+/* as OBS 33 declares them */
+class SliderIgnoreScroll : public QSlider {
+	Q_OBJECT
+
+public:
+	explicit SliderIgnoreScroll(Qt::Orientation o, QWidget *parent = nullptr) : QSlider(o, parent) {}
+};
+
+class SliderIgnoreClick : public SliderIgnoreScroll {
+public:
+	explicit SliderIgnoreClick(Qt::Orientation o, QWidget *parent = nullptr) : SliderIgnoreScroll(o, parent) {}
+};
+
+/* a look-alike from another plugin, with a Q_OBJECT of its own */
+class OtherTbar : public SliderIgnoreScroll {
+	Q_OBJECT
+
+public:
+	explicit OtherTbar(Qt::Orientation o, QWidget *parent = nullptr) : SliderIgnoreScroll(o, parent) {}
+};
+
+template<class T> static T *make_tbar(QWidget *parent)
+{
+	T *s = new T(Qt::Horizontal);
+	s->setMinimum(0);
+	s->setMaximum(1023);
+	s->setProperty("class", "slider-tbar");
+	parent->layout()->addWidget(s);
+	return s;
+}
+
+static std::unique_ptr<QWidget> make_main()
+{
+	auto w = std::make_unique<QWidget>();
+	new QVBoxLayout(w.get());
+	return w;
+}
+
+int main(int argc, char **argv)
+{
+	QApplication app(argc, argv);
+
+	{ /* OBS's own tBar passes */
+		auto main_win = make_main();
+		QWidget *program_options = new QWidget(main_win.get());
+		new QVBoxLayout(program_options);
+		main_win->layout()->addWidget(program_options);
+		QSlider *other = new QSlider(Qt::Horizontal); /* a volume slider: no class property */
+		program_options->layout()->addWidget(other);
+		SliderIgnoreClick *tbar = make_tbar<SliderIgnoreClick>(program_options);
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
+		REQUIRE(mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(!mfd_tbar_slider_passes(other, main_win.get()));
+
+		/* range changed: refused, and nothing is found */
+		tbar->setMaximum(1000);
+		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		tbar->setMaximum(1023);
+		tbar->setMinimum(1);
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		tbar->setMinimum(0);
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
+
+		/* vertical, disabled (also through a disabled parent) */
+		tbar->setOrientation(Qt::Vertical);
+		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		tbar->setOrientation(Qt::Horizontal);
+		tbar->setEnabled(false);
+		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		tbar->setEnabled(true);
+		program_options->setEnabled(false);
+		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		program_options->setEnabled(true);
+		REQUIRE(mfd_tbar_slider_passes(tbar, main_win.get()));
+
+		/* two matches: neither is used */
+		SliderIgnoreClick *second = make_tbar<SliderIgnoreClick>(main_win.get());
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		REQUIRE(!mfd_tbar_slider_passes(tbar, main_win.get()));
+		delete second;
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
+
+		/* a cached slider that is gone: looked up once more finds the new one */
+		delete tbar;
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		SliderIgnoreClick *again = make_tbar<SliderIgnoreClick>(program_options);
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == again);
+
+		/* a slider outside the main window */
+		auto elsewhere = make_main();
+		SliderIgnoreClick *outside = make_tbar<SliderIgnoreClick>(elsewhere.get());
+		REQUIRE(!mfd_tbar_slider_passes(outside, main_win.get()));
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == again);
+	}
+
+	{ /* the base class itself passes (its meta-class is SliderIgnoreScroll) */
+		auto main_win = make_main();
+		SliderIgnoreScroll *s = make_tbar<SliderIgnoreScroll>(main_win.get());
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == s);
+	}
+
+	{ /* a Q_OBJECT subclass is refused: the meta-class name is compared as text, never inherits() */
+		auto main_win = make_main();
+		OtherTbar *s = make_tbar<OtherTbar>(main_win.get());
+		REQUIRE(s->inherits("SliderIgnoreScroll"));
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		REQUIRE(!mfd_tbar_slider_passes(s, main_win.get()));
+	}
+
+	{ /* a plain QSlider of the right shape is refused: never written by shape alone */
+		auto main_win = make_main();
+		QSlider *s = make_tbar<QSlider>(main_win.get());
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		REQUIRE(!mfd_tbar_slider_passes(s, main_win.get()));
+	}
+
+	{ /* no main window */
+		REQUIRE(mfd_tbar_find_slider(nullptr) == nullptr);
+		REQUIRE(!mfd_tbar_slider_passes(nullptr, nullptr));
+	}
+
+	std::printf("test-tbar-slider: PASS\n");
+	return 0;
+}
+
+#include "test-tbar-slider.moc"

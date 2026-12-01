@@ -30,6 +30,13 @@ static mfd_vendor_event_sink_fn g_event_sink = NULL;
 static void *g_event_sink_user_data = NULL;
 static volatile bool g_vendor_shutting_down = false;
 
+/* The T-bar requests (T-bar design v7). The functions come from obs/mfd-tbar.cpp; the requests are registered, and
+ * presence says "tbar": 1, only when the module is pinned, the functions are there and the instance is set (3.1). The
+ * instance is a UUID made once per OBS run, when the vendor is first registered. */
+static const struct mfd_vendor_tbar_ops *volatile g_tbar_ops = NULL;
+static volatile bool g_tbar_advertised = false;
+static char g_instance[64] = "";
+
 /* Every callback obs-websocket dispatches enters this gate first and leaves it last, after its UTF-8 pass; shutdown
  * closes it and waits for it to empty (see obs/mfd-call-gate.h). */
 static struct mfd_call_gate g_vendor_gate = MFD_CALL_GATE_INIT;
@@ -1928,6 +1935,15 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 			obs_data_set_bool(response_data, "ok", true);
 			obs_data_set_string(response_data, "app", mfd_presence_app_id(req.app));
 			obs_data_set_int(response_data, "ttlMs", req.ttl_ms);
+			/* T-bar design v7, section 2: this plugin's version, the T-bar requests when they are registered,
+			 * and the instance (one per OBS run) */
+			obs_data_set_string(response_data, "version", PLUGIN_VERSION);
+			if (os_atomic_load_bool(&g_tbar_advertised)) {
+				obs_data_set_int(response_data, "tbar", 1);
+			}
+			if (g_instance[0]) {
+				obs_data_set_string(response_data, "instance", g_instance);
+			}
 			return;
 		}
 		unlocked_call_end();
@@ -1944,6 +1960,207 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 	obs_data_set_bool(response_data, "ok", false);
 	set_error_comment(response_data, mfd_presence_error_code(MFD_PRESENCE_ERR_APP),
 			  "Parameter 'app' must be \"streamdeck\", \"opendeck\" or \"companion\".");
+}
+
+/* ---- The T-bar requests (T-bar design v7, section 2) ---- */
+
+void mfd_vendor_set_tbar_ops(const struct mfd_vendor_tbar_ops *ops)
+{
+	g_tbar_ops = ops;
+}
+
+static void read_tbar_number(obs_data_t *request_data, const char *name, struct mfd_tbar_number_in *out)
+{
+	memset(out, 0, sizeof(*out));
+	obs_data_item_t *item = request_data ? obs_data_item_byname(request_data, name) : NULL;
+	if (!item) {
+		return;
+	}
+	out->present = true;
+	out->is_number = obs_data_item_gettype(item) == OBS_DATA_NUMBER;
+	if (out->is_number) {
+		out->is_int = obs_data_item_numtype(item) == OBS_DATA_NUM_INT;
+		if (out->is_int) {
+			out->int_value = obs_data_item_get_int(item);
+		} else {
+			out->double_value = obs_data_item_get_double(item);
+		}
+	}
+	obs_data_item_release(&item);
+}
+
+/* The string is copied into buf (one byte longer than the longest valid name, so a longer one is still seen as too
+ * long), so it outlives the item. */
+static void read_tbar_string(obs_data_t *request_data, const char *name, struct mfd_tbar_string_in *out, char *buf,
+			     size_t buf_size)
+{
+	memset(out, 0, sizeof(*out));
+	buf[0] = '\0';
+	obs_data_item_t *item = request_data ? obs_data_item_byname(request_data, name) : NULL;
+	if (!item) {
+		return;
+	}
+	out->present = true;
+	out->is_string = obs_data_item_gettype(item) == OBS_DATA_STRING;
+	if (out->is_string) {
+		const char *v = obs_data_item_get_string(item);
+		snprintf(buf, buf_size, "%s", v ? v : "");
+		out->value = buf;
+	}
+	obs_data_item_release(&item);
+}
+
+static void write_tbar_answer(obs_data_t *response_data, const struct mfd_tbar_answer *a, const char *param)
+{
+	obs_data_set_bool(response_data, "ok", a->status == MFD_TBAR_OK);
+	obs_data_set_int(response_data, "epoch", (long long)a->epoch);
+	if (a->has_state) {
+		obs_data_set_string(response_data, "throw", a->throw_name);
+		obs_data_set_bool(response_data, "active", a->active);
+		obs_data_set_double(response_data, "cursor", (double)a->cursor);
+	}
+	if (a->has_tick) {
+		obs_data_set_int(response_data, "tick", a->tick);
+	}
+	if (a->status == MFD_TBAR_OK && a->max > 0) {
+		obs_data_set_int(response_data, "max", a->max);
+	}
+	if (a->has_actual) {
+		obs_data_set_int(response_data, "actual", a->actual);
+	}
+	if (a->status != MFD_TBAR_OK) {
+		char sentence[160];
+		if (param && (a->status == MFD_TBAR_MISSING_PARAMETER || a->status == MFD_TBAR_INVALID_PARAMETER)) {
+			snprintf(sentence, sizeof(sentence), "%s Parameter: '%s'.", mfd_tbar_status_sentence(a->status),
+				 param);
+		} else {
+			snprintf(sentence, sizeof(sentence), "%s", mfd_tbar_status_sentence(a->status));
+		}
+		set_error_comment(response_data, mfd_tbar_status_code(a->status), sentence);
+	}
+}
+
+static void handle_tbar(enum mfd_tbar_kind kind, obs_data_t *request_data, obs_data_t *response_data)
+{
+	if (!response_data) {
+		return;
+	}
+	const struct mfd_vendor_tbar_ops *ops = g_tbar_ops;
+	struct mfd_tbar_answer answer;
+	memset(&answer, 0, sizeof(answer));
+	if (!ops || os_atomic_load_bool(&g_vendor_shutting_down)) {
+		answer.status = MFD_TBAR_SHUTTING_DOWN;
+		write_tbar_answer(response_data, &answer, NULL);
+		return;
+	}
+
+	struct mfd_tbar_request_in in;
+	memset(&in, 0, sizeof(in));
+	in.kind = kind;
+	char throw_buf[MFD_TBAR_THROW_BUF + 1];
+	char end_buf[16];
+	obs_data_item_t *fence = request_data ? obs_data_item_byname(request_data, "fence") : NULL;
+	if (fence) {
+		in.fence.present = true;
+		in.fence.is_bool = obs_data_item_gettype(fence) == OBS_DATA_BOOLEAN;
+		in.fence.value = in.fence.is_bool && obs_data_item_get_bool(fence);
+		obs_data_item_release(&fence);
+	}
+	read_tbar_number(request_data, "epoch", &in.epoch);
+	read_tbar_number(request_data, "from", &in.from);
+	read_tbar_number(request_data, "to", &in.to);
+	read_tbar_string(request_data, "throw", &in.throw_name, throw_buf, sizeof(throw_buf));
+	read_tbar_string(request_data, "end", &in.end, end_buf, sizeof(end_buf));
+
+	struct mfd_tbar_request req;
+	const char *param = NULL;
+	const enum mfd_tbar_status st = mfd_tbar_parse_request(&in, &req, &param);
+	if (st != MFD_TBAR_OK) {
+		answer.status = st;
+		answer.epoch = ops->epoch();
+		write_tbar_answer(response_data, &answer, param);
+		return;
+	}
+	switch (kind) {
+	case MFD_TBAR_READ:
+		ops->read(&req, &answer);
+		break;
+	case MFD_TBAR_MOVE:
+		ops->move(&req, &answer);
+		break;
+	default:
+		ops->release(&req, &answer);
+		break;
+	}
+	write_tbar_answer(response_data, &answer, NULL);
+}
+
+/* {"fence": bool (optional)} -> epoch, throw, active, cursor, tick, max */
+void mfd_vendor_handle_tbar_read(obs_data_t *request_data, obs_data_t *response_data, void *priv_data)
+{
+	UNUSED_PARAMETER(priv_data);
+	handle_tbar(MFD_TBAR_READ, request_data, response_data);
+}
+
+/* {"epoch", "throw", "from" 0..1023, "to" 1..1023} -> epoch, throw, active, cursor, tick */
+void mfd_vendor_handle_tbar_move(obs_data_t *request_data, obs_data_t *response_data, void *priv_data)
+{
+	UNUSED_PARAMETER(priv_data);
+	handle_tbar(MFD_TBAR_MOVE, request_data, response_data);
+}
+
+/* {"epoch", "throw", "from" 1..1023, "end": "take" | "cancel"} -> epoch, throw, active, cursor, tick */
+void mfd_vendor_handle_tbar_release(obs_data_t *request_data, obs_data_t *response_data, void *priv_data)
+{
+	UNUSED_PARAMETER(priv_data);
+	handle_tbar(MFD_TBAR_RELEASE, request_data, response_data);
+}
+
+/* A T-bar request that meets the closed gate answers shutting_down itself, with static strings only, so the app knows
+ * nothing was written (T-bar design v7, 3.1). Nothing else is touched. */
+static void tbar_turned_back(obs_data_t *response_data)
+{
+	if (response_data) {
+		obs_data_set_bool(response_data, "ok", false);
+		obs_data_set_string(response_data, "error_code", "shutting_down");
+		obs_data_set_string(response_data, "error", "Midi Fadester is shutting down.");
+		obs_data_set_string(response_data, "comment", "Midi Fadester is shutting down.");
+	}
+}
+
+#define MFD_TBAR_GATED_HANDLER(handler)                                                                  \
+	static void handler##_utf8(obs_data_t *request_data, obs_data_t *response_data, void *priv_data) \
+	{                                                                                                \
+		if (!mfd_call_gate_enter(&g_vendor_gate)) {                                              \
+			tbar_turned_back(response_data);                                                 \
+			return;                                                                          \
+		}                                                                                        \
+		handler(request_data, response_data, priv_data);                                         \
+		mfd_vendor_make_utf8_valid(response_data);                                               \
+		MFD_GATE_PROBE();                                                                        \
+		mfd_call_gate_leave(&g_vendor_gate);                                                     \
+	}
+MFD_TBAR_GATED_HANDLER(mfd_vendor_handle_tbar_read)
+MFD_TBAR_GATED_HANDLER(mfd_vendor_handle_tbar_move)
+MFD_TBAR_GATED_HANDLER(mfd_vendor_handle_tbar_release)
+#undef MFD_TBAR_GATED_HANDLER
+
+static void ensure_instance(void)
+{
+	if (!g_instance[0]) {
+		char *uuid = os_generate_uuid();
+		if (uuid) {
+			snprintf(g_instance, sizeof(g_instance), "%s", uuid);
+			bfree(uuid);
+		}
+	}
+}
+
+/* The pin is a hard condition: a late call must still find this module's code (T-bar design v7, 3.1). */
+static bool tbar_requests_wanted(void)
+{
+	const bool pinned = mfd_pin_module_for_late_callbacks();
+	return pinned && g_tbar_ops != NULL && g_instance[0] != '\0';
 }
 
 /* Every reply leaves through obs-websocket, which writes it in strict UTF-8 mode with nothing to catch its error: each
@@ -1978,6 +2195,31 @@ MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_presence)
 mfd_vendor_request_fn mfd_vendor_presence_callback_for_test(void)
 {
 	return mfd_vendor_handle_presence_utf8;
+}
+
+mfd_vendor_request_fn mfd_vendor_tbar_callback_for_test(const char *request_type)
+{
+	if (!request_type) {
+		return NULL;
+	}
+	if (strcmp(request_type, "tbar_read") == 0) {
+		return mfd_vendor_handle_tbar_read_utf8;
+	}
+	if (strcmp(request_type, "tbar_move") == 0) {
+		return mfd_vendor_handle_tbar_move_utf8;
+	}
+	if (strcmp(request_type, "tbar_release") == 0) {
+		return mfd_vendor_handle_tbar_release_utf8;
+	}
+	return NULL;
+}
+
+bool mfd_vendor_tbar_prepare_for_test(void)
+{
+	ensure_instance();
+	const bool wanted = tbar_requests_wanted();
+	os_atomic_store_bool(&g_tbar_advertised, wanted);
+	return wanted;
 }
 #endif
 
@@ -2026,6 +2268,26 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 	bool r8 = obs_websocket_vendor_register_request(g_vendor, "reset_fx", mfd_vendor_handle_reset_fx_utf8, eng);
 	bool r9 = obs_websocket_vendor_register_request(g_vendor, "fill_from_scene",
 							mfd_vendor_handle_fill_from_scene_utf8, eng);
+	/* The T-bar requests: only with the pin, the functions and the instance; "tbar" only when all three took. All
+	 * of it before "presence" is registered, so the first hello already sees the instance and "tbar". */
+	ensure_instance();
+	bool tbar = false;
+	if (tbar_requests_wanted()) {
+		const bool t1 = obs_websocket_vendor_register_request(g_vendor, "tbar_read",
+								      mfd_vendor_handle_tbar_read_utf8, eng);
+		const bool t2 = obs_websocket_vendor_register_request(g_vendor, "tbar_move",
+								      mfd_vendor_handle_tbar_move_utf8, eng);
+		const bool t3 = obs_websocket_vendor_register_request(g_vendor, "tbar_release",
+								      mfd_vendor_handle_tbar_release_utf8, eng);
+		tbar = t1 && t2 && t3;
+		if (!tbar) {
+			obs_websocket_vendor_unregister_request(g_vendor, "tbar_read");
+			obs_websocket_vendor_unregister_request(g_vendor, "tbar_move");
+			obs_websocket_vendor_unregister_request(g_vendor, "tbar_release");
+		}
+	}
+	os_atomic_store_bool(&g_tbar_advertised, tbar);
+	obs_log(LOG_INFO, "T-bar requests for Fadester's apps: %s", tbar ? "registered" : "not registered");
 	bool r10 = obs_websocket_vendor_register_request(g_vendor, "presence", mfd_vendor_handle_presence_utf8, eng);
 
 	obs_log(LOG_INFO,
@@ -2040,6 +2302,14 @@ void mfd_vendor_api_shutdown(struct mfd_engine *eng)
 	os_atomic_store_bool(&g_vendor_shutting_down, true);
 	mfd_call_gate_close(&g_vendor_gate); /* no websocket call enters after this */
 	os_atomic_store_bool(&g_mix_reply_registered, false);
+	const bool tbar_registered = os_atomic_load_bool(&g_tbar_advertised);
+	os_atomic_store_bool(&g_tbar_advertised, false);
+	/* A T-bar call waiting for OBS's thread (this thread, at unload) is woken now and leaves the gate: shutdown
+	 * never waits for a started job (T-bar design v7, 3.1) */
+	const struct mfd_vendor_tbar_ops *tbar_ops = g_tbar_ops;
+	if (tbar_ops && tbar_ops->close) {
+		tbar_ops->close();
+	}
 	if (g_vendor && obs_get_proc_handler()) {
 		obs_websocket_vendor_unregister_request(g_vendor, "mix_reply");
 		obs_websocket_vendor_unregister_request(g_vendor, "get_state");
@@ -2052,6 +2322,11 @@ void mfd_vendor_api_shutdown(struct mfd_engine *eng)
 		obs_websocket_vendor_unregister_request(g_vendor, "reset_fx");
 		obs_websocket_vendor_unregister_request(g_vendor, "fill_from_scene");
 		obs_websocket_vendor_unregister_request(g_vendor, "presence");
+		if (tbar_registered) {
+			obs_websocket_vendor_unregister_request(g_vendor, "tbar_read");
+			obs_websocket_vendor_unregister_request(g_vendor, "tbar_move");
+			obs_websocket_vendor_unregister_request(g_vendor, "tbar_release");
+		}
 	}
 	if (!eng) {
 		eng = mfd_engine_get();

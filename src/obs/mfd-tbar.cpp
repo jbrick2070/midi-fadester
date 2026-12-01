@@ -10,7 +10,11 @@
 #include "obs/mfd-vendor-api.h"
 #include "midi/winmm-device.h"
 #include "core/tbar-logic.h"
+#include "core/tbar-work.h"
 #include "core/mixer-math.h"
+#include "obs/mfd-tbar-jobs.hpp"
+#include "obs/mfd-tbar-refs.hpp"
+#include "obs/mfd-tbar-slider.hpp"
 
 #include <obs-module.h>
 #include <obs-frontend-api.h>
@@ -45,7 +49,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
 #include <thread>
+#include <utility>
+#include <vector>
 
 static QPointer<QWidget> g_main_win;
 static QPointer<QSlider> g_tbar_slider;
@@ -85,6 +92,299 @@ struct mfd_deferred_tbar_cmd {
 
 static mfd_deferred_tbar_cmd g_pending_deferred_tbar = {false, 0, false, false, 0ULL};
 
+/*
+ * ---- The T-bar requests for Fadester's apps (T-bar design v7) ----
+ * obs-websocket calls tbar_read, tbar_move and tbar_release on its own thread (obs/mfd-vendor-api.c, through
+ * g_tbar_ops below). The door (obs/mfd-tbar-jobs.hpp) posts each one as a job to g_tbar_receiver, a QObject the plugin
+ * owns, so it runs on OBS's thread; the work itself is core/tbar-work.c, which touches OBS only through tbar_host().
+ * Everything below but the door's own calls runs on OBS's thread, and reads g_main_win only there.
+ */
+static mfd::TbarDesk g_tbar_desk;
+static QObject *g_tbar_receiver = nullptr; /* made in mfd_tbar_init, deleted in mfd_tbar_shutdown */
+static mfd_tbar_record g_tbar_record;
+static QPointer<QSlider> g_job_slider;    /* the slider this request found, written only while it still passes */
+static QPointer<QSlider> g_record_slider; /* the slider whose signals end the record */
+static QMetaObject::Connection g_record_value_conn;
+static QMetaObject::Connection g_record_release_conn;
+static obs_source_t *g_watch_source = nullptr;   /* the record's transition, held while it is watched */
+static std::atomic<bool> g_watch_started{false}; /* transition_start on the record's transition */
+static std::atomic<bool> g_watch_stopped{false}; /* transition_stop on it */
+/* Output 0 as each read in a job (or an event) found it, held until that job or event is over, so the identities the
+ * work compares stay alive and cannot be reused by another source meanwhile. Scoped by marks (obs/mfd-tbar-refs.hpp):
+ * an event handled inside a job releases only its own. */
+static void release_source_ref(void *src)
+{
+	obs_source_release(static_cast<obs_source_t *>(src));
+}
+static mfd::RefStack g_job_refs(release_source_ref);
+
+static const mfd_tbar_host *tbar_host(void);
+
+static QWidget *tbar_main_window(void)
+{
+	if (!g_main_win) {
+		g_main_win = static_cast<QWidget *>(obs_frontend_get_main_window());
+	}
+	return g_main_win.data();
+}
+
+/* The record ends when the slider changes outside the job's own write, and when a hand lets go of it (3.3). */
+static void connect_record_signals(QSlider *slider)
+{
+	if (!slider || !g_tbar_receiver || g_record_slider == slider) {
+		return;
+	}
+	QObject::disconnect(g_record_value_conn);
+	QObject::disconnect(g_record_release_conn);
+	g_record_slider = slider;
+	/* Direct: the record must hear a change while it happens, also one made from inside the job's own write. The
+	 * receiver lives on OBS's thread, as the slider does. */
+	Q_ASSERT(g_tbar_receiver->thread() == slider->thread());
+	g_record_value_conn = QObject::connect(
+		slider, &QSlider::valueChanged, g_tbar_receiver,
+		[](int value) { mfd_tbar_record_on_value_changed(&g_tbar_record, tbar_host(), value); },
+		Qt::DirectConnection);
+	g_record_release_conn = QObject::connect(
+		slider, &QSlider::sliderReleased, g_tbar_receiver,
+		[]() { mfd_tbar_record_on_slider_released(&g_tbar_record, tbar_host()); }, Qt::DirectConnection);
+}
+
+/* The one T-bar slider of 3.5, for the requests and the MIDI path alike */
+static QSlider *locate_slider_tbar_on_ui_thread(void)
+{
+	QWidget *main_win = tbar_main_window();
+	QSlider *slider = main_win ? mfd_tbar_find_slider(main_win) : nullptr;
+	connect_record_signals(slider);
+	return slider;
+}
+
+/* Any thread (OBS stops a transition from its video or audio side): only a flag; the record ends at its next use, on
+ * OBS's thread (core/tbar-work.c decides how a stop counts) */
+static void on_watched_transition_start(void *data, calldata_t *cd)
+{
+	UNUSED_PARAMETER(data);
+	UNUSED_PARAMETER(cd);
+	g_watch_started.store(true, std::memory_order_release);
+}
+
+static void on_watched_transition_stop(void *data, calldata_t *cd)
+{
+	UNUSED_PARAMETER(data);
+	UNUSED_PARAMETER(cd);
+	g_watch_stopped.store(true, std::memory_order_release);
+}
+
+static bool host_closed(void *)
+{
+	return g_tbar_desk.closed();
+}
+
+static bool host_studio_mode(void *)
+{
+	return obs_frontend_preview_program_mode_active();
+}
+
+static void host_output0(void *, mfd_tbar_out0 *out)
+{
+	std::memset(out, 0, sizeof(*out));
+	obs_source_t *tr = obs_get_output_source(0);
+	if (!tr) {
+		return;
+	}
+	out->present = true;
+	out->source = tr; /* held in g_job_refs until the job or event is over */
+	out->is_transition = obs_source_get_type(tr) == OBS_SOURCE_TYPE_TRANSITION;
+	if (out->is_transition) {
+		out->active = obs_transition_is_active(tr);
+		out->cursor = obs_transition_get_time(tr);
+	}
+	g_job_refs.push(tr);
+}
+
+static bool host_slider_find(void *)
+{
+	QWidget *main_win = tbar_main_window();
+	if (!g_tbar_slider.isNull() && mfd_tbar_slider_passes(g_tbar_slider.data(), main_win)) {
+		connect_record_signals(g_tbar_slider.data());
+	} else {
+		/* a cached slider that fails is looked up once more */
+		g_tbar_slider = locate_slider_tbar_on_ui_thread();
+		g_slider_tbar_found.store(!g_tbar_slider.isNull(), std::memory_order_relaxed);
+	}
+	g_job_slider = g_tbar_slider.data();
+	return !g_job_slider.isNull();
+}
+
+static bool host_slider_still_ok(void *)
+{
+	return !g_job_slider.isNull() && g_job_slider.data() == g_tbar_slider.data() &&
+	       mfd_tbar_slider_passes(g_job_slider.data(), g_main_win.data());
+}
+
+static int host_slider_value(void *)
+{
+	return g_job_slider.isNull() ? -1 : g_job_slider->value();
+}
+
+static int host_slider_max(void *)
+{
+	return g_job_slider.isNull() ? 0 : g_job_slider->maximum();
+}
+
+static bool host_slider_signals_blocked(void *)
+{
+	return g_job_slider.isNull() || g_job_slider->signalsBlocked();
+}
+
+static void host_slider_write(void *, int value, bool block_signals)
+{
+	QSlider *slider = g_job_slider.data();
+	if (!slider) {
+		return;
+	}
+	if (!block_signals) {
+		slider->setValue(value); /* as a hand would: OBS's TBarChanged hears it */
+		return;
+	}
+	QPointer<QSlider> guard(slider);
+	const bool was_blocked = slider->blockSignals(true);
+	slider->setValue(value);
+	if (guard) {
+		guard->blockSignals(was_blocked);
+	}
+}
+
+static void host_set_tbar_position(void *, int value)
+{
+	obs_frontend_set_tbar_position(value);
+}
+
+static void host_release_tbar(void *)
+{
+	obs_frontend_release_tbar();
+}
+
+static bool host_midi_throw_active(void *)
+{
+	return g_tbar_ui_throw_active || g_tbar_awaiting_transition_stop;
+}
+
+static bool host_midi_parked(void *)
+{
+	return g_pending_deferred_tbar.active;
+}
+
+static bool host_preview_is_program(void *)
+{
+	obs_source_t *preview = obs_frontend_get_current_preview_scene();
+	obs_source_t *program = obs_frontend_get_current_scene();
+	const bool same = preview && program && preview == program;
+	obs_source_release(preview);
+	obs_source_release(program);
+	return same;
+}
+
+static void host_unwatch(void *)
+{
+	if (!g_watch_source) {
+		return;
+	}
+	signal_handler_t *sh = obs_source_get_signal_handler(g_watch_source);
+	if (sh) {
+		signal_handler_disconnect(sh, "transition_start", on_watched_transition_start, nullptr);
+		signal_handler_disconnect(sh, "transition_stop", on_watched_transition_stop, nullptr);
+		signal_handler_disconnect(sh, "transition_video_stop", on_watched_transition_stop, nullptr);
+	}
+	obs_source_release(g_watch_source);
+	g_watch_source = nullptr;
+}
+
+static void host_watch(void *ctx, const void *source)
+{
+	host_unwatch(ctx);
+	g_watch_started.store(false, std::memory_order_release);
+	g_watch_stopped.store(false, std::memory_order_release);
+	/* a reference of our own, taken from output 0 itself: `source` is only compared, never followed */
+	obs_source_t *src = obs_get_output_source(0);
+	signal_handler_t *sh = (src && src == source) ? obs_source_get_signal_handler(src) : nullptr;
+	if (!sh) {
+		obs_source_release(src);
+		g_watch_started.store(true,
+				      std::memory_order_release); /* cannot be watched: the record is not trusted */
+		return;
+	}
+	signal_handler_connect(sh, "transition_start", on_watched_transition_start, nullptr);
+	signal_handler_connect(sh, "transition_stop", on_watched_transition_stop, nullptr);
+	/* OBS's own "transition stopped" event comes from this one: heard here, the event is not a late one */
+	signal_handler_connect(sh, "transition_video_stop", on_watched_transition_stop, nullptr);
+	g_watch_source = src;
+}
+
+static bool host_watch_started(void *)
+{
+	return g_watch_started.load(std::memory_order_acquire);
+}
+
+static bool host_watch_stopped(void *)
+{
+	return g_watch_stopped.load(std::memory_order_acquire);
+}
+
+static const mfd_tbar_host *tbar_host(void)
+{
+	static const mfd_tbar_host host = {
+		nullptr,
+		host_closed,
+		host_studio_mode,
+		host_output0,
+		host_slider_find,
+		host_slider_still_ok,
+		host_slider_value,
+		host_slider_max,
+		host_slider_signals_blocked,
+		host_slider_write,
+		host_set_tbar_position,
+		host_release_tbar,
+		host_midi_throw_active,
+		host_midi_parked,
+		host_preview_is_program,
+		host_watch,
+		host_unwatch,
+		host_watch_started,
+		host_watch_stopped,
+	};
+	return &host;
+}
+
+/* obs-websocket's thread: the door, then the job on OBS's thread. At most 150 milliseconds for the job to start, at
+ * most 300 more for it to end (3.1). */
+static void tbar_ops_call(const mfd_tbar_request *req, mfd_tbar_answer *answer)
+{
+	const mfd_tbar_request request = *req;
+	g_tbar_desk.call(
+		request,
+		[request](mfd_tbar_answer &a) {
+			const size_t refs_mark = g_job_refs.mark();
+			mfd_tbar_work(tbar_host(), &g_tbar_record, &request, &a);
+			g_job_refs.release_since(refs_mark);
+		},
+		*answer, std::chrono::milliseconds(150), std::chrono::milliseconds(300));
+}
+
+static void tbar_ops_close(void)
+{
+	g_tbar_desk.close();
+}
+
+static uint64_t tbar_ops_epoch(void)
+{
+	return g_tbar_desk.epoch();
+}
+
+static const mfd_vendor_tbar_ops g_tbar_ops = {
+	tbar_ops_call, tbar_ops_call, tbar_ops_call, tbar_ops_close, tbar_ops_epoch,
+};
+
 void mfd_tbar_reset_release_latch(void)
 {
 	g_tbar_throw_epoch.fetch_add(1ULL, std::memory_order_acq_rel);
@@ -109,29 +409,6 @@ static const char *takeover_state_str(enum mfd_takeover_state st)
 	default:
 		return "UNKNOWN";
 	}
-}
-
-static QSlider *locate_slider_tbar_on_ui_thread(void)
-{
-	if (!g_main_win) {
-		g_main_win = static_cast<QWidget *>(obs_frontend_get_main_window());
-	}
-	QWidget *main_win = g_main_win.data();
-	if (!main_win) {
-		return nullptr;
-	}
-
-	const QList<QSlider *> sliders = main_win->findChildren<QSlider *>();
-	for (QSlider *s : sliders) {
-		if (!s) {
-			continue;
-		}
-		const QVariant cls = s->property("class");
-		if (cls.isValid() && cls.toString() == QStringLiteral("slider-tbar")) {
-			return s;
-		}
-	}
-	return nullptr;
 }
 
 #ifdef MFD_ENABLE_SELF_TEST
@@ -451,6 +728,11 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		if (prog_s) {
 			obs_source_release(prog_s);
 		}
+	}
+
+	/* the MIDI path writes the T-bar: a throw an app opened is over (T-bar design v7, 3.3) */
+	if (do_set || do_release) {
+		mfd_tbar_record_on_midi_write(&g_tbar_record, tbar_host());
 	}
 
 	if (do_set) {
@@ -2869,6 +3151,7 @@ static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)
 		break;
 	case OBS_FRONTEND_EVENT_STUDIO_MODE_ENABLED:
 	case OBS_FRONTEND_EVENT_STUDIO_MODE_DISABLED:
+		mfd_tbar_record_end(&g_tbar_record, tbar_host());
 		g_tbar_ui_throw_active = false;
 		g_tbar_awaiting_transition_stop = false;
 		g_pending_deferred_tbar.active = false;
@@ -2879,6 +3162,10 @@ static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)
 	case OBS_FRONTEND_EVENT_EXIT: {
 		/* OBS empties its output channels with the collection: drop a parked command and end a throw here, so
 		 * nothing reaches OBS's T-bar code without a transition (C-02). */
+		mfd_tbar_record_end(&g_tbar_record, tbar_host());
+		if (event == OBS_FRONTEND_EVENT_EXIT) {
+			g_tbar_desk.close(); /* every T-bar request waiting is woken; new ones are refused */
+		}
 		const bool was_throwing = g_tbar_ui_throw_active;
 		g_tbar_ui_throw_active = false;
 		g_tbar_awaiting_transition_stop = false;
@@ -2894,6 +3181,10 @@ static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)
 		break;
 	}
 	case OBS_FRONTEND_EVENT_TRANSITION_STOPPED: {
+		/* OBS says a transition stopped (3.3); a late one from the transition before an app's throw leaves it */
+		const size_t refs_mark = g_job_refs.mark(); /* this may run inside a job: release only its own */
+		mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host());
+		g_job_refs.release_since(refs_mark);
 		if (g_tbar_ui_throw_active && !g_tbar_awaiting_transition_stop && output0_transition_is_midway()) {
 			/*
 			 * C-03: OBS sends this for any transition whose video side ends, and it can arrive late: the
@@ -3107,6 +3398,20 @@ void mfd_tbar_init(void)
 	mfd_engine_set_tbar_deferred_fn(mfd_tbar_deferred);
 	obs_frontend_add_event_callback(on_tbar_frontend_event, nullptr);
 	g_tbar_frontend_cb = true;
+
+	/* The T-bar requests: the plugin's own receiver for the jobs, the door opened, the functions handed to the
+	 * vendor file (which registers the requests only when the module pin holds) */
+	mfd_tbar_record_init(&g_tbar_record);
+	g_watch_started.store(false, std::memory_order_release);
+	g_watch_stopped.store(false, std::memory_order_release);
+	if (!g_tbar_receiver) {
+		g_tbar_receiver = new QObject();
+	}
+	QObject *receiver = g_tbar_receiver;
+	g_tbar_desk.open([receiver](std::function<void()> job) -> bool {
+		return QMetaObject::invokeMethod(receiver, std::move(job), Qt::QueuedConnection);
+	});
+	mfd_vendor_set_tbar_ops(&g_tbar_ops);
 }
 
 void mfd_tbar_shutdown(void)
@@ -3130,6 +3435,22 @@ void mfd_tbar_shutdown(void)
 	mfd_engine_set_tbar_unlatch_fn(nullptr);
 	mfd_engine_set_tbar_driver(nullptr);
 	g_pending_deferred_tbar.active = false;
+
+	/* the door is closed first (nothing is posted after this), then the receiver goes: a job still queued for it is
+	 * dropped by Qt, and dropping it frees it without a libobs call */
+	g_tbar_desk.close();
+	mfd_vendor_set_tbar_ops(nullptr);
+	mfd_tbar_record_end(&g_tbar_record, tbar_host());
+	host_unwatch(nullptr);
+	g_job_refs.release_since(0);
+	mfd_tbar_record_free(&g_tbar_record);
+	QObject::disconnect(g_record_value_conn);
+	QObject::disconnect(g_record_release_conn);
+	g_record_slider.clear();
+	g_job_slider.clear();
+	delete g_tbar_receiver;
+	g_tbar_receiver = nullptr;
+
 	g_tbar_slider.clear();
 	g_main_win.clear();
 }

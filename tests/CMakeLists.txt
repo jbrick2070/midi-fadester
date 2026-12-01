@@ -98,6 +98,24 @@ midi_fadester_add_test(test-tbar-logic test-tbar-logic.c "${_core}/tbar-logic.c"
 midi_fadester_add_test(test-vj-pads test-vj-pads.c "${_core}/vj-pads.c")
 midi_fadester_add_test(test-presence test-presence.c "${_core}/presence.c" "${_core}/help-url.c")
 midi_fadester_add_test(test-call-gate test-call-gate.c "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c")
+# OBS's T-bar for Fadester's apps (T-bar design v7): the parameters and the fence, the work on OBS's thread against a
+# stand-in, the door and its jobs, and the slider rule against Qt widgets of the test's own
+midi_fadester_add_test(test-tbar-client test-tbar-client.c "${_core}/tbar-client.c")
+midi_fadester_add_test(test-tbar-work test-tbar-work.c "${_core}/tbar-work.c" "${_core}/tbar-client.c")
+midi_fadester_add_test(
+  test-tbar-jobs
+  test-tbar-jobs.cpp
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar-jobs.cpp"
+  "${_core}/tbar-work.c"
+  "${_core}/tbar-client.c"
+)
+target_compile_definitions(test-tbar-jobs PRIVATE MFD_ENGINE_TEST_HOOKS)
+add_executable(test-tbar-slider test-tbar-slider.cpp "${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar-slider.cpp")
+set_target_properties(test-tbar-slider PROPERTIES AUTOMOC ON)
+target_include_directories(test-tbar-slider PRIVATE "${CMAKE_SOURCE_DIR}/src")
+target_link_libraries(test-tbar-slider PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets)
+add_test(NAME test-tbar-slider COMMAND test-tbar-slider)
+set_tests_properties(test-tbar-slider PROPERTIES ENVIRONMENT_MODIFICATION "${_ui_test_environment}")
 midi_fadester_add_test(test-desk-hotkeys test-desk-hotkeys.c "${_core}/desk-hotkeys.c" "${_core}/mfd-text.c")
 target_compile_definitions(test-desk-hotkeys PRIVATE "MFD_TEST_LOCALE_DIR=\"${CMAKE_SOURCE_DIR}/data/locale\"")
 # Fadester Help from the filters: the suite's shared language vectors, the topic URL, the opener hook and the fade
@@ -179,6 +197,7 @@ add_executable(
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
   "${_core}/help-url.c"
+  "${_core}/tbar-client.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-module-pin.c"
 )
@@ -230,6 +249,7 @@ add_executable(
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
   "${_core}/help-url.c"
+  "${_core}/tbar-client.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-module-pin.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-hotkeys.cpp"
@@ -256,6 +276,38 @@ if(OS_WINDOWS)
 endif()
 add_test(NAME test-midi-send COMMAND midi-send --self-test)
 set_tests_properties(test-midi-send PROPERTIES ENVIRONMENT_MODIFICATION "${_test_environment}")
+
+# The T-bar requests' wiring in obs/mfd-tbar.cpp (the hooks that feed core/tbar-work.c from OBS), and each hook taken
+# away is caught
+add_test(
+  NAME check-tbar-wiring
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE=${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar.cpp" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-tbar-wiring.cmake"
+)
+foreach(
+  _case
+  IN
+  ITEMS
+    "midi|mfd_tbar_record_on_midi_write(&g_tbar_record, tbar_host())|the MIDI path"
+    "value|mfd_tbar_record_on_value_changed(&g_tbar_record, tbar_host(), value)|the slider's signals"
+    "start|on_watched_transition_start, nullptr)|the transition's signals"
+    "stopped|mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host())|OBS's transition stopped"
+    "exit|g_tbar_desk.close()|collection change and exit"
+    "ops|mfd_vendor_set_tbar_ops(&g_tbar_ops)|module load"
+)
+  string(REPLACE "|" ";" _parts "${_case}")
+  list(GET _parts 0 _name)
+  list(GET _parts 1 _remove)
+  list(GET _parts 2 _expected)
+  add_test(
+    NAME check-tbar-wiring-catches-${_name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-tbar-wiring.cmake"
+      "-DSCRIPT_ARGS=-DSOURCE=${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar.cpp|||-DREMOVE=${_remove}" "-DEXPECT=${_expected}" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+  )
+endforeach()
 
 # Every source file of the plugin, by pattern, so that a new file is covered without anyone adding it here (H-11): the
 # hand-kept list had left out mfd-tbar.cpp, the one file that used a timer, and nearly all of src/vs. The live

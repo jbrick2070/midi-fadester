@@ -10,6 +10,7 @@
 #include <obs.h>
 #include <obs-data.h>
 #include "obs/mfd-engine.h"
+#include "core/tbar-work.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -93,10 +94,37 @@ void mfd_vendor_handle_get_catalog(obs_data_t *request_data, obs_data_t *respons
 void mfd_vendor_handle_reset_fx(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
 void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
 
+/*
+ * OBS's T-bar for Fadester's apps (T-bar design v7): tbar_read, tbar_move and tbar_release. This file reads and checks
+ * the parameters and writes the answer; the work is done through these functions, which obs/mfd-tbar.cpp registers
+ * from mfd_tbar_init(), so this file stays free of Qt. Each call fills *answer (the door's own answer, or the one from
+ * OBS's thread) and returns when it is final. close() wakes every waiting call and refuses new ones; it never waits.
+ * epoch() is the fence counter, for answers made at the door.
+ */
+struct mfd_vendor_tbar_ops {
+	void (*read)(const struct mfd_tbar_request *req, struct mfd_tbar_answer *answer);
+	void (*move)(const struct mfd_tbar_request *req, struct mfd_tbar_answer *answer);
+	void (*release)(const struct mfd_tbar_request *req, struct mfd_tbar_answer *answer);
+	void (*close)(void);
+	uint64_t (*epoch)(void);
+};
+
+/* Before mfd_vendor_api_register (module load); NULL after mfd_vendor_api_shutdown. The struct must outlive its use. */
+void mfd_vendor_set_tbar_ops(const struct mfd_vendor_tbar_ops *ops);
+
+void mfd_vendor_handle_tbar_read(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
+void mfd_vendor_handle_tbar_move(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
+void mfd_vendor_handle_tbar_release(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
+
 #ifdef MFD_ENGINE_TEST_HOOKS /* the test programs only, never the plugin */
 typedef void (*mfd_vendor_request_fn)(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
 /* The callback registered for "presence": the handler inside the shutdown gate and the UTF-8 pass. */
 mfd_vendor_request_fn mfd_vendor_presence_callback_for_test(void);
+/* The callbacks registered for the T-bar requests ("tbar_read", "tbar_move", "tbar_release"). */
+mfd_vendor_request_fn mfd_vendor_tbar_callback_for_test(const char *request_type);
+/* What registration decides about the T-bar requests, without obs-websocket: the module pin, the registered
+ * functions and the instance. Returns whether presence now advertises "tbar". */
+bool mfd_vendor_tbar_prepare_for_test(void);
 /* Called inside the shutdown gate, as the last thing before a registered call (request or bridge proc) leaves it. */
 void mfd_vendor_set_gate_probe_for_test(void (*probe)(void));
 #endif
