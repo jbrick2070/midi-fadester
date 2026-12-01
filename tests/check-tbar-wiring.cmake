@@ -99,12 +99,14 @@ require_in_order(
   "the slider after the set"
   "${_exec}"
   "const auto slider_still_ours = [&written]() {"
+  "obs_source_t *out0_now = obs_get_output_source(0);"
+  "after.output0 = out0_now != nullptr;"
+  "obs_source_release(out0_now);"
   "after.slider_alive = !written.isNull();"
   "after.same_slider = after.slider_alive && written.data() == g_tbar_slider.data();"
   "mfd_tbar_slider_shape_passes(written.data(), tbar_main_window());"
   "after.drivable = after.slider_alive && mfd_tbar_slider_drivable(written.data());"
   "after.studio_mode = obs_frontend_preview_program_mode_active();"
-  "after.output0 = out0_now != nullptr;"
   "if (mfd_tbar_midi_may_go_on(&after)) {"
 )
 function_body("static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)" _left)

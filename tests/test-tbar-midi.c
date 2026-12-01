@@ -129,6 +129,15 @@ static int test_after(void)
 	a.output0 = false; /* OBS emptied output 0 during the set (a collection change, or exit) */
 	REQUIRE(!mfd_tbar_midi_may_go_on(&a));
 	REQUIRE(!mfd_tbar_midi_may_go_on(NULL));
+	/* Codex round 10: output 0's reference is let go before the slider is read, so a slider that releasing it
+	 * destroyed or disabled is read as such, and the step does not go on */
+	a = ok;
+	a.output0 = true;
+	a.slider_alive = a.same_slider = a.shape_passes = a.drivable = false; /* destroyed by the release */
+	REQUIRE(!mfd_tbar_midi_may_go_on(&a));
+	a = ok;
+	a.drivable = false; /* disabled by the release */
+	REQUIRE(!mfd_tbar_midi_may_go_on(&a));
 	return 0;
 }
 

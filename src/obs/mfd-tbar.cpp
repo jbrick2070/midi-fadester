@@ -985,15 +985,19 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 	 * class and shape, enabled, with Studio Mode on. Read after each step that runs other code. */
 	const auto slider_still_ours = [&written]() {
 		struct mfd_tbar_midi_after after = {};
+		/* output 0 first, and its reference let go before anything else is read: releasing it can run other code
+		 * (its last reference, when output 0 was replaced meanwhile), which could destroy or change the slider or
+		 * turn Studio Mode off; the slider and Studio Mode are read after that, and nothing runs between those reads
+		 * and the step they allow */
+		obs_source_t *out0_now = obs_get_output_source(0);
+		after.output0 = out0_now != nullptr;
+		obs_source_release(out0_now);
 		after.slider_alive = !written.isNull();
 		after.same_slider = after.slider_alive && written.data() == g_tbar_slider.data();
 		after.shape_passes = after.slider_alive &&
 				     mfd_tbar_slider_shape_passes(written.data(), tbar_main_window());
 		after.drivable = after.slider_alive && mfd_tbar_slider_drivable(written.data());
 		after.studio_mode = obs_frontend_preview_program_mode_active();
-		obs_source_t *out0_now = obs_get_output_source(0);
-		after.output0 = out0_now != nullptr;
-		obs_source_release(out0_now);
 		if (mfd_tbar_midi_may_go_on(&after)) {
 			return true;
 		}

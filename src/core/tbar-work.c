@@ -252,6 +252,11 @@ static bool recheck(const struct mfd_tbar_host *h, const struct mfd_tbar_record 
 	if (r->foreign_seen || !h->slider_still_ok(h->ctx) || h->closed(h->ctx) || !h->studio_mode(h->ctx)) {
 		return false;
 	}
+	/* someone blocked the slider's signals during the call: OBS would not hear a further write, and its release would
+	 * unblock them (the same reason a slider blocked at the start is refused) */
+	if (h->slider_signals_blocked(h->ctx)) {
+		return false;
+	}
 	/* the list of used names started over during the call: this job's epoch is no longer one that may act */
 	if (h->job_fenced_out && h->job_fenced_out(h->ctx)) {
 		return false;

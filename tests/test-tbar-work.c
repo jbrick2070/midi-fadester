@@ -52,6 +52,7 @@ enum listener_kind {
 	L_FENCE,          /* the list of used names starts over (on the door) while the job is in its call */
 	L_NESTED_READ,    /* only a read runs inside the call: the record stays open */
 	L_REPLACE_SLIDER, /* OBS's T-bar slider is replaced by another one at the same tick */
+	L_BLOCK_SIGNALS,  /* another plugin blocks the slider's signals and leaves them blocked */
 };
 
 struct stub {
@@ -343,6 +344,9 @@ static void maybe_listener(struct stub *s, bool emits_event)
 	}
 	case L_FENCE:
 		s->fenced_out = true;
+		break;
+	case L_BLOCK_SIGNALS:
+		s->blocked_by_other = true;
 		break;
 	case L_REPLACE_SLIDER:
 		++s->slider_gen; /* same value, same transition running: only the slider object is another one */
@@ -1377,6 +1381,31 @@ static int test_no_start_over_inside_a_job(void)
 	return 0;
 }
 
+/* Codex round 10: a listener blocks the slider's signals during the release's own write into the end zone (and
+ * leaves them blocked): OBS's release would unblock them, so it is not called: unconfirmed. Also after a move's write,
+ * and after a first move's write. */
+static int test_signals_blocked_during_the_write(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0); /* T1 at 300 */
+	g.listener = L_BLOCK_SIGNALS;
+	g.listener_at = 1; /* the write to 1023 */
+	struct mfd_tbar_answer a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.writes == 1 && g.release_calls == 0 && !g.rec.open);
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.listener = L_BLOCK_SIGNALS;
+	g.listener_at = 1;
+	a = do_move(T1, 300, 400);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open);
+	reset();
+	g.listener = L_BLOCK_SIGNALS;
+	g.listener_at = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.release_calls == 0);
+	return 0;
+}
+
 /* Sonnet round 10: pre_write reached in a release and a move from above 0, with a change made by code that runs in
  * a host call after the step's own checks: the exact refusal, nothing written or released; tbar_stale and
  * shutting_down carry no state */
@@ -1741,6 +1770,7 @@ int main(void)
 	REQUIRE(test_throw_bound_to_its_slider() == 0);
 	REQUIRE(test_changes_during_record_cleanup() == 0);
 	REQUIRE(test_changes_just_before_the_write() == 0);
+	REQUIRE(test_signals_blocked_during_the_write() == 0);
 	REQUIRE(test_answers_carry_state() == 0);
 	REQUIRE(test_move_order() == 0);
 	REQUIRE(test_move_from_zero_busy() == 0);
