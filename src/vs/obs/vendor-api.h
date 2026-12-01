@@ -50,6 +50,11 @@ void vs_vendor_handle_set_bpm(obs_data_t *request_data, obs_data_t *response_dat
 void vs_vendor_handle_lock_bpm(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
 void vs_vendor_handle_resync_downbeat(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
 
+#ifdef VS_VENDOR_TEST_HOOKS /* the test programs only, never the plugin */
+/* Called inside the shutdown gate, after the handler and before the call leaves the gate, on every registered call. */
+void vs_vendor_api_set_gate_probe_for_test(void (*probe)(void));
+#endif
+
 #ifdef __cplusplus
 }
 #endif
