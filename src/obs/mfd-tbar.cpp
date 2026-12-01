@@ -123,6 +123,27 @@ static mfd::RefStack g_job_refs(release_source_ref);
 
 static const mfd_tbar_host *tbar_host(void);
 
+/*
+ * The found flag (the engine's MIDI driver reads it on its own thread), set on OBS's thread. Found again after it was
+ * not: the engine recorded a T-bar error when it refused a command meanwhile, and that error makes the T-bar strip
+ * unavailable to every writer, so it is cleared, queued (the engine may be the caller, in the middle of a step).
+ */
+static void store_slider_found(bool found)
+{
+	const bool was = g_slider_tbar_found.exchange(found, std::memory_order_relaxed);
+	QCoreApplication *app = QCoreApplication::instance();
+	if (found && !was && app) {
+		QMetaObject::invokeMethod(
+			app,
+			[]() {
+				if (g_tbar_receiver && g_slider_tbar_found.load(std::memory_order_relaxed)) {
+					mfd_engine_clear_tbar_error(mfd_engine_get());
+				}
+			},
+			Qt::QueuedConnection);
+	}
+}
+
 static QWidget *tbar_main_window(void)
 {
 	if (!g_main_win) {
@@ -146,12 +167,13 @@ static QSlider *connect_record_signals(QSlider *slider)
 		mfd_tbar_record_end(&g_tbar_record, tbar_host()); /* the slider it was bound to is gone */
 		return nullptr;
 	}
-	/* Another slider (or none) from now on: a throw open on the old one was bound to it, and its signals no longer
-	 * reach the record. It ends here, while the new slider is held by a QPointer. */
-	slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });
+	/* Another slider (or none) from now on. The old slider's signals go first, so nothing it sends while the old
+	 * throw ends (its transition released) can reach the record. A throw open on the old one was bound to it: it ends
+	 * here, while the new slider is held by a QPointer. */
 	QObject::disconnect(g_record_value_conn);
 	QObject::disconnect(g_record_release_conn);
 	g_record_slider.clear();
+	slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });
 	if (!slider || !g_tbar_receiver) {
 		return slider;
 	}
@@ -230,7 +252,7 @@ static bool host_slider_find(void *)
 	if (found != g_tbar_slider.data()) {
 		g_tbar_slider = found;
 	}
-	g_slider_tbar_found.store(found != nullptr, std::memory_order_relaxed);
+	store_slider_found(found != nullptr);
 	g_job_slider = g_tbar_slider.data();
 	/* a disabled slider stays the one slider (kept in the cache) but is not driven: the request is refused as if
 	 * there were none (tbar_no_slider) */
@@ -644,7 +666,7 @@ static void refresh_studio_mode_state_on_ui_thread(void)
 
 	if (!active) {
 		g_tbar_slider.clear();
-		g_slider_tbar_found.store(false, std::memory_order_relaxed);
+		store_slider_found(false);
 		g_logged_missing_error.store(false, std::memory_order_relaxed);
 		g_logged_disabled_warning.store(false, std::memory_order_relaxed);
 		g_last_pos_1024.store(0, std::memory_order_relaxed);
@@ -655,20 +677,20 @@ static void refresh_studio_mode_state_on_ui_thread(void)
 		/* C-08: the slider found earlier is still alive (the QPointer clears itself when OBS destroys it) and still
 		 * OBS's T-bar by class and shape, so the end of every transition does not search all of OBS's widgets again
 		 * and write a log line. One that changed is looked up again below. */
-		g_slider_tbar_found.store(true, std::memory_order_relaxed);
+		store_slider_found(true);
 		return;
 	}
 
 	QSlider *slider = locate_slider_tbar_on_ui_thread();
 	g_tbar_slider = slider;
 	if (slider) {
-		g_slider_tbar_found.store(true, std::memory_order_relaxed);
+		store_slider_found(true);
 		g_logged_missing_error.store(false, std::memory_order_relaxed);
 		g_logged_disabled_warning.store(false, std::memory_order_relaxed);
 		obs_log(LOG_INFO, "Studio Mode T-bar QSlider ('slider-tbar') resolved (range %d..%d)",
 			slider->minimum(), slider->maximum());
 	} else {
-		g_slider_tbar_found.store(false, std::memory_order_relaxed);
+		store_slider_found(false);
 		if (!g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
 			obs_log(LOG_ERROR,
 				"CRITICAL: Studio Mode is active, but Qt QSlider with property class='slider-tbar' was not found in OBS main window! T-bar sync disabled.");
@@ -847,7 +869,7 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 	if (!obs_frontend_preview_program_mode_active()) {
 		g_studio_mode_active.store(false, std::memory_order_relaxed);
 		g_tbar_slider.clear();
-		g_slider_tbar_found.store(false, std::memory_order_relaxed);
+		store_slider_found(false);
 		g_tbar_ui_throw_active = false;
 		g_tbar_awaiting_transition_stop = false;
 		g_pending_deferred_tbar.active = false;
@@ -893,7 +915,7 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		if (now != g_tbar_slider.data()) {
 			g_tbar_slider = now;
 		}
-		g_slider_tbar_found.store(now != nullptr, std::memory_order_relaxed);
+		store_slider_found(now != nullptr);
 	}
 
 	/*

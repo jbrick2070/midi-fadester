@@ -47,6 +47,7 @@ static int g_mock_tbar_aborts = 0;
 static int g_mock_tbar_unlatches = 0;
 static int g_mock_tbar_last_pos = 0;
 static bool g_mock_tbar_latched = false;
+static bool g_mock_tbar_slider_missing = false; /* the driver refuses as the real one does with no slider recognised */
 static float g_mock_tbar_last_val = -1.0f;
 
 static void mock_tbar_unlatch(void)
@@ -66,6 +67,15 @@ static bool mock_tbar_driver(enum mfd_tbar_state state, float t_norm, bool force
 	}
 	++g_mock_tbar_calls;
 	g_mock_tbar_last_val = t_norm;
+	if (g_mock_tbar_slider_missing) {
+		if (out_next_state) {
+			*out_next_state = MFD_TBAR_IDLE;
+		}
+		if (out_err && err_size > 0U) {
+			snprintf(out_err, err_size, "%s", "T-bar slider not found");
+		}
+		return false;
+	}
 
 	struct mfd_tbar_release_input in;
 	memset(&in, 0, sizeof(in));
@@ -1091,6 +1101,53 @@ static bool start_config_test_throw(struct mfd_engine *eng)
 	char error[160] = {0};
 	return mfd_engine_set_slot_value(eng, 0, 0.5f, false, "api", error, sizeof(error)) &&
 	       eng->fader_slots[0].tbar_state == MFD_TBAR_THROWING;
+}
+
+/* agy round 8: a T-bar command refused while OBS's slider is missing or ambiguous records a T-bar error, which makes
+ * the T-bar strip unavailable to every writer; once the slider is recognised again (mfd_engine_clear_tbar_error, from
+ * OBS's thread), the strip is available again and T-bar writes resume. Not a lockout that outlives the cause. */
+static int test_tbar_error_clears_when_slider_is_back(void)
+{
+	struct mfd_engine *eng = calloc(1U, sizeof(*eng));
+	REQUIRE(eng != NULL);
+	REQUIRE(mfd_engine_init_mutex(eng));
+	eng->tbar_driver = mock_tbar_driver;
+	eng->tbar_unlatch = mock_tbar_unlatch;
+	eng->studio_mode_override_set = true;
+	eng->studio_mode_override = true;
+	mfd_engine_load_apc40_defaults(eng);
+	mfd_engine_reevaluate_slots(eng, false);
+	REQUIRE(eng->fader_slots[0].target_type == MFD_TARGET_TBAR && eng->fader_slots[0].cached_available);
+	REQUIRE(mfd_engine_is_slot_writable(eng, &eng->fader_slots[0]));
+
+	/* the slider goes missing: the command is refused and the error recorded; the strip becomes unavailable */
+	g_mock_tbar_slider_missing = true;
+	char error[256] = {0};
+	int calls = g_mock_tbar_calls;
+	(void)mfd_engine_set_slot_value(eng, 0, 0.5f, false, "api", error, sizeof(error));
+	REQUIRE(g_mock_tbar_calls == calls + 1 && eng->tbar_error[0] != '\0');
+	mfd_engine_reevaluate_slots(eng, false);
+	REQUIRE(!eng->fader_slots[0].cached_available && !mfd_engine_is_slot_writable(eng, &eng->fader_slots[0]));
+	calls = g_mock_tbar_calls;
+	REQUIRE(!mfd_engine_set_slot_value(eng, 0, 0.6f, false, "api", error, sizeof(error)));
+	REQUIRE(g_mock_tbar_calls == calls); /* locked out: nothing reaches the driver */
+
+	/* the slider is back (OBS's thread found it): the error goes, the strip is available, writes resume */
+	g_mock_tbar_slider_missing = false;
+	mfd_engine_clear_tbar_error(eng);
+	REQUIRE(eng->tbar_error[0] == '\0');
+	REQUIRE(eng->fader_slots[0].cached_available && mfd_engine_is_slot_writable(eng, &eng->fader_slots[0]));
+	calls = g_mock_tbar_calls;
+	REQUIRE(mfd_engine_set_slot_value(eng, 0, 0.5f, false, "api", error, sizeof(error)));
+	REQUIRE(g_mock_tbar_calls > calls && eng->tbar_error[0] == '\0');
+	REQUIRE(eng->fader_slots[0].tbar_state == MFD_TBAR_THROWING);
+	/* clearing again with nothing recorded changes nothing */
+	mfd_engine_clear_tbar_error(eng);
+	REQUIRE(eng->fader_slots[0].cached_available);
+	mfd_engine_on_external_tbar_reset(eng);
+	mfd_engine_destroy_mutex(eng);
+	free(eng);
+	return 0;
 }
 
 static int test_config_abort_and_movement_errors(void)
@@ -4824,6 +4881,7 @@ int main(void)
 	REQUIRE(test_presence_request() == 0);
 	REQUIRE(test_tbar_requests() == 0);
 	REQUIRE(test_midi_expectation_persistence() == 0);
+	REQUIRE(test_tbar_error_clears_when_slider_is_back() == 0);
 	REQUIRE(test_config_abort_and_movement_errors() == 0);
 	REQUIRE(test_vj_speed_events() == 0);
 	REQUIRE(test_vj_fill_follow_and_desk() == 0);

@@ -979,6 +979,10 @@ void mfd_engine_set_tbar_deferred_fn(mfd_tbar_deferred_fn deferred_fn);
 #define MFD_TBAR_DEFERRED_RETRY_SEC 0.025f
 void mfd_engine_unlatch_tbar(struct mfd_engine *eng);
 void mfd_engine_on_external_tbar_reset(struct mfd_engine *eng);
+/* OBS's T-bar slider is recognised again (OBS's thread, after a lookup that found it): a T-bar error recorded while it
+ * was missing or ambiguous no longer holds. Clears it and evaluates the slots again, so a T-bar strip that the error
+ * made unavailable is writable again (MIDI, the dock and set_fader_value alike). Nothing happens when there is none. */
+void mfd_engine_clear_tbar_error(struct mfd_engine *eng);
 void mfd_engine_poll_midi_health_on_ui_thread(struct mfd_engine *eng);
 
 enum mfd_controller_profile mfd_engine_get_active_profile(const struct mfd_engine *eng);

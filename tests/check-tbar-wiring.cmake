@@ -71,7 +71,7 @@ require_in_order(
   "${_exec}"
   "QSlider *now = mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), true);"
   "now = connect_record_signals(now);"
-  "g_slider_tbar_found.store(now != nullptr, std::memory_order_relaxed);"
+  "store_slider_found(now != nullptr);"
   "before.last_released_epoch = g_tbar_ui_last_released_epoch;"
   "before.throw_active = g_tbar_ui_throw_active;"
   "before.slider_present = !g_tbar_slider.isNull();"
@@ -176,11 +176,22 @@ require_in_order(
   "the record's slider"
   "${_conn2}"
   "if (slider && g_record_slider.data() == slider) {"
-  "slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });"
   "QObject::disconnect(g_record_value_conn);"
+  "QObject::disconnect(g_record_release_conn);"
   "g_record_slider.clear();"
+  "slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });"
   "if (!slider || !g_tbar_receiver) {"
   "g_record_slider = slider;"
+)
+# The slider found again clears the engine's T-bar error, so the strip is writable again (agy round 8)
+function_body("static void store_slider_found(bool found)" _found)
+require_in_order(
+  "the slider found again"
+  "${_found}"
+  "g_slider_tbar_found.exchange(found, std::memory_order_relaxed);"
+  "if (found && !was && app) {"
+  "mfd_engine_clear_tbar_error(mfd_engine_get());"
+  "Qt::QueuedConnection"
 )
 
 # The T-bar host hands the work the list-start-over and the fence-out hooks, and the slider rule's "enabled" part is

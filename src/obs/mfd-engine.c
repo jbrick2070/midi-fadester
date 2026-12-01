@@ -5660,6 +5660,20 @@ void mfd_engine_apply_slot_output(struct mfd_engine *eng, struct mfd_fader_slot 
 	mfd_engine_apply_slot_output_ex(eng, slot, norm_val, false);
 }
 
+void mfd_engine_clear_tbar_error(struct mfd_engine *eng)
+{
+	if (!eng) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	const bool had = eng->tbar_error[0] != '\0';
+	eng->tbar_error[0] = '\0';
+	mfd_engine_unlock(eng);
+	if (had) {
+		mfd_engine_reevaluate_slots(eng, true);
+	}
+}
+
 void mfd_engine_on_external_tbar_reset(struct mfd_engine *eng)
 {
 	if (!eng) {
