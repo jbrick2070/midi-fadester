@@ -624,6 +624,102 @@ static void test_shader_missing_files(void)
 	os_unlink(here_name);
 }
 
+/* Codex final #3: a moved collection that lost both the custom shader and an image input lists both in the first
+ * Missing Files dialog: the image inputs of the last shader that could be read are saved with the filter. */
+static void test_shader_missing_image_with_shader(void)
+{
+	const char *here_name = "vs-test-shader-image.shader";
+	FILE *fp = fopen(here_name, "wb");
+	assert(fp);
+	fputs("uniform texture2d tex_a;\n"
+	      "float4 mainImage(VertData v_in) : TARGET\n{\n\treturn image.Sample(textureSampler, v_in.uv);\n}\n",
+	      fp);
+	fclose(fp);
+	char *here = os_get_abs_path_ptr(here_name);
+	assert(here);
+#ifdef _WIN32
+	const char *gone = "C:\\vs-test-no-such-folder\\gone.shader";
+	const char *gone_png = "C:\\vs-test-no-such-folder\\gone.png";
+#else
+	const char *gone = "/vs-test-no-such-folder/gone.shader";
+	const char *gone_png = "/vs-test-no-such-folder/gone.png";
+#endif
+	/* where it was made: the shader is read, and saving writes its image input */
+	obs_data_t *settings = obs_data_create();
+	obs_data_set_string(settings, "preset_shader", "__custom_file__");
+	obs_data_set_string(settings, "shader_file_path", here);
+	obs_data_set_string(settings, "tex_a", gone_png);
+	obs_source_t *f = obs_source_create("visual_sidechain_shader_filter", "vs-test-shader-image", settings, NULL);
+	obs_data_release(settings);
+	assert(f);
+	assert(shader_missing_count(f, NULL) == 1); /* the image */
+	obs_source_save(f);
+	obs_data_t *saved = obs_source_get_settings(f);
+	obs_data_t *moved = obs_data_create();
+	obs_data_apply(moved, saved);
+	obs_data_release(saved);
+	obs_source_release(f);
+	obs_data_array_t *inputs = obs_data_get_array(moved, "vs_image_inputs");
+	assert(obs_data_array_count(inputs) == 1);
+	obs_data_t *item = obs_data_array_item(inputs, 0);
+	assert(strcmp(obs_data_get_string(item, "name"), "tex_a") == 0);
+	obs_data_release(item);
+	obs_data_array_release(inputs);
+
+	/* opened elsewhere: the shader is missing too, and both are listed */
+	obs_data_set_string(moved, "shader_file_path", gone);
+	f = obs_source_create("visual_sidechain_shader_filter", "vs-test-shader-image-moved", moved, NULL);
+	obs_data_release(moved);
+	assert(f);
+	obs_missing_files_t *files = NULL;
+	assert(shader_missing_count(f, &files) == 2);
+	bool shader_listed = false, image_listed = false;
+	for (size_t i = 0; i < 2u; i++) {
+		const char *path = obs_missing_file_get_path(obs_missing_files_get_file(files, (int)i));
+		shader_listed = shader_listed || strcmp(path, gone) == 0;
+		image_listed = image_listed || strcmp(path, gone_png) == 0;
+	}
+	assert(shader_listed && image_listed);
+	obs_missing_files_destroy(files);
+	/* saving while the shader is missing keeps the list */
+	obs_source_save(f);
+	saved = obs_source_get_settings(f);
+	inputs = obs_data_get_array(saved, "vs_image_inputs");
+	assert(obs_data_array_count(inputs) == 1);
+	obs_data_array_release(inputs);
+	obs_data_release(saved);
+	/* the shader relocated: the image is still listed, from the shader now read */
+	set_shader_setting(f, "shader_file_path", here);
+	assert(shader_missing_count(f, &files) == 1);
+	assert(strcmp(obs_missing_file_get_path(obs_missing_files_get_file(files, 0)), gone_png) == 0);
+	obs_missing_files_destroy(files);
+	obs_source_release(f);
+
+	/* a shader with no image input clears the saved list */
+	fp = fopen(here_name, "wb");
+	assert(fp);
+	fputs("float4 mainImage(VertData v_in) : TARGET\n{\n\treturn image.Sample(textureSampler, v_in.uv);\n}\n", fp);
+	fclose(fp);
+	settings = obs_data_create();
+	obs_data_set_string(settings, "preset_shader", "__custom_file__");
+	obs_data_set_string(settings, "shader_file_path", here);
+	obs_data_set_string(settings, "tex_a", gone_png);
+	f = obs_source_create("visual_sidechain_shader_filter", "vs-test-shader-image-none", settings, NULL);
+	obs_data_release(settings);
+	assert(f);
+	assert(shader_missing_count(f, NULL) == 0);
+	obs_source_save(f);
+	saved = obs_source_get_settings(f);
+	inputs = obs_data_get_array(saved, "vs_image_inputs");
+	assert(obs_data_array_count(inputs) == 0);
+	obs_data_array_release(inputs);
+	obs_data_release(saved);
+	obs_source_release(f);
+
+	bfree(here);
+	os_unlink(here_name);
+}
+
 int main(void)
 {
 	/* Headless libobs initialization only: no OBS executable, modules, video, audio, or user configuration. */
@@ -641,6 +737,7 @@ int main(void)
 	vs_test_assert_help_is_last_row(shader_props, "shader");
 	obs_properties_destroy(shader_props);
 	test_shader_missing_files();
+	test_shader_missing_image_with_shader();
 	const char *suffixes[] = {"amount_pct", "min_value", "max_value", "custom_low_hz", "custom_high_hz"};
 	const char *labels[40];
 	size_t count = 0;

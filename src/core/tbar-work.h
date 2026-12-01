@@ -54,7 +54,38 @@ struct mfd_tbar_host {
 	void (*unwatch)(void *ctx);
 	bool (*watch_started)(void *ctx); /* transition_start came since watch(), or it could not be watched */
 	bool (*watch_stopped)(void *ctx); /* transition_stop or transition_video_stop came since watch() */
+	/*
+	 * The first write's watch (a move from 0): from just before the write until the record opens, every
+	 * transition_start, transition_stop and transition_video_stop on output 0's transition and on every transition
+	 * OBS could put there, fed to struct mfd_tbar_first_watch below. first_watch_one_start answers
+	 * mfd_tbar_first_watch_one_start for `source`.
+	 */
+	void (*first_watch_begin)(void *ctx);
+	void (*first_watch_end)(void *ctx);
+	bool (*first_watch_one_start)(void *ctx, const void *source);
 };
+
+/*
+ * What the first write's watch heard. The write itself starts exactly one transition (OBS's TBarChanged, through
+ * obs_transition_start, possibly on a scene's own transition it swapped onto output 0). Anything more (a second start,
+ * a stop on that transition after its start, a start on another one) means someone replaced or ended it from inside the
+ * write: the throw cannot be told apart from theirs, and no record opens. Stops heard before the start are the end of
+ * an earlier transition and do not count.
+ */
+struct mfd_tbar_first_watch {
+	bool uncertain; /* a transition could not be watched */
+	unsigned starts;
+	const void *started; /* where the first start came */
+	bool stop_after_start;
+};
+
+void mfd_tbar_first_watch_reset(struct mfd_tbar_first_watch *w);
+/* Not all of OBS's transitions could be watched: the watch confirms nothing. */
+void mfd_tbar_first_watch_uncertain(struct mfd_tbar_first_watch *w);
+void mfd_tbar_first_watch_on_start(struct mfd_tbar_first_watch *w, const void *source);
+void mfd_tbar_first_watch_on_stop(struct mfd_tbar_first_watch *w, const void *source);
+/* Exactly one start was heard, on `source`, and no stop on it after that start. */
+bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const void *source);
 
 /* The most names of earlier throws kept for one OBS run. Beyond it (or when memory runs out) every name counts as
  * used: no new throw opens, rather than an old name becoming free again. */

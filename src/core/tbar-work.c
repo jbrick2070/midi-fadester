@@ -120,6 +120,45 @@ void mfd_tbar_record_on_transition_stopped(struct mfd_tbar_record *r, const stru
 	}
 }
 
+void mfd_tbar_first_watch_reset(struct mfd_tbar_first_watch *w)
+{
+	if (w) {
+		memset(w, 0, sizeof(*w));
+	}
+}
+
+void mfd_tbar_first_watch_uncertain(struct mfd_tbar_first_watch *w)
+{
+	if (w) {
+		w->uncertain = true;
+	}
+}
+
+void mfd_tbar_first_watch_on_start(struct mfd_tbar_first_watch *w, const void *source)
+{
+	if (!w) {
+		return;
+	}
+	if (w->starts == 0) {
+		w->started = source;
+	}
+	if (w->starts < 2) {
+		++w->starts; /* two is already too many */
+	}
+}
+
+void mfd_tbar_first_watch_on_stop(struct mfd_tbar_first_watch *w, const void *source)
+{
+	if (w && w->starts > 0 && source == w->started) {
+		w->stop_after_start = true;
+	}
+}
+
+bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const void *source)
+{
+	return w && !w->uncertain && w->starts == 1 && source && w->started == source && !w->stop_after_start;
+}
+
 /* False when its transition could not be watched: then the record is not opened. */
 static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name, const void *source)
 {
@@ -229,6 +268,9 @@ static void unconfirmed(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, co
 	refresh_state(a, r, h);
 }
 
+static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
+		       struct mfd_tbar_answer *a, const void *source_before);
+
 static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		      struct mfd_tbar_answer *a, const struct mfd_tbar_out0 *o)
 {
@@ -288,6 +330,20 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 		}
 	}
 
+	if (req->from > 0) {
+		move_write(h, r, req, a, source_before);
+		return;
+	}
+	/* a first move: the watch hears every transition from before the write until the record opens */
+	h->first_watch_begin(h->ctx);
+	move_write(h, r, req, a, source_before);
+	h->first_watch_end(h->ctx);
+}
+
+/* Steps 10 to 13 of a move */
+static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
+		       struct mfd_tbar_answer *a, const void *source_before)
+{
 	/* 10. the write: a plain setValue, signals not blocked, as a hand would move it (A1.2) */
 	own_write(h, r, req->to, false);
 	if (!recheck(h, r, req->to, req->from > 0 ? req->throw_name : NULL)) {
@@ -336,6 +392,12 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 				unconfirmed(a, r, h);
 				return;
 			}
+		}
+		/* exactly the one start the write made, on this transition, and nothing since: a listener inside the
+		 * write that stopped it and started another (also on the same transition) leaves no throw to name */
+		if (!h->first_watch_one_start(h->ctx, after.source)) {
+			unconfirmed(a, r, h);
+			return;
 		}
 		if (!record_open(r, h, req->throw_name, after.source)) {
 			unconfirmed(a, r, h);

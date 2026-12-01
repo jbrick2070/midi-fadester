@@ -5,8 +5,8 @@
 # core/tbar-work.c is tested against a stand-in for OBS (test-tbar-work); the calls that feed it from OBS live in
 # obs/mfd-tbar.cpp, which needs a running OBS. This source check fails when one of them is taken away (T-bar design v7,
 # 3.3, M21 and M25): the MIDI path tells the record before it writes; the slider's valueChanged and sliderReleased reach
-# the record, directly; the record's transition is watched for transition_start and transition_stop; the frontend
-# events end the record (Studio Mode, collection, exit) or hand OBS's stop to the record's own rule; exit closes the
+# the record, directly; the record's transition is watched for transition_start and transition_stop; a first move's
+# write watches every transition OBS could put on output 0; the frontend events end the record (Studio Mode, collection, exit) or hand OBS's stop to the record's own rule; exit closes the
 # door; a job releases its output-0 references; module load hands the functions to the vendor file. The live checks
 # L3, L4 and L6 (TESTING.md) show that OBS really calls them. Run with:
 #   cmake -DSOURCE=<mfd-tbar.cpp> [-DREMOVE=<text>] -P check-tbar-wiring.cmake
@@ -80,6 +80,23 @@ require_in_order(
   "signal_handler_connect(sh, \"transition_start\", on_watched_transition_start"
   "signal_handler_connect(sh, \"transition_stop\", on_watched_transition_stop"
   "signal_handler_connect(sh, \"transition_video_stop\", on_watched_transition_stop"
+)
+
+function_body("static void first_watch_add(obs_source_t *src)" _first)
+require_in_order(
+  "the first write's watch"
+  "${_first}"
+  "signal_handler_connect(sh, \"transition_start\", on_first_watch_start"
+  "signal_handler_connect(sh, \"transition_stop\", on_first_watch_stop"
+  "signal_handler_connect(sh, \"transition_video_stop\", on_first_watch_stop"
+)
+function_body("static void host_first_watch_begin(void *ctx)" _first_begin)
+require_in_order(
+  "the first write's watch"
+  "${_first_begin}"
+  "first_watch_add(out0);"
+  "obs_frontend_get_transitions(&list);"
+  "first_watch_add(list.sources.array[i]);"
 )
 
 function_body("static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)" _events)

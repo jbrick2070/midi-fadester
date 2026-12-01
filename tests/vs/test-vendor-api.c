@@ -9,6 +9,7 @@
 #endif
 
 #include "obs/vendor-api.h"
+#include "obs/mfd-module-pin.h"
 #include "tubester/command.h"
 #include "tubester/deck-filter.h"
 #include "tubester/speed.h"
@@ -930,8 +931,42 @@ static void test_vendor_shutdown_gate(void)
 	proc_handler_destroy(global_ph);
 }
 
+/* Codex final #2: without the module pin no request is registered (a late call would find unloaded code) */
+static void test_vendor_needs_pin(void)
+{
+	g_req_count = 0;
+	vs_vendor_api_reset();
+	vs_fader_bridge_reset();
+	proc_handler_t *global_ph = proc_handler_create();
+	signal_handler_t *global_sh = signal_handler_create();
+	g_fake_ws_ph = proc_handler_create();
+	proc_handler_add(global_ph, "void obs_websocket_api_get_ph(out ptr ph)", proc_obs_websocket_api_get_ph, NULL);
+	proc_handler_add(g_fake_ws_ph, "void vendor_register(in string name, out ptr vendor)", proc_vendor_register,
+			 NULL);
+	proc_handler_add(
+		g_fake_ws_ph,
+		"void vendor_request_register(in ptr vendor, in string type, in ptr callback, out bool success)",
+		proc_vendor_request_register, NULL);
+
+	mfd_pin_force_failure_for_test(true);
+	assert(!vs_vendor_api_register_with_ph(global_ph, global_sh));
+	assert(g_req_count == 0u);
+	mfd_pin_force_failure_for_test(false);
+	assert(vs_vendor_api_register_with_ph(global_ph, global_sh));
+	assert(g_req_count == 10u);
+
+	vs_vendor_api_reset();
+	vs_fader_bridge_reset();
+	proc_handler_destroy(g_fake_ws_ph);
+	g_fake_ws_ph = NULL;
+	signal_handler_destroy(global_sh);
+	proc_handler_destroy(global_ph);
+	g_req_count = 0;
+}
+
 int main(void)
 {
+	test_vendor_needs_pin();
 	test_vendor_safety_requests_and_events();
 	test_vendor_tempo_requests_and_events();
 	test_vendor_deck_commands_and_events();

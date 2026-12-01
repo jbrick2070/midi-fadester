@@ -4652,7 +4652,7 @@ static int test_tbar_requests(void)
 }
 
 /* Codex r1 #7: the real registration, through a stand-in for obs-websocket's procs on a headless libobs. With the
- * module pin failing, the T-bar requests are not registered and presence does not say "tbar"; with it, all three are
+ * module pin failing, nothing is registered (Codex final #2) and presence does not say "tbar"; with it, all three are
  * registered, and shutdown unregisters them. */
 struct fake_ws {
 	proc_handler_t *ph;
@@ -4728,23 +4728,37 @@ static int test_tbar_registration(void)
 	mfd_vendor_set_tbar_ops(&g_stub_tbar_ops);
 	obs_data_t *r = NULL;
 
-	/* the pin fails: the other requests are there, the T-bar's are not, and presence says nothing of a T-bar */
+	/* Codex final #2: the pin fails: nothing that could be called after unload is published, neither a request nor
+	 * the in-process bridge's procs; presence (called directly) says nothing of a T-bar */
 	mfd_pin_force_failure_for_test(true);
-	mfd_vendor_api_register(eng);
-	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "presence"));
-	REQUIRE(!fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_read"));
-	REQUIRE(!fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_move"));
-	REQUIRE(!fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_release"));
+	REQUIRE(!mfd_vendor_api_register(eng));
+	REQUIRE(g_fake_ws.registered_count == 0);
+	{
+		calldata_t cd;
+		calldata_init(&cd);
+		calldata_set_string(&cd, "slot", "1");
+		REQUIRE(!proc_handler_call(obs_get_proc_handler(), "midi_fadester_get_slot_value", &cd));
+		REQUIRE(!proc_handler_call(obs_get_proc_handler(), "midi_fadester_set_fader_value", &cd));
+		calldata_free(&cd);
+	}
 	REQUIRE(presence_call(eng, "{\"app\":\"streamdeck\"}", &r) == 0);
 	REQUIRE(obs_data_get_bool(r, "ok") && !obs_data_has_user_value(r, "tbar"));
 	obs_data_release(r);
 	mfd_vendor_api_shutdown(eng);
-	REQUIRE(!fake_ws_has(g_fake_ws.unregistered, g_fake_ws.unregistered_count, "tbar_read"));
+	REQUIRE(g_fake_ws.unregistered_count == 0);
 	mfd_pin_force_failure_for_test(false);
 
 	/* the pin holds: all three are registered, "tbar": 1, and shutdown unregisters them */
 	g_fake_ws.registered_count = g_fake_ws.unregistered_count = 0;
 	mfd_vendor_api_register(eng);
+	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "presence"));
+	{
+		calldata_t cd;
+		calldata_init(&cd);
+		calldata_set_string(&cd, "slot", "1");
+		REQUIRE(proc_handler_call(obs_get_proc_handler(), "midi_fadester_get_slot_value", &cd));
+		calldata_free(&cd);
+	}
 	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_read"));
 	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_move"));
 	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_release"));

@@ -104,6 +104,8 @@ visual_sidechain_add_test(
 target_link_libraries(vs-test-vendor-api PRIVATE plugin-support)
 # the shutdown gate's probe exists only in the test program, never in the plugin
 target_compile_definitions(vs-test-vendor-api PRIVATE VS_VENDOR_TEST_HOOKS)
+# the module pin's failure switch (Codex final #2)
+target_compile_definitions(vs-test-vendor-api PRIVATE MFD_ENGINE_TEST_HOOKS)
 visual_sidechain_add_test(
   test-modulator-properties
   test-modulator-properties.c

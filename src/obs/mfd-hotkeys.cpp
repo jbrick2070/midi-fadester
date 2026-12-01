@@ -10,6 +10,7 @@
 #include "obs/mfd-call-gate.h"
 #include "obs/mfd-engine.h"
 #include "obs/mfd-module-pin.h"
+#include "plugin-support.h"
 #include <obs-module.h>
 #include <obs-frontend-api.h>
 #include <util/config-file.h>
@@ -113,8 +114,13 @@ void mfd_hotkeys_register(void)
 	if (g_registered) {
 		return;
 	}
+	/* an action posted before unload may run after it: no hotkey is registered unless the module stays loaded */
+	if (!mfd_pin_module_for_late_callbacks()) {
+		obs_log(LOG_WARNING,
+			"Could not keep the module loaded; the Fadester Desk's hotkeys are not registered");
+		return;
+	}
 	mfd_call_gate_open(&g_gate);
-	mfd_pin_module_for_late_callbacks(); /* an action posted before unload may run after it */
 	for (int i = 0; i < MFD_DESK_HK_COUNT; i++) {
 		char name[64];
 		char label[256];
@@ -161,5 +167,10 @@ bool mfd_hotkeys_run_for_test(int action)
 void mfd_hotkeys_frontend_event_for_test(int event)
 {
 	on_frontend_event((enum obs_frontend_event)event, NULL);
+}
+
+bool mfd_hotkeys_registered_for_test(void)
+{
+	return g_registered;
 }
 #endif

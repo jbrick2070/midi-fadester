@@ -625,6 +625,15 @@ bool vs_vendor_api_register_with_ph(proc_handler_t *global_ph, signal_handler_t 
 		return false;
 	}
 
+	/* obs-websocket copies a request's callback before it calls it: a late call can arrive after unload, so no
+	 * request is registered unless the module stays loaded (obs/mfd-module-pin.h); also when Midi Fadester's own
+	 * vendor did not register */
+	if (!mfd_pin_module_for_late_callbacks()) {
+		obs_log(LOG_WARNING,
+			"Could not keep the module loaded; skipping 'visual-sidechain' vendor API registration");
+		return false;
+	}
+
 	calldata_init(&cd);
 	calldata_set_string(&cd, "name", VS_VENDOR_NAME);
 	const bool reg_ok = proc_handler_call(ws_ph, "vendor_register", &cd);
@@ -639,7 +648,6 @@ bool vs_vendor_api_register_with_ph(proc_handler_t *global_ph, signal_handler_t 
 	g_ws_ph = ws_ph;
 	g_vendor = vendor;
 	mfd_call_gate_open(&g_vendor_gate);
-	mfd_pin_module_for_late_callbacks(); /* also when Midi Fadester's own vendor did not register */
 
 	const bool r1 =
 		register_one_vendor_request(ws_ph, vendor, "get_signals", vs_vendor_handle_get_signals_gated, NULL);
