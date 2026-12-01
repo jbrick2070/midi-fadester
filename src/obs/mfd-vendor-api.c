@@ -9,6 +9,7 @@
 #include "core/mfd-text.h"
 #include "core/tbar-logic.h"
 #include "core/presence.h"
+#include "core/call-gate.h"
 #include <obs-module.h>
 #include <util/bmem.h>
 #include <util/darray.h>
@@ -22,11 +23,22 @@
 #include "obs/obs-websocket-api.h"
 #include "plugin-support.h"
 
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <dlfcn.h>
+#endif
+
 static obs_websocket_vendor g_vendor = NULL;
 static signal_handler_t *g_bridge_sh = NULL;
 static mfd_vendor_event_sink_fn g_event_sink = NULL;
 static void *g_event_sink_user_data = NULL;
 static volatile bool g_vendor_shutting_down = false;
+
+/* Every callback obs-websocket dispatches enters this gate first and leaves it last, after its UTF-8 pass; shutdown
+ * closes it and waits for it to empty (see core/call-gate.h). */
+static struct mfd_call_gate g_vendor_gate = MFD_CALL_GATE_INIT;
 
 /* Handlers that have let go of the engine lock but are still at work (get_catalog for one source builds that source's
  * filter properties with no lock held). Shutdown's lock-and-unlock only waits for handlers inside the lock, so it
@@ -1887,12 +1899,18 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 }
 
 /* Every reply leaves through obs-websocket, which writes it in strict UTF-8 mode with nothing to catch its error: each
- * handler's reply is made valid UTF-8 before it goes (C-01). The tests call the handlers themselves. */
+ * handler's reply is made valid UTF-8 before it goes (C-01). The whole call, the UTF-8 pass included, runs inside
+ * g_vendor_gate, so shutdown waits for all of it; a call that arrives after the gate closed touches nothing, not even
+ * priv_data. The tests call the handlers themselves. */
 #define MFD_UTF8_SAFE_HANDLER(handler)                                                                   \
 	static void handler##_utf8(obs_data_t *request_data, obs_data_t *response_data, void *priv_data) \
 	{                                                                                                \
+		if (!mfd_call_gate_enter(&g_vendor_gate)) {                                              \
+			return;                                                                          \
+		}                                                                                        \
 		handler(request_data, response_data, priv_data);                                         \
 		mfd_vendor_make_utf8_valid(response_data);                                               \
+		mfd_call_gate_leave(&g_vendor_gate);                                                     \
 	}
 MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_mix_reply)
 MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_get_state)
@@ -1907,9 +1925,43 @@ MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_fill_from_scene)
 MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_presence)
 #undef MFD_UTF8_SAFE_HANDLER
 
+#ifdef MFD_ENGINE_TEST_HOOKS
+mfd_vendor_request_fn mfd_vendor_presence_callback_for_test(void)
+{
+	return mfd_vendor_handle_presence_utf8;
+}
+#endif
+
+/* obs-websocket copies a request's callback before it calls it, so a call can still arrive after the request was
+ * unregistered, even after obs_module_unload returned. Once the vendor exists the module stays mapped until the process
+ * ends: such a late call then runs this module's code, finds g_vendor_gate closed and returns, instead of jumping into
+ * unloaded memory (Codex review of 1.6.0, finding 1). OBS unloads modules only at exit, so nothing is kept longer. */
+static void pin_module_for_late_callbacks(void)
+{
+	static bool pinned = false;
+	if (pinned) {
+		return;
+	}
+#ifdef _WIN32
+	HMODULE self = NULL;
+	pinned = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+				    (LPCWSTR)(void *)&pin_module_for_late_callbacks, &self) != 0;
+#else
+	Dl_info info;
+	if (dladdr((void *)&pin_module_for_late_callbacks, &info) != 0 && info.dli_fname) {
+		/* RTLD_NOLOAD: the module is loaded already; this only adds a reference that dlclose never drops */
+		pinned = dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE) != NULL;
+	}
+#endif
+	if (!pinned) {
+		obs_log(LOG_WARNING, "Could not keep the module loaded for late obs-websocket calls");
+	}
+}
+
 bool mfd_vendor_api_register(struct mfd_engine *eng)
 {
 	os_atomic_store_bool(&g_vendor_shutting_down, false);
+	mfd_call_gate_open(&g_vendor_gate);
 	proc_handler_t *global_ph = obs_get_proc_handler();
 	signal_handler_t *global_sh = obs_get_signal_handler();
 
@@ -1929,6 +1981,7 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 		obs_log(LOG_INFO, "obs-websocket is not loaded; skipping 'midi-fadester' vendor API registration");
 		return false;
 	}
+	pin_module_for_late_callbacks();
 
 	/* BroadcastCustomEvent is delivered to network clients, not native OBS event callbacks.
 	 * The provider sends the same correlated response to this fixed vendor request. */
@@ -1961,6 +2014,7 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 void mfd_vendor_api_shutdown(struct mfd_engine *eng)
 {
 	os_atomic_store_bool(&g_vendor_shutting_down, true);
+	mfd_call_gate_close(&g_vendor_gate); /* no websocket call enters after this */
 	os_atomic_store_bool(&g_mix_reply_registered, false);
 	if (g_vendor && obs_get_proc_handler()) {
 		obs_websocket_vendor_unregister_request(g_vendor, "mix_reply");
@@ -1983,6 +2037,7 @@ void mfd_vendor_api_shutdown(struct mfd_engine *eng)
 		mfd_engine_unlock(eng);
 	}
 	unlocked_calls_wait_for_none();
+	mfd_call_gate_wait_idle(&g_vendor_gate); /* every call that entered has left, its UTF-8 pass included */
 	g_vendor = NULL;
 	g_bridge_sh = NULL;
 	g_event_sink = NULL;

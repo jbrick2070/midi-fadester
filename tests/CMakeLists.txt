@@ -97,6 +97,7 @@ midi_fadester_add_test(test-apc40-profile test-apc40-profile.c "${_core}/apc40-p
 midi_fadester_add_test(test-tbar-logic test-tbar-logic.c "${_core}/tbar-logic.c")
 midi_fadester_add_test(test-vj-pads test-vj-pads.c "${_core}/vj-pads.c")
 midi_fadester_add_test(test-presence test-presence.c "${_core}/presence.c" "${_core}/help-url.c")
+midi_fadester_add_test(test-call-gate test-call-gate.c "${_core}/call-gate.c")
 # Fadester Help from the filters: the suite's shared language vectors, the topic URL, the opener hook and the fade
 # filter's Help button (headless libobs)
 add_executable(
@@ -176,6 +177,7 @@ add_executable(
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
   "${_core}/help-url.c"
+  "${_core}/call-gate.c"
 )
 target_include_directories(test-vendor-api PRIVATE "${CMAKE_SOURCE_DIR}/src")
 # the engine's *_for_test hooks exist only in the test programs, never in the plugin
@@ -225,6 +227,7 @@ add_executable(
   "${_core}/mfd-text.c"
   "${_core}/presence.c"
   "${_core}/help-url.c"
+  "${_core}/call-gate.c"
 )
 set_target_properties(test-ui-dialog PROPERTIES AUTOMOC ON)
 target_compile_definitions(

@@ -85,6 +85,8 @@ target_sources(
     src/core/presence.c
     src/core/help-url.h
     src/core/help-url.c
+    src/core/call-gate.h
+    src/core/call-gate.c
     src/midi/winmm-device.h
     src/obs/mfd-layer-filter.h
     src/obs/mfd-layer-filter.c

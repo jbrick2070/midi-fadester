@@ -854,6 +854,40 @@ static void *mt_tick_worker(void *arg)
 	return NULL;
 }
 
+/* A fake obs-websocket dispatcher thread for the "presence" request: it calls the registered callback (the gated
+ * UTF-8 wrapper) over and over while the main thread shuts the vendor API down. A call that starts after
+ * mfd_vendor_api_shutdown has returned must give no reply (Codex review of 1.6.0, finding 1). */
+struct presence_dispatch_ctx {
+	struct mfd_engine *eng;
+	mfd_vendor_request_fn callback;
+	volatile bool shutdown_done;
+	volatile bool stop;
+	volatile long calls;
+	volatile long calls_after_shutdown;
+	volatile long late_replies;
+};
+
+static void *presence_dispatch_worker(void *arg)
+{
+	struct presence_dispatch_ctx *ctx = arg;
+	while (!os_atomic_load_bool(&ctx->stop)) {
+		obs_data_t *req = obs_data_create_from_json("{\"app\":\"companion\",\"ttlMs\":10000}");
+		obs_data_t *res = obs_data_create();
+		const bool after = os_atomic_load_bool(&ctx->shutdown_done);
+		ctx->callback(req, res, ctx->eng);
+		if (after) {
+			os_atomic_inc_long(&ctx->calls_after_shutdown);
+			if (obs_data_has_user_value(res, "ok")) {
+				os_atomic_inc_long(&ctx->late_replies);
+			}
+		}
+		os_atomic_inc_long(&ctx->calls);
+		obs_data_release(req);
+		obs_data_release(res);
+	}
+	return NULL;
+}
+
 static void *mt_vendor_worker(void *arg)
 {
 	struct mt_stress_ctx *ctx = (struct mt_stress_ctx *)arg;
@@ -8513,7 +8547,29 @@ int main(void)
 		REQUIRE(mt_ph != NULL && mt_sh != NULL);
 		REQUIRE(mfd_bridge_register_with_handlers(mt_ph, mt_sh, mt_eng));
 
+		/* Shutdown while fake dispatcher threads keep calling the registered presence callback */
+		struct presence_dispatch_ctx pd;
+		memset(&pd, 0, sizeof(pd));
+		pd.eng = mt_eng;
+		pd.callback = mfd_vendor_presence_callback_for_test();
+		REQUIRE(pd.callback != NULL);
+		pthread_t th_pd[4];
+		for (int i = 0; i < 4; ++i) {
+			REQUIRE(pthread_create(&th_pd[i], NULL, presence_dispatch_worker, &pd) == 0);
+		}
+		while (os_atomic_load_long(&pd.calls) < 400L) {
+			os_sleep_ms(1);
+		}
 		mfd_vendor_api_shutdown(mt_eng);
+		os_atomic_store_bool(&pd.shutdown_done, true);
+		while (os_atomic_load_long(&pd.calls_after_shutdown) < 400L) {
+			os_sleep_ms(1);
+		}
+		os_atomic_store_bool(&pd.stop, true);
+		for (int i = 0; i < 4; ++i) {
+			REQUIRE(pthread_join(th_pd[i], NULL) == 0);
+		}
+		REQUIRE(os_atomic_load_long(&pd.late_replies) == 0L);
 		req = obs_data_create();
 		res = obs_data_create();
 		mfd_vendor_handle_get_state(req, res, mt_eng);
