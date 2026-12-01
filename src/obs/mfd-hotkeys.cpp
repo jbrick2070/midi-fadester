@@ -24,10 +24,10 @@ static bool g_registered;
 static bool g_frontend_cb; /* UI thread: our frontend event callback is registered */
 
 /* Hotkey callbacks come on the UI thread (a key press) or on obs-websocket's thread (TriggerHotkeyByName), with
- * libobs's hotkey lock held either way; the posted actions run on the UI thread later, maybe after OBS has exited or the
- * module has shut down. Both enter this gate first. It closes when OBS sends EXIT (OBS has cleared its scenes by then,
- * and flushes posted events before modules unload, so a Blackout posted just before would build its black source on a
- * scene-less OBS) and at the latest in mfd_hotkeys_shutdown. */
+ * libobs's hotkey lock held either way; the posted actions run on the UI thread later, maybe after OBS has exited or
+ * the module has shut down. Both enter this gate first. It closes when OBS sends EXIT (OBS has cleared its scenes by
+ * then, and flushes posted events before modules unload, so a Blackout posted just before would build its black
+ * source on a scene-less OBS) and at the latest in mfd_hotkeys_shutdown. */
 static struct mfd_call_gate g_gate = MFD_CALL_GATE_INIT;
 
 /* True when the action ran (the gate was open). */
@@ -97,7 +97,8 @@ static void on_frontend_event(enum obs_frontend_event event, void *data)
 		load_bindings();
 	}
 	if (event == OBS_FRONTEND_EVENT_EXIT) {
-		/* nothing a hotkey posted acts after this; shutdown still unregisters them and waits (non-blocking here) */
+		/* nothing a hotkey posted acts after this (closing does not block); shutdown still unregisters the
+		 * hotkeys and waits */
 		mfd_call_gate_close(&g_gate);
 		if (g_frontend_cb) {
 			/* OBS takes its callbacks away right after EXIT, before modules unload */

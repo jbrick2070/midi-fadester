@@ -40,7 +40,7 @@ set(
 set(
   _checks
   "Desk.VsNoAnswer|Basic.MainMenu.Tools,OBSWebSocket.Settings.DialogTitle"
-  "Desk.Help.Scenes|Basic.Main.Scenes"
+  "Desk.Help.Scenes|Basic.Main.Scenes,StudioMode.Preview,StudioMode.Program"
   "Desk.Timing|Transition"
   "Desk.Tip.Owned|Basic.MainMenu.Tools"
   "Desk.WhyProfile|Basic.MainMenu.Tools"
@@ -70,6 +70,10 @@ set(
   "Desk.Help.WebTip|Basic.MainMenu.Help"
   "Dialog.FirstRun.ShowDeskTip|Basic.MainMenu.Help"
   # the Fadester Desk's scene fades and their OBS hotkeys (1.6.0): OBS's Preview and Program
+  "Desk.Help.Pads|StudioMode.Preview,StudioMode.Program"
+  "Desk.SceneTip.Program|StudioMode.Program"
+  "Desk.Follows|StudioMode.Program"
+  "Desk.SceneOnAir|StudioMode.Program"
   "Desk.Session|StudioMode.Preview,StudioMode.Program"
   "Desk.RowSceneFade|StudioMode.Preview,StudioMode.Program"
   "Desk.Tip.SceneFade|StudioMode.Preview,StudioMode.Program"
@@ -106,6 +110,11 @@ set(
   "Desk.Help.Web|ru|Basic.MainMenu.Help|справка"
   "Desk.Help.WebTip|ru|Basic.MainMenu.Help|справке"
   "Dialog.FirstRun.ShowDeskTip|ru|Basic.MainMenu.Help|справке"
+  "Desk.Help.Pads|ru|StudioMode.Program|Передачу"
+  "Desk.Help.Scenes|ru|StudioMode.Program|Передачу"
+  "Desk.SceneTip.Program|ru|StudioMode.Program|Передачу"
+  "Desk.Follows|ru|StudioMode.Program|Передаче"
+  "Desk.SceneOnAir|ru|StudioMode.Program|Передаче"
   "Desk.Session|ru|StudioMode.Program|Передачу"
   "Desk.RowSceneFade|ru|StudioMode.Program|Передачу"
   "Desk.Tip.SceneFade|ru|StudioMode.Program|Передачу"

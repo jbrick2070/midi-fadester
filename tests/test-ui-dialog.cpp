@@ -2938,11 +2938,11 @@ int main(int argc, char **argv)
 			}
 			const QPoint fade_at = fade->mapTo(sd, QPoint(0, 0));
 
-			/* U1-03: ON AIR and PREVIEW are two lines, each with its word, and the largest text on the dock */
+			/* U1-03: PROGRAM and PREVIEW are two lines, each with its word, and the largest text on the dock */
 			auto *on_air = sd->findChild<QLabel *>(QStringLiteral("mfdDeskOnAir"));
 			auto *preview = sd->findChild<QLabel *>(QStringLiteral("mfdDeskPreview"));
 			REQUIRE(on_air && preview && on_air->isVisible() && preview->isVisible());
-			REQUIRE(on_air->text() == QStringLiteral("ON AIR  Red"));
+			REQUIRE(on_air->text() == QStringLiteral("PROGRAM  Red"));
 			REQUIRE(preview->text() == QStringLiteral("PREVIEW  Blue"));
 			REQUIRE(preview->mapTo(sd, QPoint(0, 0)).y() > on_air->mapTo(sd, QPoint(0, 0)).y());
 			for (QLabel *l : sd->findChildren<QLabel *>()) {
@@ -3581,7 +3581,7 @@ int main(int argc, char **argv)
 				pump_ui();
 				mfd_engine_flush_pending_ui_work(&eng);
 				REQUIRE(g_dock_cmd_count == 0);
-				REQUIRE(status->text() == QStringLiteral("That scene is on air already."));
+				REQUIRE(status->text() == QStringLiteral("That scene is in Program already."));
 				/* with the APC40 back and Learn running, the grid stays and so do the scene buttons */
 				eng.midi_dev.is_open = true;
 				const int was_learning = eng.learning_slot_index;

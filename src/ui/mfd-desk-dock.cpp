@@ -486,7 +486,7 @@ private:
 
 	struct mfd_engine *eng_ = nullptr;
 	QLabel *title_ = nullptr;
-	QLabel *on_air_ = nullptr;  /* "ON AIR  <scene>", red */
+	QLabel *on_air_ = nullptr;  /* "PROGRAM  <scene>", red */
 	QLabel *preview_ = nullptr; /* "PREVIEW  <scene>", green; Studio Mode only */
 	QLabel *row_names_[kRows] = {};
 	QLabel *timing_ = nullptr;
@@ -715,7 +715,7 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 			} else if (on_air) {
 				/* the engine leaves the scene on air as it is: say so, or the click looks lost. Over a standing
 				 * reason for a few seconds: with no APC40 that reason is always there. */
-				sayStatus(mfdText("Desk.SceneOnAir", "That scene is on air already."), true);
+				sayStatus(mfdText("Desk.SceneOnAir", "That scene is in Program already."), true);
 			}
 			refresh();
 		});
@@ -1088,11 +1088,11 @@ void MfdDeskDock::showHelp()
 		{"mfdDeskHelpPads",
 		 mfdText("Desk.Help.Pads",
 			 "Columns 1\xE2\x80\x93"
-			 "8 are the sources of the scene on air, bottom layer first: empty faders fill "
+			 "8 are the sources of the scene in Program, bottom layer first: empty faders fill "
 			 "themselves and follow the scene; a fader you set yourself stays. Blend (the bottom pad row on the APC40): "
 			 "the source's other blend (Shift: next blend). Flash: 100 % while held (Shift: dark while held). Fade "
 			 "out: out and back (Shift: cut out). Show / hide: the source's eye in OBS (Shift: show at 100 %). Fade, "
-			 "beats (the top row): the yellow pad cuts Preview on air; the green pads fade it over 32, 16, 8, 4, 2, "
+			 "beats (the top row): the yellow pad cuts Preview to Program; the green pads fade it over 32, 16, 8, 4, 2, "
 			 "1 or \xC2\xBD beats. Reset (Clip Stop on the APC40): that column back to its own blend (Shift: pin the "
 			 "column to its source). Reset all (Stop All Clips): every effect off and every source back to its own "
 			 "blend (Shift: fade every source out).")},
@@ -1100,8 +1100,9 @@ void MfdDeskDock::showHelp()
 		 mfdText("Desk.Help.Scenes",
 			 "The five scene buttons (Scene Launch 1\xE2\x80\x93"
 			 "5 on the APC40) are the first five scenes in the "
-			 "Scenes list. Press once for Preview, again to fade it on air; Shift + button (Ctrl-click on the dock, "
-			 "Cmd-click on a Mac) sends it straight on air. On air red, Preview green. Blackout (Session): the audience "
+			 "Scenes list. Press once for Preview, again to fade it to Program; Shift + button (Ctrl-click on the dock, "
+			 "Cmd-click on a Mac) sends it straight to Program. Program red, Preview green. Blackout (Session): the "
+			 "audience "
 			 "sees black, and the picture comes back on the next press. Cue Level knob: transition length (Shift: source "
 			 "fade time). Panic (Record): all Visual Sidechain effects off, then Restore. Tap (Metronome): its tap "
 			 "tempo (Shift: Hold BPM). Shift + Tap Tempo: Beat 1.")},
@@ -1134,7 +1135,7 @@ void MfdDeskDock::showHelp()
 }
 
 /* The dock's text is OBS's own, its font-size setting included: nothing here fixes a size. Only what must stand out is
- * set, worked out from that size: the title a little larger, ON AIR and PREVIEW the largest text on the dock. */
+ * set, worked out from that size: the title a little larger, PROGRAM and PREVIEW the largest text on the dock. */
 void MfdDeskDock::applyFontSizes()
 {
 	const int base = fontInfo().pixelSize();
@@ -1403,7 +1404,7 @@ void MfdDeskDock::refresh()
 		setTip(l, full);
 		setLabel(l, l->fontMetrics().elidedText(full, Qt::ElideRight, std::max(60, l->width() - 14)));
 	};
-	chip(on_air_, mfdFill(mfdText("Desk.OnAirChip", "ON AIR  %1"), {program.isEmpty() ? none : program}));
+	chip(on_air_, mfdFill(mfdText("Desk.OnAirChip", "PROGRAM  %1"), {program.isEmpty() ? none : program}));
 	bool show_preview = view_.studio_mode && !preview.isEmpty();
 	if (preview_->isHidden() == show_preview) {
 		preview_->setVisible(show_preview);
@@ -1437,8 +1438,9 @@ void MfdDeskDock::refresh()
 								     std::max(40, scenes_[j]->width() - 8));
 		shown.replace(QLatin1Char('&'), QStringLiteral("&&"));
 		setButtonText(scenes_[j], shown);
-		QString what = !view_.studio_mode ? mfdText("Desk.SceneTip.Program", "Click: put this scene on air.")
-						  : sceneTipStudio();
+		QString what = !view_.studio_mode
+				       ? mfdText("Desk.SceneTip.Program", "Click: put this scene in Program.")
+				       : sceneTipStudio();
 		/* The scene buttons work from the mouse without the APC40 (U1-06 c): they key off OBS having loaded, the
 		 * scene being there and no crossfader throw, never off pads_on, which is also false while loading and
 		 * while Learn or Set up runs. Only while the APC40's pads act does a button a strip learned stay that
@@ -1465,8 +1467,8 @@ void MfdDeskDock::refresh()
 										std::max(28, col_names_[i]->width())));
 		setCss(col_names_[i], src.isEmpty() ? QStringLiteral("color: #6b7280;") : QString()); /* not a layer */
 		setTip(col_names_[i],
-		       !src.isEmpty()     ? src + (st.follows ? mfdText("Desk.Follows", " (follows the scene on air)")
-							      : mfdText("Desk.Pinned", " (pinned)"))
+		       !src.isEmpty() ? src + (st.follows ? mfdText("Desk.Follows", " (follows the scene in Program)")
+							  : mfdText("Desk.Pinned", " (pinned)"))
 		       : !label.isEmpty() ? mfdFill(mfdText("Desk.Tip.NotLayer",
 							    "Its fader drives %1, not a source in the scene."),
 						    {label})

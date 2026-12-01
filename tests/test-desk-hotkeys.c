@@ -163,6 +163,44 @@ static int check_language(const char *lang)
 	for (int p = 1; p < (int)MFD_VJ_STRIPS; p++) {
 		REQUIRE(strstr(labels[MFD_DESK_HK_SCENE_FADE_FIRST + p], beats[p - 1]) != NULL);
 	}
+	/* The beat labels are one family: the N-beats text is the template with N in place of %1, and the 1-beat and
+	 * 1/2-beat texts read the same up to the number (their own noun form may follow), with each other's number swapped
+	 * the only difference between them. */
+	const char *tmpl = lookup("Hotkey.Desk.SceneFade");
+	const char *at = strstr(tmpl, "%1");
+	REQUIRE(at != NULL);
+	const size_t head = (size_t)(at - tmpl);
+	const char *tail = at + 2;
+	for (int p = 1; p <= 5; p++) {
+		char want[256];
+		snprintf(want, sizeof(want), "%.*s%s%s", (int)head, tmpl, beats[p - 1], tail);
+		if (strcmp(labels[MFD_DESK_HK_SCENE_FADE_FIRST + p], want) != 0) {
+			fprintf(stderr, "%s: pad %d '%s', expected '%s'\n", lang, p,
+				labels[MFD_DESK_HK_SCENE_FADE_FIRST + p], want);
+		}
+		REQUIRE(strcmp(labels[MFD_DESK_HK_SCENE_FADE_FIRST + p], want) == 0);
+	}
+	const char *one = labels[MFD_DESK_HK_SCENE_FADE_FIRST + 6];
+	const char *half = labels[MFD_DESK_HK_SCENE_FADE_FIRST + 7];
+	REQUIRE(strncmp(one, tmpl, head) == 0 && one[head] == '1' && !(one[head + 1] >= '0' && one[head + 1] <= '9'));
+	REQUIRE(strncmp(half, tmpl, head) == 0 && strncmp(half + head, "\xC2\xBD", 2) == 0);
+	REQUIRE(strcmp(one + head + 1, half + head + 2) == 0); /* the same after the number */
+	REQUIRE(strstr(one, "\xC2\xBD") == NULL);
+	if (strcmp(lang, "en-US") == 0) { /* English: singular after 1 and 1/2 */
+		REQUIRE(strstr(one, "1 beats") == NULL && strstr(half, "\xC2\xBD beats") == NULL);
+	}
+	/* the Fadester Desk dock's pad tips, the same family */
+	const char *dtmpl = lookup("Desk.Tip.SceneFade");
+	const char *done = lookup("Desk.Tip.SceneFadeOne");
+	const char *dhalf = lookup("Desk.Tip.SceneFadeHalf");
+	REQUIRE(dtmpl && done && dhalf);
+	const char *dat = strstr(dtmpl, "%1");
+	REQUIRE(dat != NULL);
+	const size_t dhead = (size_t)(dat - dtmpl);
+	REQUIRE(strncmp(done, dtmpl, dhead) == 0 && done[dhead] == '1' &&
+		!(done[dhead + 1] >= '0' && done[dhead + 1] <= '9'));
+	REQUIRE(strncmp(dhalf, dtmpl, dhead) == 0 && strncmp(dhalf + dhead, "\xC2\xBD", 2) == 0);
+	REQUIRE(strcmp(done + dhead + 1, dhalf + dhead + 2) == 0);
 	mfd_text_set_lookup(NULL);
 	free_locale();
 	return 0;

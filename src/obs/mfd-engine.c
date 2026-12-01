@@ -7857,7 +7857,7 @@ void mfd_engine_desk_fade(struct mfd_engine *eng)
 		return;
 	}
 	mfd_engine_lock(eng);
-	if (eng->frontend_finished_loading) { /* as the scene buttons: nothing while OBS loads or after it exits */
+	if (eng->frontend_finished_loading) { /* as the scene buttons: nothing while OBS loads */
 		vj_take_locked(eng);
 		mfd_engine_mark_ui_dirty(eng, false); /* under the lock: the unlock wakes the UI thread */
 	}
@@ -7883,7 +7883,7 @@ void mfd_engine_desk_blackout(struct mfd_engine *eng)
 		return;
 	}
 	mfd_engine_lock(eng);
-	if (eng->frontend_finished_loading) { /* no blackout can be on before OBS has loaded or after it exits */
+	if (eng->frontend_finished_loading) {                   /* no blackout can be on before OBS has loaded */
 		mfd_blackout_toggle(eng->cached_transition_ms); /* lock order: engine, then the blackout's own */
 		eng->vj_state_dirty = true;
 		mfd_engine_mark_ui_dirty(eng, false);
