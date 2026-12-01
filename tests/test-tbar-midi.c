@@ -332,29 +332,73 @@ static int test_refusal_hands_off(void)
 static int test_relook_while_missing(void)
 {
 	const uint64_t gap = 250, expiry = 2000;
-	uint64_t last = 0;
-	int looks = 0;
+	/* the packed state: the time and the queued bit, together */
+	uint64_t state = mfd_tbar_midi_reresolve_pack(1001, true);
+	REQUIRE(mfd_tbar_midi_reresolve_last(state) == 1000 && mfd_tbar_midi_reresolve_queued(state));
+	REQUIRE(!mfd_tbar_midi_reresolve_queued(mfd_tbar_midi_reresolve_pack(1000, false)));
+	/* never with Studio Mode off, nor with the slider found */
+	REQUIRE(mfd_tbar_midi_relook_wanted(true, false, 5000, 0, gap, expiry));
+	REQUIRE(!mfd_tbar_midi_relook_wanted(false, false, 5000, 0, gap, expiry));
+	REQUIRE(!mfd_tbar_midi_relook_wanted(true, true, 5000, 0, gap, expiry));
+	/* a queued look blocks the next until it expires */
+	state = mfd_tbar_midi_reresolve_pack(1000, true);
+	REQUIRE(!mfd_tbar_midi_relook_wanted(true, false, 1500, state, gap, expiry));
+	REQUIRE(mfd_tbar_midi_relook_wanted(true, false, 3000, state, gap, expiry));
+
+	/* played as the tick plays it: a look is asked for (claimed: the time stored, queued), runs at once (queued
+	 * cleared); the duplicate goes away at 1.5 s; Studio Mode goes off at 2.5 s and comes back missing at 2.8 s */
+	state = 0;
+	int looks = 0, looks_after_found = 0, looks_studio_off = 0;
 	bool found = false, studio = true;
-	uint64_t found_at = 0;
-	for (uint64_t t = 16; t <= 3000; t += 16) {
-		if (t >= 1500 && studio && !found && t < 2000) {
-			found = true; /* the duplicate went away: the next look finds it */
+	for (uint64_t t = 16; t <= 3200; t += 16) {
+		if (t >= 1500 && t < 2000) {
+			found = true;
 		}
-		if (t >= 2500) {
-			studio = false;
+		if (t >= 2000) {
+			found = false; /* lost again */
 		}
-		const bool wanted = studio && !found && mfd_tbar_midi_reresolve_due(t, last, false, gap, expiry);
-		if (wanted) {
-			last = t;
+		studio = t < 2500 || t >= 2800;
+		if (mfd_tbar_midi_relook_wanted(studio, found, t, state, gap, expiry)) {
+			state = mfd_tbar_midi_reresolve_pack(t, true);  /* claimed */
+			state = mfd_tbar_midi_reresolve_pack(t, false); /* the look ran */
 			++looks;
-		}
-		if (found && found_at == 0) {
-			found_at = t;
+			if (found) {
+				++looks_after_found;
+			}
+			if (!studio) {
+				++looks_studio_off;
+			}
 		}
 	}
-	/* about one look per gap while missing (0 to 1.5 s), none after */
-	REQUIRE(looks >= 5 && looks <= 7);
-	REQUIRE(last < 1500 && found_at >= 1500);
+	REQUIRE(looks_after_found == 0 && looks_studio_off == 0);
+	REQUIRE(looks >= 8 && looks <= 12); /* about one per gap while missing in Studio Mode */
+	return 0;
+}
+
+/* agy round 9: a driver refusal for lack of a slider gives the engine's throw up at once, so OBS's thread lets the
+ * refused throw go too, whether or not the slider is back by then, and also a command of it still parked */
+static int test_refused_throw_left(void)
+{
+	REQUIRE(mfd_tbar_midi_refused_throw_left(true, false, 5, 5));   /* under way */
+	REQUIRE(mfd_tbar_midi_refused_throw_left(false, true, 5, 5));   /* only parked */
+	REQUIRE(!mfd_tbar_midi_refused_throw_left(false, false, 5, 5)); /* nothing of it left on OBS's thread */
+	REQUIRE(!mfd_tbar_midi_refused_throw_left(true, false, 6, 5));  /* a newer throw since: left alone */
+	/* played: throw 5 writes; the slider is lost and found again before OBS's thread gets to the hand-off; the
+	 * throw is let go all the same (the engine already gave it up), and its later commands are dropped */
+	struct model m;
+	memset(&m, 0, sizeof(m));
+	m.throw_epoch = 5;
+	const struct mfd_tbar_midi_after ok = {true, true, true, true, true, true};
+	REQUIRE(play(&m, 5, true, false, true, &ok) == 'W' && m.ui.throw_active);
+	const bool slider_back = true;
+	REQUIRE(!mfd_tbar_midi_refusal_hands_off(m.ui.throw_active, slider_back, m.throw_epoch, 5));
+	REQUIRE(mfd_tbar_midi_refused_throw_left(m.ui.throw_active, false, m.throw_epoch, 5));
+	mfd_tbar_midi_leave_to_operator(&m.ui, 5);
+	REQUIRE(!m.ui.throw_active && !m.ui.parked);
+	REQUIRE(play(&m, 5, true, false, true, &ok) == 'D');
+	/* the engine starts the next throw (it let go of the latch): it goes on */
+	m.throw_epoch = 6;
+	REQUIRE(play(&m, 6, true, false, true, &ok) == 'W');
 	return 0;
 }
 
@@ -367,6 +411,7 @@ int main(void)
 	REQUIRE(test_reresolve_rate() == 0);
 	REQUIRE(test_refusal_hands_off() == 0);
 	REQUIRE(test_relook_while_missing() == 0);
+	REQUIRE(test_refused_throw_left() == 0);
 	printf("test-tbar-midi: PASS\n");
 	return 0;
 }

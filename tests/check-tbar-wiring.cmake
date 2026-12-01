@@ -156,14 +156,41 @@ if(NOT _drv_at EQUAL -1)
   string(FIND "${_drv_rest}" "\n}\n" _drv_end)
   string(SUBSTRING "${_drv_rest}" 0 ${_drv_end} _drv)
 endif()
-require_in_order("the look again" "${_drv}" "if (act.report_missing_slider_error) {" "request_slider_reresolve(epoch);")
+require_in_order(
+  "the look again"
+  "${_drv}"
+  "if (act.report_missing_slider_error) {"
+  "request_slider_reresolve(epoch);"
+  "post_refusal_hand_off(epoch);"
+)
+# A refusal lets the refused throw go on OBS's thread, once per epoch, whether or not the slider is back (agy round 9)
+function_body("static void post_refusal_hand_off(uint64_t epoch)" _refused)
+require_in_order(
+  "the refused throw"
+  "${_refused}"
+  "g_refused_hand_off_epoch.exchange(epoch, std::memory_order_acq_rel) == epoch"
+  "if (!g_tbar_receiver) {"
+  "mfd_tbar_midi_refused_throw_left("
+  "g_pending_deferred_tbar.active && g_pending_deferred_tbar.epoch == epoch"
+  "midi_throw_left_to_operator_on_ui_thread(epoch);"
+  "Qt::QueuedConnection"
+)
+# The record's watch is taken out before it is released (agy round 9)
+function_body("static void host_unwatch(void *)" _unwatch)
+require_in_order(
+  "the record's watch"
+  "${_unwatch}"
+  "obs_source_t *src = g_watch_source;"
+  "g_watch_source = nullptr;"
+  "obs_source_release(src);"
+)
 function_body("static void request_slider_reresolve(uint64_t refused_epoch)" _rr)
 require_in_order(
   "the look again"
   "${_rr}"
   "QCoreApplication *app = QCoreApplication::instance();"
   "mfd_tbar_midi_reresolve_due("
-  "g_reresolve_queued.compare_exchange_strong(queued_seen, true, std::memory_order_acq_rel)"
+  "g_reresolve_state.compare_exchange_strong(seen, mfd_tbar_midi_reresolve_pack(now, true),"
   "if (!g_tbar_receiver) {"
   "refresh_studio_mode_state_on_ui_thread();"
   "mfd_tbar_midi_refusal_hands_off("
@@ -179,8 +206,14 @@ require_in_order(
   "QObject::disconnect(g_record_value_conn);"
   "QObject::disconnect(g_record_release_conn);"
   "g_record_slider.clear();"
+  "const uint64_t seq = ++g_record_connect_seq;"
   "slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });"
+  "if (seq != g_record_connect_seq) {"
+  "return nullptr;"
   "if (!slider || !g_tbar_receiver) {"
+  "return nullptr;"
+  "!mfd_tbar_slider_passes(slider, tbar_main_window())"
+  "return nullptr;"
   "g_record_slider = slider;"
 )
 # While no slider is recognised in Studio Mode, the engine's tick keeps asking for a look (Sonnet round 9)
@@ -196,14 +229,15 @@ function_body("static bool slider_relook_wanted(void)" _relook)
 require_in_order(
   "the look while missing"
   "${_relook}"
+  "mfd_tbar_midi_relook_wanted("
   "g_studio_mode_active.load(std::memory_order_relaxed)"
   "g_slider_tbar_found.load(std::memory_order_relaxed)"
-  "mfd_tbar_midi_reresolve_due("
+  "g_reresolve_state.load(std::memory_order_acquire)"
 )
 require_in_order(
   "the look while missing"
   "${_rr}"
-  "!g_reresolve_queued.compare_exchange_strong(queued_seen, true, std::memory_order_acq_rel)"
+  "!g_reresolve_state.compare_exchange_strong(seen, mfd_tbar_midi_reresolve_pack(now, true),"
 )
 # The slider found again clears the engine's T-bar error, so the strip is writable again (agy round 8)
 function_body("static void store_slider_found(bool found)" _found)

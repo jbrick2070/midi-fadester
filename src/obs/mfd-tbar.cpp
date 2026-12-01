@@ -105,8 +105,9 @@ static mfd_deferred_tbar_cmd g_pending_deferred_tbar = {false, 0, false, false, 
 static mfd::TbarDesk g_tbar_desk;
 static QObject *g_tbar_receiver = nullptr; /* made in mfd_tbar_init, deleted in mfd_tbar_shutdown */
 static mfd_tbar_record g_tbar_record;
-static QPointer<QSlider> g_job_slider;    /* the slider this request found, written only while it still passes */
-static QPointer<QSlider> g_record_slider; /* the slider whose signals end the record */
+static QPointer<QSlider> g_job_slider;       /* the slider this request found, written only while it still passes */
+static QPointer<QSlider> g_record_slider;    /* the slider whose signals end the record */
+static uint64_t g_record_connect_seq = 0ULL; /* connect_record_signals calls, to notice one made from inside another */
 static QMetaObject::Connection g_record_value_conn;
 static QMetaObject::Connection g_record_release_conn;
 static obs_source_t *g_watch_source = nullptr;   /* the record's transition, held while it is watched */
@@ -175,9 +176,22 @@ static QSlider *connect_record_signals(QSlider *slider)
 	QObject::disconnect(g_record_value_conn);
 	QObject::disconnect(g_record_release_conn);
 	g_record_slider.clear();
+	const bool was_open = g_tbar_record.open;
+	const uint64_t seq = ++g_record_connect_seq;
 	slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });
+	/* The code that ran while the old throw ended may have called this again (a lookup of its own): that call's
+	 * connections stand, and this older one hands back nothing (fail closed; the next lookup finds the slider). */
+	if (seq != g_record_connect_seq) {
+		return nullptr;
+	}
 	if (!slider || !g_tbar_receiver) {
-		return slider;
+		return nullptr; /* gone, or shut down: nothing to connect, nothing to drive */
+	}
+	/* ...and may have changed the slider, added a second one, or turned Studio Mode off: when a throw was ended, the
+	 * whole rule is checked again (one walk) */
+	if (was_open &&
+	    (!obs_frontend_preview_program_mode_active() || !mfd_tbar_slider_passes(slider, tbar_main_window()))) {
+		return nullptr;
 	}
 	g_record_slider = slider;
 	/* Direct: the record must hear a change while it happens, also one made from inside the job's own write. The
@@ -345,17 +359,19 @@ static bool host_preview_is_program(void *)
 
 static void host_unwatch(void *)
 {
-	if (!g_watch_source) {
+	/* taken out first: code that runs while the source is released (its last reference) can call this again */
+	obs_source_t *src = g_watch_source;
+	g_watch_source = nullptr;
+	if (!src) {
 		return;
 	}
-	signal_handler_t *sh = obs_source_get_signal_handler(g_watch_source);
+	signal_handler_t *sh = obs_source_get_signal_handler(src);
 	if (sh) {
 		signal_handler_disconnect(sh, "transition_start", on_watched_transition_start, nullptr);
 		signal_handler_disconnect(sh, "transition_stop", on_watched_transition_stop, nullptr);
 		signal_handler_disconnect(sh, "transition_video_stop", on_watched_transition_stop, nullptr);
 	}
-	obs_source_release(g_watch_source);
-	g_watch_source = nullptr;
+	obs_source_release(src);
 }
 
 static void host_watch(void *ctx, const void *source)
@@ -849,9 +865,10 @@ static void set_midi_ui_state(const struct mfd_tbar_midi_ui_state &st)
 
 static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)
 {
-	if (!g_tbar_slider.isNull() && !g_logged_disabled_warning.exchange(true, std::memory_order_relaxed)) {
+	if (!g_tbar_slider.isNull() && !mfd_tbar_slider_drivable(g_tbar_slider.data()) &&
+	    !g_logged_disabled_warning.exchange(true, std::memory_order_relaxed)) {
 		obs_log(LOG_WARNING,
-			"Studio Mode 'slider-tbar' QSlider is disabled or changed: the MIDI T-bar throw is left where it is, to the operator.");
+			"Studio Mode 'slider-tbar' QSlider is disabled: the MIDI T-bar throw is left where it is, to the operator.");
 	}
 	struct mfd_tbar_midi_ui_state st = midi_ui_state();
 	mfd_tbar_midi_leave_to_operator(&st, epoch);
@@ -3593,8 +3610,8 @@ bool mfd_tbar_is_studio_mode_active(void)
  */
 #define MFD_TBAR_RERESOLVE_GAP_NS 250000000ULL
 #define MFD_TBAR_RERESOLVE_EXPIRY_NS 2000000000ULL
-static std::atomic<bool> g_reresolve_queued{false};
-static std::atomic<uint64_t> g_reresolve_last_ns{0ULL};
+/* when the last look was asked for and whether it is still queued, in one word (mfd_tbar_midi_reresolve_pack) */
+static std::atomic<uint64_t> g_reresolve_state{0ULL};
 
 static void request_slider_reresolve(uint64_t refused_epoch)
 {
@@ -3602,34 +3619,67 @@ static void request_slider_reresolve(uint64_t refused_epoch)
 	if (!app) {
 		return;
 	}
-	/* Two callers on two threads (the engine's driver, on its tick; the re-look below, on OBS's thread): the due check
-	 * and the claim are one compare-exchange from the value the check saw, so only one of them posts. */
+	/* Two callers on two threads (the engine's driver, on its tick; the re-look, on OBS's thread): the due check and
+	 * the claim are one compare-exchange of the whole word the check saw (time and queued together), so exactly one
+	 * of them posts, also when a queued look has expired. */
 	const uint64_t now = os_gettime_ns();
-	bool queued_seen = g_reresolve_queued.load(std::memory_order_acquire);
-	if (!mfd_tbar_midi_reresolve_due(now, g_reresolve_last_ns.load(std::memory_order_relaxed), queued_seen,
+	uint64_t seen = g_reresolve_state.load(std::memory_order_acquire);
+	if (!mfd_tbar_midi_reresolve_due(now, mfd_tbar_midi_reresolve_last(seen), mfd_tbar_midi_reresolve_queued(seen),
 					 MFD_TBAR_RERESOLVE_GAP_NS, MFD_TBAR_RERESOLVE_EXPIRY_NS) ||
-	    !g_reresolve_queued.compare_exchange_strong(queued_seen, true, std::memory_order_acq_rel)) {
+	    !g_reresolve_state.compare_exchange_strong(seen, mfd_tbar_midi_reresolve_pack(now, true),
+						       std::memory_order_acq_rel)) {
 		return;
 	}
-	g_reresolve_last_ns.store(now, std::memory_order_relaxed);
 	const bool posted = QMetaObject::invokeMethod(
 		app,
 		[refused_epoch]() {
-			g_reresolve_queued.store(false, std::memory_order_release);
+			g_reresolve_state.fetch_and(~1ULL, std::memory_order_acq_rel); /* no longer queued */
 			if (!g_tbar_receiver) {
 				return; /* shut down */
 			}
 			refresh_studio_mode_state_on_ui_thread();
-			if (mfd_tbar_midi_refusal_hands_off(g_tbar_ui_throw_active, !g_tbar_slider.isNull(),
-							    g_tbar_throw_epoch.load(std::memory_order_acquire),
-							    refused_epoch)) {
+			if (mfd_tbar_midi_refusal_hands_off(
+				    g_tbar_ui_throw_active,
+				    !g_tbar_slider.isNull() && mfd_tbar_slider_drivable(g_tbar_slider.data()),
+				    g_tbar_throw_epoch.load(std::memory_order_acquire), refused_epoch)) {
 				midi_throw_left_to_operator_on_ui_thread(refused_epoch);
 			}
 		},
 		Qt::QueuedConnection);
 	if (!posted) {
-		g_reresolve_queued.store(false, std::memory_order_release);
+		g_reresolve_state.fetch_and(~1ULL, std::memory_order_acq_rel);
 	}
+}
+
+/*
+ * agy round 9: when the driver refuses a command for lack of a slider, the engine gives the throw up at once (its next
+ * state is IDLE), so OBS's thread must let it go as well, whether or not the slider is back by then, and without
+ * waiting for the look's rate limit: otherwise g_tbar_ui_throw_active (or a parked command) stays and keeps the T-bar
+ * requests busy. Once per throw epoch (atomic, any thread); the hand-off itself runs on OBS's thread, only for that
+ * epoch, and only when that throw is still under way or parked there.
+ */
+static std::atomic<uint64_t> g_refused_hand_off_epoch{0ULL};
+
+static void post_refusal_hand_off(uint64_t epoch)
+{
+	QCoreApplication *app = QCoreApplication::instance();
+	if (!app || g_refused_hand_off_epoch.exchange(epoch, std::memory_order_acq_rel) == epoch) {
+		return;
+	}
+	QMetaObject::invokeMethod(
+		app,
+		[epoch]() {
+			if (!g_tbar_receiver) {
+				return; /* shut down */
+			}
+			if (mfd_tbar_midi_refused_throw_left(
+				    g_tbar_ui_throw_active,
+				    g_pending_deferred_tbar.active && g_pending_deferred_tbar.epoch == epoch,
+				    g_tbar_throw_epoch.load(std::memory_order_acquire), epoch)) {
+				midi_throw_left_to_operator_on_ui_thread(epoch);
+			}
+		},
+		Qt::QueuedConnection);
 }
 
 /*
@@ -3637,17 +3687,14 @@ static void request_slider_reresolve(uint64_t refused_epoch)
  * again, so a refusal no longer asks for a look. While Studio Mode is on and no slider is recognised, the engine's
  * tick (through mfd_tbar_deferred) keeps asking OBS's thread to look again, at most once per
  * MFD_TBAR_RERESOLVE_GAP_NS; it stops when the slider is found, Studio Mode goes off, or the T-bar is shut down (the
- * engine drops the hook). Any thread: atomics and the clock only.
+ * engine drops the hook). Any thread: atomics and the clock only (core/tbar-midi.h decides).
  */
 static bool slider_relook_wanted(void)
 {
-	if (!g_studio_mode_active.load(std::memory_order_relaxed) ||
-	    g_slider_tbar_found.load(std::memory_order_relaxed)) {
-		return false;
-	}
-	return mfd_tbar_midi_reresolve_due(os_gettime_ns(), g_reresolve_last_ns.load(std::memory_order_relaxed),
-					   g_reresolve_queued.load(std::memory_order_acquire),
-					   MFD_TBAR_RERESOLVE_GAP_NS, MFD_TBAR_RERESOLVE_EXPIRY_NS);
+	return mfd_tbar_midi_relook_wanted(g_studio_mode_active.load(std::memory_order_relaxed),
+					   g_slider_tbar_found.load(std::memory_order_relaxed), os_gettime_ns(),
+					   g_reresolve_state.load(std::memory_order_acquire), MFD_TBAR_RERESOLVE_GAP_NS,
+					   MFD_TBAR_RERESOLVE_EXPIRY_NS);
 }
 
 bool mfd_tbar_driver_apply(enum mfd_tbar_state state, float t_norm, bool force_complete, bool force_abort,
@@ -3697,6 +3744,8 @@ bool mfd_tbar_driver_apply(enum mfd_tbar_state state, float t_norm, bool force_c
 	if (act.report_missing_slider_error) {
 		/* the flag is only set on OBS's thread: ask it to look again (an ambiguous or missing slider may be gone) */
 		request_slider_reresolve(epoch);
+		/* the engine has given this throw up (its next state is IDLE): OBS's thread lets it go too */
+		post_refusal_hand_off(epoch);
 		if (!g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
 			obs_log(LOG_ERROR,
 				"CRITICAL: Studio Mode is active, but Qt QSlider 'slider-tbar' was not found in OBS main window! T-bar sync disabled.");
@@ -3805,8 +3854,8 @@ void mfd_tbar_init(void)
 	g_tbar_ui_throw_active = false;
 	g_tbar_awaiting_transition_stop = false;
 	g_pending_deferred_tbar.active = false;
-	g_reresolve_queued.store(false, std::memory_order_relaxed);
-	g_reresolve_last_ns.store(0ULL, std::memory_order_relaxed);
+	g_reresolve_state.store(0ULL, std::memory_order_relaxed);
+	g_refused_hand_off_epoch.store(0ULL, std::memory_order_relaxed);
 	QObject::disconnect(g_record_value_conn);
 	QObject::disconnect(g_record_release_conn);
 	g_record_slider.clear(); /* connected again by the next lookup, now that the receiver exists */
@@ -3874,7 +3923,7 @@ void mfd_tbar_shutdown(void)
 	g_job_slider.clear();
 	g_slider_gen_of.clear();
 	g_slider_gen_held = false;
-	g_reresolve_queued.store(false, std::memory_order_relaxed);
+	g_reresolve_state.store(0ULL, std::memory_order_relaxed);
 	delete g_tbar_receiver;
 	g_tbar_receiver = nullptr;
 

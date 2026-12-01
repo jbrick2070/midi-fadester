@@ -358,9 +358,9 @@ typedef void (*mfd_tbar_unlatch_fn)(void);
 /*
  * The T-bar driver's parked command (C-07), and its look for a missing slider. With run == false it only answers
  * whether a command is parked (or a look is due) and waits for a retry: called from the video tick, so it reads
- * atomics and the clock and nothing else. With run == true it tries the
- * parked command again: called on the UI thread from mfd_engine_flush_pending_ui_work, no engine lock held. The engine
- * drives the retry from its tick; the driver has no timer.
+ * atomics and the clock and nothing else. With run == true (OBS's thread, from mfd_engine_flush_pending_ui_work, no
+ * engine lock held) it tries the parked command again and posts the look for the slider when one is due. The engine
+ * drives both from its tick; the driver has no timer.
  */
 typedef bool (*mfd_tbar_deferred_fn)(bool run);
 typedef void (*mfd_filter_host_cb)(const char *source_name, bool is_scene, void *param);

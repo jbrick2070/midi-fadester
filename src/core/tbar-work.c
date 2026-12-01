@@ -354,6 +354,11 @@ static void refuse_before_write(struct mfd_tbar_answer *a, struct mfd_tbar_recor
 		a->has_actual = true;
 		a->actual = actual;
 	}
+	/* tbar_stale and shutting_down carry no state (docs/SCRIPTING.md), also when they come in the middle of a job */
+	if (status == MFD_TBAR_STALE || status == MFD_TBAR_SHUTTING_DOWN) {
+		a->has_state = false;
+		return;
+	}
 	refresh_state(a, r, h);
 }
 
@@ -683,7 +688,34 @@ static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, c
 		return;
 	}
 	r->job_slider_gen = current_slider(h); /* the slider this job works on, for every re-check */
+	const bool was_open = r->open;
 	record_check(r, h, &o, h->slider_value(h->ctx));
+	if (was_open && !r->open) {
+		/* Ending the record released its transition, and the code that ran then may have closed the requests,
+		 * turned Studio Mode off, changed output 0 or the slider: read again before anything is answered or decided
+		 * (a read must not answer from the old state; a takeover must not use up its name and then be refused). */
+		if (h->closed(h->ctx)) {
+			a->status = MFD_TBAR_SHUTTING_DOWN;
+			return;
+		}
+		memset(&o, 0, sizeof(o));
+		h->output0(h->ctx, &o);
+		if (!h->studio_mode(h->ctx)) {
+			a->status = MFD_TBAR_NO_STUDIO_MODE;
+			fill_state(a, r, &o);
+			return;
+		}
+		if (!o.present || !o.is_transition) {
+			a->status = MFD_TBAR_BUSY;
+			fill_state(a, r, &o);
+			return;
+		}
+		if (!h->slider_still_ok(h->ctx) || current_slider(h) != r->job_slider_gen) {
+			a->status = MFD_TBAR_NO_SLIDER;
+			fill_state(a, r, &o);
+			return;
+		}
+	}
 	fill_state(a, r, &o);
 
 	switch (req->kind) {

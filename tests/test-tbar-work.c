@@ -97,7 +97,17 @@ struct stub {
 	bool fenced_out;     /* the door says this job's epoch may no longer act */
 	uint64_t slider_gen; /* the recognised slider's generation: another object, another number */
 	/* what other code does when a record's watch is released (its transition's last reference going), once */
-	enum { U_NONE, U_SLIDER_CHANGED, U_STUDIO_OFF, U_OUT_SWAP, U_SLIDER_REPLACED, U_SLIDER_MOVED } on_unwatch;
+	enum {
+		U_NONE,
+		U_SLIDER_CHANGED,
+		U_STUDIO_OFF,
+		U_OUT_SWAP,
+		U_SLIDER_REPLACED,
+		U_SLIDER_MOVED,
+		U_FENCED,
+		U_CLOSED
+	} on_unwatch;
+	int on_midi_check; /* the same, run from the MIDI-throw check (a host call just before the step's own checks) */
 	struct mfd_tbar_answer nested_read, nested_move; /* what the jobs run inside a call answered (L_NESTED) */
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
@@ -395,9 +405,16 @@ static void s_release(void *c)
 	}
 	maybe_listener(s, false);
 }
+static void run_change(struct stub *s, int change);
 static bool s_midi_throw(void *c)
 {
-	return ((struct stub *)c)->midi_throw;
+	struct stub *s = c;
+	if (s->on_midi_check) {
+		const int change = s->on_midi_check;
+		s->on_midi_check = U_NONE;
+		run_change(s, change);
+	}
+	return s->midi_throw;
 }
 static bool s_midi_parked(void *c)
 {
@@ -434,7 +451,13 @@ static void s_unwatch(void *c)
 	struct stub *s = c;
 	s->watching = false;
 	s->watched = NULL;
-	switch (s->on_unwatch) {
+	run_change(s, s->on_unwatch);
+	s->on_unwatch = U_NONE;
+}
+
+static void run_change(struct stub *s, int change)
+{
+	switch (change) {
 	case U_SLIDER_CHANGED: /* reparented, or its class, orientation or range changed */
 		s->slider_passes = false;
 		break;
@@ -451,10 +474,15 @@ static void s_unwatch(void *c)
 	case U_SLIDER_MOVED:
 		s->value = 650;
 		break;
+	case U_FENCED:
+		s->fenced_out = true;
+		break;
+	case U_CLOSED:
+		s->closed = true;
+		break;
 	default:
 		break;
 	}
-	s->on_unwatch = U_NONE;
 }
 static bool s_started(void *c)
 {
@@ -1349,6 +1377,38 @@ static int test_no_start_over_inside_a_job(void)
 	return 0;
 }
 
+/* Sonnet round 10: pre_write reached in a release and a move from above 0, with a change made by code that runs in
+ * a host call after the step's own checks: the exact refusal, nothing written or released; tbar_stale and
+ * shutting_down carry no state */
+static int test_changes_just_before_the_write(void)
+{
+	static const int changes[] = {U_STUDIO_OFF,     U_SLIDER_REPLACED, U_SLIDER_MOVED,
+				      U_SLIDER_CHANGED, U_FENCED,          U_CLOSED};
+	/* a replaced slider is caught already by the step's own record check (the throw is bound to its slider) */
+	static const enum mfd_tbar_status expected[] = {MFD_TBAR_NO_STUDIO_MODE, MFD_TBAR_NO_THROW,
+							MFD_TBAR_MOVED,          MFD_TBAR_NO_SLIDER,
+							MFD_TBAR_STALE,          MFD_TBAR_SHUTTING_DOWN};
+	for (int k = 0; k < 6; ++k) {
+		for (int release = 0; release < 2; ++release) {
+			reset();
+			REQUIRE(open_throw() == 0); /* T1 at 300 */
+			g.on_midi_check = changes[k];
+			struct mfd_tbar_answer a = release ? do_release(T1, 300, MFD_TBAR_END_TAKE)
+							   : do_move(T1, 300, 400);
+			REQUIRE(a.status == expected[k]);
+			REQUIRE(g.writes == 0 && g.release_calls == 0 && g.calls == 0);
+			REQUIRE(!g.rec.open ||
+				expected[k] == MFD_TBAR_NO_THROW); /* pre_write's refusals end the record */
+			if (expected[k] == MFD_TBAR_MOVED) {
+				REQUIRE(a.has_actual && a.actual == 650);
+			}
+			const bool stateless = expected[k] == MFD_TBAR_STALE || expected[k] == MFD_TBAR_SHUTTING_DOWN;
+			REQUIRE(a.has_state == !stateless);
+		}
+	}
+	return 0;
+}
+
 /* Codex round 9, MUST: ending a record (at the start of a request) releases its transition, and the code that runs
  * then can change the slider, Studio Mode or output 0 after the job looked. Everything is read again just before the
  * first write: the request is refused and nothing is written. */
@@ -1369,6 +1429,20 @@ static int test_changes_during_record_cleanup(void)
 		if (expected[k] == MFD_TBAR_MOVED) {
 			REQUIRE(a.has_actual && a.actual == 650);
 		}
+		/* agy round 9: refused before the takeover opened, so its name is not used up */
+		REQUIRE(!mfd_tbar_record_name_used(&g.rec, T2));
+		/* a read whose record ends at the start: it answers from what is there after the cleanup, never ok from
+		 * the old state */
+		reset();
+		REQUIRE(open_throw() == 0);
+		g.started = true;
+		g.on_unwatch = kinds[k];
+		a = do_read();
+		if (kinds[k] == U_SLIDER_MOVED) {
+			REQUIRE(a.status == MFD_TBAR_OK && a.has_tick && a.tick == 650);
+		} else {
+			REQUIRE(a.status == expected[k] && !a.has_tick);
+		}
 		/* a release whose record ends at the start for the same reason: refused, nothing written or released */
 		reset();
 		REQUIRE(open_throw() == 0);
@@ -1379,7 +1453,7 @@ static int test_changes_during_record_cleanup(void)
 		REQUIRE(g.writes == 0 && g.release_calls == 0);
 	}
 	/* a first move: the old record ends (its slider back at 0) and another transition is put on output 0 meanwhile:
-	 * the move would start a transition it did not check: refused, nothing written */
+	 * output 0 is read again after the cleanup, so the move checks, and starts, the transition that is there now */
 	reset();
 	REQUIRE(open_throw() == 0);
 	g.value = 0;
@@ -1387,6 +1461,13 @@ static int test_changes_during_record_cleanup(void)
 	g.tbar_active = false;
 	g.on_unwatch = U_OUT_SWAP;
 	struct mfd_tbar_answer a = do_move(T2, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_OK && g.rec.open && g.rec.source == &SRC_C);
+	/* and when the transition changes later, after the step looked (a host call just before the write): refused,
+	 * nothing written, the name still free */
+	reset();
+	g.on_midi_check = U_OUT_SWAP;
+	g.out_src = &SRC_A;
+	a = do_move(T2, 0, 300);
 	REQUIRE(a.status == MFD_TBAR_BUSY && g.writes == 0 && !g.rec.open);
 	REQUIRE(!mfd_tbar_record_name_used(&g.rec, T2)); /* it may be sent again */
 	/* the same first move with nothing changing in the cleanup goes through */
@@ -1659,6 +1740,7 @@ int main(void)
 #else
 	REQUIRE(test_throw_bound_to_its_slider() == 0);
 	REQUIRE(test_changes_during_record_cleanup() == 0);
+	REQUIRE(test_changes_just_before_the_write() == 0);
 	REQUIRE(test_answers_carry_state() == 0);
 	REQUIRE(test_move_order() == 0);
 	REQUIRE(test_move_from_zero_busy() == 0);

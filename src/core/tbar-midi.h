@@ -65,6 +65,23 @@ bool mfd_tbar_midi_may_go_on(const struct mfd_tbar_midi_after *in);
  * dropped). A clock that went back does not block it. */
 bool mfd_tbar_midi_reresolve_due(uint64_t now_ns, uint64_t last_ns, bool queued, uint64_t gap_ns, uint64_t expiry_ns);
 
+/* The look's state in one atomic word (obs/mfd-tbar.cpp): when the last look was asked for (ns, the lowest bit
+ * dropped) and whether it is still queued (the lowest bit), so one compare-exchange claims both. */
+uint64_t mfd_tbar_midi_reresolve_pack(uint64_t last_ns, bool queued);
+uint64_t mfd_tbar_midi_reresolve_last(uint64_t state);
+bool mfd_tbar_midi_reresolve_queued(uint64_t state);
+
+/* The engine's tick asks for a look while Studio Mode is on, no slider is recognised and a look is due by the packed
+ * state (mfd_tbar_midi_reresolve_due); never with Studio Mode off or once the slider is found. */
+bool mfd_tbar_midi_relook_wanted(bool studio_mode, bool slider_found, uint64_t now_ns, uint64_t state, uint64_t gap_ns,
+				 uint64_t expiry_ns);
+
+/* agy round 9: a driver refusal for lack of a slider gives the engine's throw up at once, so OBS's thread lets the
+ * refused throw go too: it is still the throw of that epoch, and under way or parked there. Whether the slider is back
+ * does not matter. */
+bool mfd_tbar_midi_refused_throw_left(bool throw_active, bool parked_same_epoch, uint64_t throw_epoch_now,
+				      uint64_t refused_epoch);
+
 /* After that look, on OBS's thread: the MIDI throw that was refused (its epoch) is still the one under way there, and
  * there is still no slider: it is left to the operator. */
 bool mfd_tbar_midi_refusal_hands_off(bool throw_active, bool slider_now, uint64_t throw_epoch_now,

@@ -82,6 +82,35 @@ bool mfd_tbar_midi_reresolve_due(uint64_t now_ns, uint64_t last_ns, bool queued,
 	return since >= gap_ns && (!queued || since >= expiry_ns);
 }
 
+uint64_t mfd_tbar_midi_reresolve_pack(uint64_t last_ns, bool queued)
+{
+	return (last_ns & ~1ULL) | (queued ? 1ULL : 0ULL);
+}
+
+uint64_t mfd_tbar_midi_reresolve_last(uint64_t state)
+{
+	return state & ~1ULL;
+}
+
+bool mfd_tbar_midi_reresolve_queued(uint64_t state)
+{
+	return (state & 1ULL) != 0;
+}
+
+bool mfd_tbar_midi_relook_wanted(bool studio_mode, bool slider_found, uint64_t now_ns, uint64_t state, uint64_t gap_ns,
+				 uint64_t expiry_ns)
+{
+	return studio_mode && !slider_found &&
+	       mfd_tbar_midi_reresolve_due(now_ns, mfd_tbar_midi_reresolve_last(state),
+					   mfd_tbar_midi_reresolve_queued(state), gap_ns, expiry_ns);
+}
+
+bool mfd_tbar_midi_refused_throw_left(bool throw_active, bool parked_same_epoch, uint64_t throw_epoch_now,
+				      uint64_t refused_epoch)
+{
+	return (throw_active || parked_same_epoch) && throw_epoch_now == refused_epoch;
+}
+
 bool mfd_tbar_midi_refusal_hands_off(bool throw_active, bool slider_now, uint64_t throw_epoch_now,
 				     uint64_t refused_epoch)
 {
