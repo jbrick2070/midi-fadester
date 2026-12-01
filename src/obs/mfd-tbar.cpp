@@ -11,6 +11,7 @@
 #include "midi/winmm-device.h"
 #include "core/tbar-logic.h"
 #include "core/tbar-work.h"
+#include "core/tbar-midi.h"
 #include "core/mixer-math.h"
 #include "obs/mfd-tbar-jobs.hpp"
 #include "obs/mfd-tbar-refs.hpp"
@@ -756,7 +757,7 @@ static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)
 {
 	if (!g_tbar_slider.isNull() && !g_logged_disabled_warning.exchange(true, std::memory_order_relaxed)) {
 		obs_log(LOG_WARNING,
-			"Studio Mode 'slider-tbar' QSlider is disabled: the MIDI T-bar throw is left where it is, to the operator.");
+			"Studio Mode 'slider-tbar' QSlider is disabled or changed: the MIDI T-bar throw is left where it is, to the operator.");
 	}
 	g_tbar_ui_throw_active = false;
 	g_tbar_awaiting_transition_stop = false;
@@ -773,8 +774,9 @@ static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)
 				/* a throw that started after this was queued is a new one: leave it. Its first command may still
 				 * be queued (g_tbar_ui_throw_active not yet set), but the engine let go of the latch for it, which
 				 * raised the throw epoch past this one. */
-				if (!g_tbar_ui_throw_active &&
-				    g_tbar_throw_epoch.load(std::memory_order_acquire) <= epoch) {
+				if (mfd_tbar_midi_engine_reset_applies(
+					    g_tbar_ui_throw_active, g_tbar_throw_epoch.load(std::memory_order_acquire),
+					    epoch)) {
 					mfd_engine_on_external_tbar_reset(mfd_engine_get());
 				}
 			},
@@ -811,8 +813,9 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 				[epoch]() {
 					/* a throw that started after this was queued is the next collection's: leave it (QA-07),
 					 * also while its first command is still queued (its throw epoch is higher) */
-					if (!g_tbar_ui_throw_active &&
-					    g_tbar_throw_epoch.load(std::memory_order_acquire) <= epoch) {
+					if (mfd_tbar_midi_engine_reset_applies(
+						    g_tbar_ui_throw_active,
+						    g_tbar_throw_epoch.load(std::memory_order_acquire), epoch)) {
 						mfd_engine_on_external_tbar_reset(mfd_engine_get());
 					}
 				},
@@ -828,39 +831,59 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 	}
 
 	/*
-	 * Per-transition UI-thread release latch:
-	 * Between one manual transition start and the next unpark (next epoch),
-	 * at most ONE release may execute and zero slider writes may occur after release.
+	 * core/tbar-midi.h decides, in this order:
+	 * - the per-transition release latch: between one manual transition start and the next unpark (next epoch), at
+	 *   most ONE release may execute and zero slider writes may occur after release; an old throw's move is dropped;
+	 * - no slider recognised: nothing is written, and a throw under way is left to the operator (it would otherwise
+	 *   keep the T-bar requests and the scene buttons busy);
+	 * - the one slider, but disabled (a theme or another plugin; OBS 33 itself never disables it): not driven, and a
+	 *   throw under way is left to the operator.
 	 */
-	if (epoch <= g_tbar_ui_last_released_epoch) {
-		return;
+	struct mfd_tbar_midi_before before = {};
+	before.epoch = epoch;
+	before.last_released_epoch = g_tbar_ui_last_released_epoch;
+	before.throw_epoch = g_tbar_throw_epoch.load(std::memory_order_acquire);
+	before.do_set = do_set;
+	before.do_release = do_release;
+	before.throw_active = g_tbar_ui_throw_active;
+	before.slider_present = !g_tbar_slider.isNull();
+	before.slider_drivable = before.slider_present && mfd_tbar_slider_drivable(g_tbar_slider.data());
+	struct mfd_tbar_midi_decision decision;
+	mfd_tbar_midi_decide_before(&before, &decision);
+	if (decision.step == MFD_TBAR_MIDI_NO_SLIDER &&
+	    !g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
+		obs_log(LOG_ERROR,
+			"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
 	}
-	if (!do_release && !g_tbar_ui_throw_active && epoch < g_tbar_throw_epoch.load(std::memory_order_acquire)) {
-		return;
+	if (decision.hand_off) {
+		midi_throw_left_to_operator_on_ui_thread(epoch);
 	}
-
-	/* no slider recognised: nothing is written, and a throw under way is left to the operator (it would otherwise
-	 * keep the T-bar requests and the scene buttons busy) */
-	if (g_tbar_slider.isNull()) {
-		if (!g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
-			obs_log(LOG_ERROR,
-				"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
-		}
-		if (do_set || do_release) {
-			midi_throw_left_to_operator_on_ui_thread(epoch); /* slider missing */
-		}
-		return;
-	}
-
-	/* the one slider, but disabled (a theme or another plugin; OBS 33 itself never disables it): not driven, and a
-	 * throw under way is left to the operator */
-	if (!mfd_tbar_slider_drivable(g_tbar_slider.data())) {
-		if (do_set || do_release) {
-			midi_throw_left_to_operator_on_ui_thread(epoch);
-		}
+	if (decision.step != MFD_TBAR_MIDI_GO) {
 		return;
 	}
 	g_logged_disabled_warning.store(false, std::memory_order_relaxed); /* drivable again: a later disable is said */
+
+	/* the slider this command was decided on and writes to: every later step is checked against this one */
+	const QPointer<QSlider> written = g_tbar_slider;
+	/* Whether that slider is still the one (core/tbar-midi.h): alive, still the cached slider, still OBS's T-bar by
+	 * class and shape, enabled, with Studio Mode on. Read after each step that runs other code. */
+	const auto slider_still_ours = [&written]() {
+		struct mfd_tbar_midi_after after = {};
+		after.slider_alive = !written.isNull();
+		after.same_slider = after.slider_alive && written.data() == g_tbar_slider.data();
+		after.shape_passes = after.slider_alive &&
+				     mfd_tbar_slider_shape_passes(written.data(), tbar_main_window());
+		after.drivable = after.slider_alive && mfd_tbar_slider_drivable(written.data());
+		after.studio_mode = obs_frontend_preview_program_mode_active();
+		if (mfd_tbar_midi_may_go_on(&after)) {
+			return true;
+		}
+		if (!after.slider_alive && !g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
+			obs_log(LOG_ERROR,
+				"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
+		}
+		return false;
+	};
 
 	/*
 	 * Guard against OBSBasic::TransitionToScene stillTransitioning race:
@@ -932,6 +955,11 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 	/* the MIDI path writes the T-bar: a throw an app opened is over (T-bar design v7, 3.3) */
 	if (do_set || do_release) {
 		mfd_tbar_record_on_midi_write(&g_tbar_record, tbar_host());
+		/* ending the record stops its watch, which releases a source: other code may have run */
+		if (!slider_still_ours()) {
+			midi_throw_left_to_operator_on_ui_thread(epoch);
+			return;
+		}
 	}
 
 	if (do_set) {
@@ -941,9 +969,12 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		 * snap back to the old scene (OBSStudioAPI.cpp:115 vs OBSBasic_Transitions.cpp:752).
 		 */
 		g_tbar_ui_throw_active = true;
-		g_tbar_slider->blockSignals(true);
-		g_tbar_slider->setValue(pos_1024);
-		g_tbar_slider->blockSignals(false);
+		QSlider *slider = written.data(); /* alive: just checked, and nothing ran since */
+		slider->blockSignals(true);
+		slider->setValue(pos_1024);
+		if (written) {
+			written->blockSignals(false);
+		}
 		obs_frontend_set_tbar_position(pos_1024);
 #ifdef MFD_ENABLE_SELF_TEST
 		g_tbar_set_count.fetch_add(1, std::memory_order_relaxed);
@@ -954,13 +985,12 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 #endif
 	}
 
-	/* obs_frontend_set_tbar_position runs OBS's T-bar code, which tells other plugins at once: one of them may have
-	 * destroyed or disabled the slider. The throw (and a release still to come) is then left to the operator. */
-	if (do_set && (g_tbar_slider.isNull() || !mfd_tbar_slider_drivable(g_tbar_slider.data()))) {
-		if (g_tbar_slider.isNull() && !g_logged_missing_error.exchange(true, std::memory_order_relaxed)) {
-			obs_log(LOG_ERROR,
-				"CRITICAL: Studio Mode 'slider-tbar' QSlider missing during T-bar throw! Aborting T-bar update.");
-		}
+	/* obs_frontend_set_tbar_position runs OBS's T-bar code, which tells other plugins at once (and the record's end
+	 * may release a source): one of them may have destroyed, replaced or disabled the slider, or turned Studio Mode
+	 * off, and a nested request may have cached another slider. The slider written to must still be the one: alive,
+	 * still the cached slider, still OBS's T-bar by class and shape, enabled, with Studio Mode on. Otherwise the throw
+	 * (and a release still to come) is left to the operator. */
+	if (do_set && !slider_still_ours()) {
 		midi_throw_left_to_operator_on_ui_thread(epoch);
 		return;
 	}

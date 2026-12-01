@@ -1,0 +1,51 @@
+/*
+ * Midi Fadester
+ * Copyright (C) 2026 Jeffrey A. Brick
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#include "core/tbar-midi.h"
+#include <string.h>
+
+void mfd_tbar_midi_decide_before(const struct mfd_tbar_midi_before *in, struct mfd_tbar_midi_decision *out)
+{
+	if (!out) {
+		return;
+	}
+	memset(out, 0, sizeof(*out));
+	if (!in) {
+		out->step = MFD_TBAR_MIDI_DROP;
+		return;
+	}
+	/* at most one release per throw, and no write after it */
+	if (in->epoch <= in->last_released_epoch) {
+		out->step = MFD_TBAR_MIDI_DROP;
+		return;
+	}
+	if (!in->do_release && !in->throw_active && in->epoch < in->throw_epoch) {
+		out->step = MFD_TBAR_MIDI_DROP;
+		return;
+	}
+	const bool command = in->do_set || in->do_release;
+	if (!in->slider_present) {
+		out->step = MFD_TBAR_MIDI_NO_SLIDER;
+		out->hand_off = command;
+		return;
+	}
+	if (!in->slider_drivable) {
+		out->step = MFD_TBAR_MIDI_SLIDER_OFF;
+		out->hand_off = command;
+		return;
+	}
+	out->step = MFD_TBAR_MIDI_GO;
+}
+
+bool mfd_tbar_midi_may_go_on(const struct mfd_tbar_midi_after *in)
+{
+	return in && in->slider_alive && in->same_slider && in->shape_passes && in->drivable && in->studio_mode;
+}
+
+bool mfd_tbar_midi_engine_reset_applies(bool throw_active_now, uint64_t throw_epoch_now, uint64_t queued_epoch)
+{
+	return !throw_active_now && throw_epoch_now <= queued_epoch;
+}

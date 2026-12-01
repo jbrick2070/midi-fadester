@@ -1,0 +1,69 @@
+/*
+ * Midi Fadester
+ * Copyright (C) 2026 Jeffrey A. Brick
+ * SPDX-License-Identifier: GPL-2.0-or-later
+ */
+
+#pragma once
+
+/*
+ * The MIDI T-bar path's decisions on OBS's thread (obs/mfd-tbar.cpp, execute_tbar_on_ui_thread), as plain functions of
+ * what it has read, so tests/test-tbar-midi.c can run every case. When in doubt nothing is written (T-bar design v7):
+ * a throw that cannot go on is left to the operator, where it is.
+ */
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* What the command finds before it writes. */
+struct mfd_tbar_midi_before {
+	uint64_t epoch;               /* the command's throw epoch */
+	uint64_t last_released_epoch; /* the last epoch released on OBS's thread */
+	uint64_t throw_epoch;         /* the engine's current throw epoch */
+	bool do_set, do_release;
+	bool throw_active;    /* a MIDI throw is under way on OBS's thread */
+	bool slider_present;  /* the one T-bar slider is recognised */
+	bool slider_drivable; /* ...and enabled */
+};
+
+enum mfd_tbar_midi_step {
+	MFD_TBAR_MIDI_GO = 0,     /* go on to the write and/or the release */
+	MFD_TBAR_MIDI_DROP,       /* stale: an epoch already released, or an old throw's move: nothing at all */
+	MFD_TBAR_MIDI_NO_SLIDER,  /* no slider recognised: nothing written */
+	MFD_TBAR_MIDI_SLIDER_OFF, /* the slider is disabled: nothing written */
+};
+
+struct mfd_tbar_midi_decision {
+	enum mfd_tbar_midi_step step;
+	bool hand_off; /* NO_SLIDER or SLIDER_OFF with a write or a release asked for: the throw is left to the operator */
+};
+
+/* In this order: an epoch already released -> DROP; a move (no release) of an older throw while none is under way ->
+ * DROP; no slider -> NO_SLIDER; disabled -> SLIDER_OFF; else GO. */
+void mfd_tbar_midi_decide_before(const struct mfd_tbar_midi_before *in, struct mfd_tbar_midi_decision *out);
+
+/* After the write (OBS's T-bar code has told other plugins, and any of them may have acted) and before anything more:
+ * the slider written to. */
+struct mfd_tbar_midi_after {
+	bool slider_alive; /* the slider written to still exists */
+	bool same_slider;  /* ...and is still the one cached as OBS's T-bar */
+	bool shape_passes; /* ...still under OBS's main window, with the class and shape */
+	bool drivable;     /* ...and enabled */
+	bool studio_mode;  /* Studio Mode is still on */
+};
+
+/* Whether the command may go on (to its release, or end as written). False: the throw is left to the operator. */
+bool mfd_tbar_midi_may_go_on(const struct mfd_tbar_midi_after *in);
+
+/* A queued engine reset (queued when a throw was left to the operator, or output 0 was empty) still applies: no MIDI
+ * throw has started on OBS's thread since, and the engine has not let go of its latch for a newer throw (that raised
+ * the throw epoch past the queued one). */
+bool mfd_tbar_midi_engine_reset_applies(bool throw_active_now, uint64_t throw_epoch_now, uint64_t queued_epoch);
+
+#ifdef __cplusplus
+}
+#endif

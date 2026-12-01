@@ -61,41 +61,46 @@ require_in_order(
   "if (do_set) {"
 )
 
-# A disabled slider on the MIDI path (Codex round 1 on 6f9f391): nothing is written, and a throw under way ends
-# cleanly, its T-bar left to the operator: Midi Fadester's throw state cleared (the T-bar requests not kept busy), the
-# epoch counted as released (no later command of it writes), and the engine told, so its latch is let go.
+# The MIDI path's decisions (core/tbar-midi.h, tested in test-tbar-midi) are made from what OBS's thread reads, and
+# acted on (Codex rounds 1, 2 and 5, agy round 3): stale commands dropped first; no slider, or a disabled one, writes
+# nothing and leaves a throw under way to the operator; the slider decided on is the one written to, and after the
+# record's end and after the set it must still be that one (alive, still cached, shape, enabled, Studio Mode on) before
+# anything more, the release included.
 require_in_order(
-  "a disabled slider on the MIDI path"
+  "the MIDI path's decision"
   "${_exec}"
-  "if (epoch <= g_tbar_ui_last_released_epoch) {"
-  "if (!mfd_tbar_slider_drivable(g_tbar_slider.data())) {"
+  "before.last_released_epoch = g_tbar_ui_last_released_epoch;"
+  "before.throw_active = g_tbar_ui_throw_active;"
+  "before.slider_present = !g_tbar_slider.isNull();"
+  "before.slider_drivable = before.slider_present && mfd_tbar_slider_drivable(g_tbar_slider.data());"
+  "mfd_tbar_midi_decide_before(&before, &decision);"
+  "if (decision.hand_off) {"
   "midi_throw_left_to_operator_on_ui_thread(epoch);"
+  "if (decision.step != MFD_TBAR_MIDI_GO) {"
   "return;"
+  "const QPointer<QSlider> written = g_tbar_slider;"
   "mfd_tbar_record_on_midi_write(&g_tbar_record, tbar_host());"
-  "g_tbar_slider->setValue(pos_1024);"
-  "obs_frontend_release_tbar();"
-)
-# No slider recognised before a write or release (agy round 3): after the stale-epoch guards and before the enabled
-# check, a throw under way is left to the operator, so it does not keep the T-bar requests busy
-require_in_order(
-  "a missing slider on the MIDI path"
-  "${_exec}"
-  "if (epoch <= g_tbar_ui_last_released_epoch) {"
-  "if (g_tbar_slider.isNull()) {"
-  "midi_throw_left_to_operator_on_ui_thread(epoch); /* slider missing */"
+  "if (!slider_still_ours()) {"
+  "midi_throw_left_to_operator_on_ui_thread(epoch);"
   "return;"
-  "if (!mfd_tbar_slider_drivable(g_tbar_slider.data())) {"
-)
-# obs_frontend_set_tbar_position tells other plugins at once: after any set the slider is looked at again, before a
-# release (Codex round 2 on c348cf5, agy round 3)
-require_in_order(
-  "the release after a set"
-  "${_exec}"
+  "QSlider *slider = written.data();"
+  "slider->setValue(pos_1024);"
   "obs_frontend_set_tbar_position(pos_1024);"
-  "if (do_set && (g_tbar_slider.isNull() || !mfd_tbar_slider_drivable(g_tbar_slider.data()))) {"
+  "if (do_set && !slider_still_ours()) {"
   "midi_throw_left_to_operator_on_ui_thread(epoch);"
   "return;"
   "obs_frontend_release_tbar();"
+)
+require_in_order(
+  "the slider after the set"
+  "${_exec}"
+  "const auto slider_still_ours = [&written]() {"
+  "after.slider_alive = !written.isNull();"
+  "after.same_slider = after.slider_alive && written.data() == g_tbar_slider.data();"
+  "mfd_tbar_slider_shape_passes(written.data(), tbar_main_window());"
+  "after.drivable = after.slider_alive && mfd_tbar_slider_drivable(written.data());"
+  "after.studio_mode = obs_frontend_preview_program_mode_active();"
+  "if (mfd_tbar_midi_may_go_on(&after)) {"
 )
 function_body("static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)" _left)
 require_in_order(
@@ -110,7 +115,8 @@ require_in_order(
 require_in_order(
   "a disabled slider on the MIDI path"
   "${_left}"
-  "g_tbar_throw_epoch.load(std::memory_order_acquire) <= epoch"
+  "mfd_tbar_midi_engine_reset_applies("
+  "g_tbar_throw_epoch.load(std::memory_order_acquire)"
   "mfd_engine_on_external_tbar_reset(mfd_engine_get());"
 )
 string(FIND "${_left}" "setValue" _left_writes)

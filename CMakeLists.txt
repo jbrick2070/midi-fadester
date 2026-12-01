@@ -89,6 +89,8 @@ target_sources(
     src/core/tbar-client.c
     src/core/tbar-work.h
     src/core/tbar-work.c
+    src/core/tbar-midi.h
+    src/core/tbar-midi.c
     src/core/help-url.h
     src/core/help-url.c
     src/core/desk-hotkeys.h
