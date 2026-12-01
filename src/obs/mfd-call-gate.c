@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: GPL-2.0-or-later
  */
 
-#include "core/call-gate.h"
+#include "obs/mfd-call-gate.h"
 
 void mfd_call_gate_init(struct mfd_call_gate *gate)
 {

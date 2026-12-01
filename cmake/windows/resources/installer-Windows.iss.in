@@ -208,15 +208,16 @@ zhcn.ObsStopped=OBS Studio 正在运行，安装程序已停止，未做任何�
 zhtw.ObsStopped=OBS Studio 正在執行，安裝程式已停止，未做任何變更。請以「檔案」>「離開」關閉 OBS，然後重新執行安裝程式。
 
 ; OBS could not be checked (Windows' process list did not answer): treated as open, so nothing changes while OBS might
-; run (Codex review of 1.6.0, finding 2). Same buttons as the OBS-open box; %1 is BtnTryAgain.
-en.ObsUnknownTitle=Setup could not check for OBS Studio
-de.ObsUnknownTitle=Setup konnte nicht prüfen, ob OBS Studio läuft
-es.ObsUnknownTitle=El instalador no pudo comprobar si OBS Studio está abierto
+; run (Codex review of 1.6.0, finding 2). Same buttons as the OBS-open box; %1 is BtnTryAgain. The title is shown by
+; setup and by the uninstaller, so it names neither.
+en.ObsUnknownTitle=Could not check for OBS Studio
+de.ObsUnknownTitle=Es konnte nicht geprüft werden, ob OBS Studio läuft
+es.ObsUnknownTitle=No se pudo comprobar si OBS Studio está abierto
 fr.ObsUnknownTitle=Impossible de vérifier si OBS Studio est ouvert
 it.ObsUnknownTitle=Impossibile verificare se OBS Studio è aperto
 ja.ObsUnknownTitle=OBS Studio が開いているか確認できませんでした
 ko.ObsUnknownTitle=OBS Studio가 열려 있는지 확인할 수 없습니다
-nl.ObsUnknownTitle=Setup kon niet controleren of OBS Studio is geopend
+nl.ObsUnknownTitle=Kon niet controleren of OBS Studio is geopend
 ptbr.ObsUnknownTitle=Não foi possível verificar se o OBS Studio está aberto
 ru.ObsUnknownTitle=Не удалось проверить, открыт ли OBS Studio
 tr.ObsUnknownTitle=OBS Studio'nun açık olup olmadığı denetlenemedi
@@ -225,7 +226,7 @@ zhtw.ObsUnknownTitle=無法檢查 OBS Studio 是否正在執行
 en.ObsUnknown=Windows did not say whether OBS is running, so setup has changed nothing. Make sure OBS is closed (File > Exit), then click %1. If this box keeps coming back, restart Windows and run setup again.
 de.ObsUnknown=Windows hat nicht gemeldet, ob OBS läuft, daher hat Setup nichts geändert. Stellen Sie sicher, dass OBS geschlossen ist (Datei > Beenden), und klicken Sie dann auf „%1“. Erscheint dieses Fenster immer wieder, starten Sie Windows neu und führen Sie Setup erneut aus.
 es.ObsUnknown=Windows no indicó si OBS se está ejecutando, así que el instalador no ha cambiado nada. Asegúrate de que OBS está cerrado (Archivo > Salir) y haz clic en «%1». Si este cuadro sigue apareciendo, reinicia Windows y vuelve a ejecutar el instalador.
-fr.ObsUnknown=Windows n'a pas indiqué si OBS est en cours d'exécution : rien n'a été modifié. Vérifiez qu'OBS est fermé (Fichier > Quitter), puis cliquez sur « %1 ». Si ce message revient, redémarrez Windows et relancez l'installation.
+fr.ObsUnknown=Windows n'a pas indiqué si OBS est en cours d'exécution : rien n'a été modifié. Vérifiez qu'OBS est fermé (Fichier > Quitter), puis cliquez sur « %1 ». Si ce message revient, redémarrez Windows et relancez l'installation.
 it.ObsUnknown=Windows non ha indicato se OBS è in esecuzione, quindi l'installazione non ha modificato nulla. Assicurati che OBS sia chiuso (Archivio > Esci), poi fai clic su «%1». Se questo messaggio continua a comparire, riavvia Windows ed esegui di nuovo l'installazione.
 ja.ObsUnknown=OBS が実行中かどうかを Windows から確認できなかったため、セットアップは何も変更していません。OBS が閉じていること (「ファイル」>「終了」) を確かめてから、「%1」をクリックしてください。この画面が繰り返し表示される場合は、Windows を再起動してからセットアップをもう一度実行してください。
 ko.ObsUnknown=Windows에서 OBS 실행 여부를 알려 주지 않아 설치 프로그램은 아무것도 바꾸지 않았습니다. OBS가 닫혀 있는지(파일 > 끝내기) 확인한 다음 '%1'을(를) 클릭하세요. 이 창이 계속 나타나면 Windows를 다시 시작하고 설치 프로그램을 다시 실행하세요.
@@ -238,7 +239,7 @@ zhtw.ObsUnknown=Windows 未能告知 OBS 是否正在執行，因此安裝程式
 en.ObsUnknownUninst=Windows did not say whether OBS is running, so nothing has been removed yet. Make sure OBS is closed (File > Exit), then click %1 to remove Midi Fadester. If this box keeps coming back, restart Windows and try again.
 de.ObsUnknownUninst=Windows hat nicht gemeldet, ob OBS läuft, daher wurde noch nichts entfernt. Stellen Sie sicher, dass OBS geschlossen ist (Datei > Beenden), und klicken Sie dann auf „%1“, um Midi Fadester zu entfernen. Erscheint dieses Fenster immer wieder, starten Sie Windows neu und versuchen Sie es erneut.
 es.ObsUnknownUninst=Windows no indicó si OBS se está ejecutando, así que todavía no se ha quitado nada. Asegúrate de que OBS está cerrado (Archivo > Salir) y haz clic en «%1» para quitar Midi Fadester. Si este cuadro sigue apareciendo, reinicia Windows y vuelve a intentarlo.
-fr.ObsUnknownUninst=Windows n'a pas indiqué si OBS est en cours d'exécution : rien n'a encore été supprimé. Vérifiez qu'OBS est fermé (Fichier > Quitter), puis cliquez sur « %1 » pour supprimer Midi Fadester. Si ce message revient, redémarrez Windows et réessayez.
+fr.ObsUnknownUninst=Windows n'a pas indiqué si OBS est en cours d'exécution : rien n'a encore été supprimé. Vérifiez qu'OBS est fermé (Fichier > Quitter), puis cliquez sur « %1 » pour supprimer Midi Fadester. Si ce message revient, redémarrez Windows et réessayez.
 it.ObsUnknownUninst=Windows non ha indicato se OBS è in esecuzione, quindi non è ancora stato rimosso nulla. Assicurati che OBS sia chiuso (Archivio > Esci), poi fai clic su «%1» per rimuovere Midi Fadester. Se questo messaggio continua a comparire, riavvia Windows e riprova.
 ja.ObsUnknownUninst=OBS が実行中かどうかを Windows から確認できなかったため、まだ何も削除していません。OBS が閉じていること (「ファイル」>「終了」) を確かめてから、「%1」をクリックすると Midi Fadester を削除します。この画面が繰り返し表示される場合は、Windows を再起動してからもう一度お試しください。
 ko.ObsUnknownUninst=Windows에서 OBS 실행 여부를 알려 주지 않아 아직 아무것도 제거하지 않았습니다. OBS가 닫혀 있는지(파일 > 끝내기) 확인한 다음 '%1'을(를) 클릭하면 Midi Fadester를 제거합니다. 이 창이 계속 나타나면 Windows를 다시 시작하고 다시 시도하세요.
@@ -316,19 +317,97 @@ begin
   end;
 end;
 
-{ Exit 10: OBS runs; 11: it does not; anything else (PowerShell missing or failing): no answer. }
-function ObsStateByPowerShell(var State: Integer): Boolean;
+{ The PowerShell check runs hidden and is given ObsCheckTimeoutMs: a PowerShell that hangs is ended and counts as no
+  answer (Sonnet review of the Codex fixes, S2). Setup is a 32-bit program, so handles and pointers are 32 bits here. }
+const
+  ObsCheckTimeoutMs = 15000;
+  MfdCreateNoWindow = $08000000;
+  MfdWaitObject0 = 0;
+  MfdRunOk = 0;
+  MfdRunNotStarted = 1;
+  MfdRunTimedOut = 2;
+
+type
+  TMfdStartupInfo = record
+    cb: DWORD;
+    lpReserved, lpDesktop, lpTitle: Longint;
+    dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags: DWORD;
+    wShowWindow, cbReserved2: Word;
+    lpReserved2, hStdInput, hStdOutput, hStdError: Longint;
+  end;
+  TMfdProcessInfo = record
+    hProcess, hThread: Longint;
+    dwProcessId, dwThreadId: DWORD;
+  end;
+
+function MfdCreateProcess(lpApplicationName, lpCommandLine: String; lpProcessAttributes, lpThreadAttributes: Longint;
+  bInheritHandles: BOOL; dwCreationFlags: DWORD; lpEnvironment, lpCurrentDirectory: Longint;
+  var lpStartupInfo: TMfdStartupInfo; var lpProcessInformation: TMfdProcessInfo): BOOL;
+  external 'CreateProcessW@kernel32.dll stdcall';
+function MfdWaitForSingleObject(hHandle: Longint; dwMilliseconds: DWORD): DWORD;
+  external 'WaitForSingleObject@kernel32.dll stdcall';
+function MfdGetExitCodeProcess(hProcess: Longint; var lpExitCode: DWORD): BOOL;
+  external 'GetExitCodeProcess@kernel32.dll stdcall';
+function MfdTerminateProcess(hProcess: Longint; uExitCode: Cardinal): BOOL;
+  external 'TerminateProcess@kernel32.dll stdcall';
+function MfdCloseHandle(hObject: Longint): BOOL;
+  external 'CloseHandle@kernel32.dll stdcall';
+
+{ Runs Exe with Params hidden and waits up to TimeoutMs. MfdRunOk with ExitCode; MfdRunNotStarted; or MfdRunTimedOut
+  after ending the process. }
+function RunHiddenWithTimeout(const Exe, Params: String; TimeoutMs: Integer; var ExitCode: DWORD): Integer;
 var
-  Code: Integer;
+  StartupInfo: TMfdStartupInfo;
+  ProcessInfo: TMfdProcessInfo;
+  CommandLine: String;
 begin
-  Result := False;
-  if not Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-              '-NoLogo -NoProfile -NonInteractive -Command "try { $p = @(Get-Process -Name obs64,obs32 -ErrorAction SilentlyContinue); if ($p.Count -gt 0) { exit 10 } else { exit 11 } } catch { exit 12 }"',
-              '', SW_HIDE, ewWaitUntilTerminated, Code) then
+  { every field zero (no desktop, title, position or std handles), then the size }
+  StartupInfo.lpReserved := 0; StartupInfo.lpDesktop := 0; StartupInfo.lpTitle := 0;
+  StartupInfo.dwX := 0; StartupInfo.dwY := 0; StartupInfo.dwXSize := 0; StartupInfo.dwYSize := 0;
+  StartupInfo.dwXCountChars := 0; StartupInfo.dwYCountChars := 0; StartupInfo.dwFillAttribute := 0;
+  StartupInfo.dwFlags := 0; StartupInfo.wShowWindow := 0; StartupInfo.cbReserved2 := 0;
+  StartupInfo.lpReserved2 := 0; StartupInfo.hStdInput := 0; StartupInfo.hStdOutput := 0; StartupInfo.hStdError := 0;
+  StartupInfo.cb := SizeOf(StartupInfo);
+  CommandLine := '"' + Exe + '" ' + Params;
+  if not MfdCreateProcess(Exe, CommandLine, 0, 0, False, MfdCreateNoWindow, 0, 0, StartupInfo, ProcessInfo) then
   begin
-    Log('OBS-CHECK: PowerShell did not start: ' + SysErrorMessage(Code));
+    Log('OBS-CHECK: ' + Exe + ' did not start: ' + SysErrorMessage(DLLGetLastError));
+    Result := MfdRunNotStarted;
     Exit;
   end;
+  if MfdWaitForSingleObject(ProcessInfo.hProcess, TimeoutMs) = MfdWaitObject0 then
+  begin
+    if not MfdGetExitCodeProcess(ProcessInfo.hProcess, ExitCode) then
+      ExitCode := $FFFFFFFF;
+    Result := MfdRunOk;
+  end
+  else
+  begin
+    MfdTerminateProcess(ProcessInfo.hProcess, 1);
+    MfdWaitForSingleObject(ProcessInfo.hProcess, 2000);
+    Log('OBS-CHECK: ' + Exe + ' gave no answer in ' + IntToStr(TimeoutMs div 1000) + ' s and was ended.');
+    Result := MfdRunTimedOut;
+  end;
+  MfdCloseHandle(ProcessInfo.hThread);
+  MfdCloseHandle(ProcessInfo.hProcess);
+end;
+
+{ Exit 10: OBS runs; 11: it does not; anything else, a timeout or no start: no answer. The whole process list is read
+  with -ErrorAction Stop (it holds at least PowerShell itself, so an empty one is a failure) and only then filtered by
+  name, so an enumeration error can never read as "OBS is not running" (agy review of the Codex fixes, A1). }
+function ObsStateByPowerShell(var State: Integer): Boolean;
+var
+  Code: DWORD;
+  Run: Integer;
+begin
+  Result := False;
+  Run := RunHiddenWithTimeout(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
+    '-NoLogo -NoProfile -NonInteractive -Command "try { $all = @(Get-Process -ErrorAction Stop); ' +
+    'if ($all.Count -eq 0) { exit 12 }; ' +
+    'if (@($all | Where-Object { $_.ProcessName -eq ''obs64'' -or $_.ProcessName -eq ''obs32'' }).Count -gt 0) ' +
+    '{ exit 10 } else { exit 11 } } catch { exit 12 }"', ObsCheckTimeoutMs, Code);
+  if Run <> MfdRunOk then
+    Exit;
   if Code = 10 then
     State := ObsOpen
   else if Code = 11 then
@@ -437,7 +516,12 @@ var
 begin
   Result := WaitForObsClosed(CustomMessage('ObsOpenUninst'), CustomMessage('ObsUnknownUninst'), UninstallSilent, State);
   if not Result then
-    Log('UNINSTALL-OBS-RUNNING: nothing was removed.');
+  begin
+    if State = ObsUnknown then
+      Log('UNINSTALL-OBS-UNKNOWN: nothing was removed.')
+    else
+      Log('UNINSTALL-OBS-RUNNING: nothing was removed.');
+  end;
 end;
 
 { Visual Sidechain is part of Midi Fadester since 0.9.0. The old standalone plugin would load next to it and register
@@ -496,11 +580,16 @@ begin
   Result := '';
   if not WaitForObsClosed(CustomMessage('ObsOpen'), CustomMessage('ObsUnknown'), WizardSilent, State) then
   begin
-    Log('OBS-RUNNING: setup stopped before changing anything.');
     if State = ObsUnknown then
-      Result := CustomMessage('ObsUnknownStopped')
+    begin
+      Log('OBS-UNKNOWN: setup stopped before changing anything.');
+      Result := CustomMessage('ObsUnknownStopped');
+    end
     else
+    begin
+      Log('OBS-RUNNING: setup stopped before changing anything.');
       Result := CustomMessage('ObsStopped');
+    end;
     Exit;
   end;
   if OldVsUninstaller(Cmd) then

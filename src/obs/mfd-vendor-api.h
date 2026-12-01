@@ -97,6 +97,8 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 typedef void (*mfd_vendor_request_fn)(obs_data_t *request_data, obs_data_t *response_data, void *priv_data);
 /* The callback registered for "presence": the handler inside the shutdown gate and the UTF-8 pass. */
 mfd_vendor_request_fn mfd_vendor_presence_callback_for_test(void);
+/* Called inside the shutdown gate, as the last thing before a registered call (request or bridge proc) leaves it. */
+void mfd_vendor_set_gate_probe_for_test(void (*probe)(void));
 #endif
 
 /* Makes every string in data (nested objects and arrays included) valid UTF-8 in place. Every reply and event goes

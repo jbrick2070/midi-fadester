@@ -9,7 +9,8 @@
 #include "core/mfd-text.h"
 #include "core/tbar-logic.h"
 #include "core/presence.h"
-#include "core/call-gate.h"
+#include "obs/mfd-call-gate.h"
+#include "obs/mfd-module-pin.h"
 #include <obs-module.h>
 #include <util/bmem.h>
 #include <util/darray.h>
@@ -23,13 +24,6 @@
 #include "obs/obs-websocket-api.h"
 #include "plugin-support.h"
 
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#else
-#include <dlfcn.h>
-#endif
-
 static obs_websocket_vendor g_vendor = NULL;
 static signal_handler_t *g_bridge_sh = NULL;
 static mfd_vendor_event_sink_fn g_event_sink = NULL;
@@ -37,8 +31,26 @@ static void *g_event_sink_user_data = NULL;
 static volatile bool g_vendor_shutting_down = false;
 
 /* Every callback obs-websocket dispatches enters this gate first and leaves it last, after its UTF-8 pass; shutdown
- * closes it and waits for it to empty (see core/call-gate.h). */
+ * closes it and waits for it to empty (see obs/mfd-call-gate.h). */
 static struct mfd_call_gate g_vendor_gate = MFD_CALL_GATE_INIT;
+
+#ifdef MFD_ENGINE_TEST_HOOKS
+static void (*g_gate_probe)(void) = NULL;
+
+void mfd_vendor_set_gate_probe_for_test(void (*probe)(void))
+{
+	g_gate_probe = probe;
+}
+
+/* Inside the gate, as the very last thing before a call leaves it (after the UTF-8 pass) */
+#define MFD_GATE_PROBE()                \
+	do {                            \
+		if (g_gate_probe)       \
+			g_gate_probe(); \
+	} while (0)
+#else
+#define MFD_GATE_PROBE() ((void)0)
+#endif
 
 /* Handlers that have let go of the engine lock but are still at work (get_catalog for one source builds that source's
  * filter properties with no lock held). Shutdown's lock-and-unlock only waits for handlers inside the lock, so it
@@ -797,20 +809,56 @@ static void proc_set_fader_value(void *data, calldata_t *cd)
 	set_proc_reason(cd, "", "");
 }
 
+/* libobs has no way to remove a proc, and Visual Sidechain (or a script) may call these on any thread up to the end:
+ * they run inside the same gate as the obs-websocket requests, so shutdown waits for a call already inside and a later
+ * one turns back, saying so, without touching the engine. */
+static void proc_turned_back(calldata_t *cd)
+{
+	if (cd) {
+		calldata_set_float(cd, "value", 0.0);
+		calldata_set_bool(cd, "ok", false);
+		calldata_set_bool(cd, "success", false);
+		set_proc_reason(cd, "shutting_down", "Midi Fadester is shutting down.");
+	}
+}
+
+static void proc_get_slot_value_gated(void *data, calldata_t *cd)
+{
+	if (!mfd_call_gate_enter(&g_vendor_gate)) {
+		proc_turned_back(cd);
+		return;
+	}
+	proc_get_slot_value(data, cd);
+	MFD_GATE_PROBE();
+	mfd_call_gate_leave(&g_vendor_gate);
+}
+
+static void proc_set_fader_value_gated(void *data, calldata_t *cd)
+{
+	if (!mfd_call_gate_enter(&g_vendor_gate)) {
+		proc_turned_back(cd);
+		return;
+	}
+	proc_set_fader_value(data, cd);
+	MFD_GATE_PROBE();
+	mfd_call_gate_leave(&g_vendor_gate);
+}
+
 bool mfd_bridge_register_with_handlers(proc_handler_t *ph, signal_handler_t *sh, struct mfd_engine *eng)
 {
 	os_atomic_store_bool(&g_vendor_shutting_down, false);
+	mfd_call_gate_open(&g_vendor_gate);
 	g_bridge_sh = sh;
 
 	if (ph) {
 		proc_handler_add(
 			ph,
 			"void midi_fadester_get_slot_value(in string slot, out float value, out bool ok, out string reason)",
-			proc_get_slot_value, eng);
+			proc_get_slot_value_gated, eng);
 		proc_handler_add(
 			ph,
 			"void midi_fadester_set_fader_value(in string slot, in float value, out bool ok, out string reason)",
-			proc_set_fader_value, eng);
+			proc_set_fader_value_gated, eng);
 	}
 
 	if (sh) {
@@ -1910,6 +1958,7 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 		}                                                                                        \
 		handler(request_data, response_data, priv_data);                                         \
 		mfd_vendor_make_utf8_valid(response_data);                                               \
+		MFD_GATE_PROBE();                                                                        \
 		mfd_call_gate_leave(&g_vendor_gate);                                                     \
 	}
 MFD_UTF8_SAFE_HANDLER(mfd_vendor_handle_mix_reply)
@@ -1932,32 +1981,6 @@ mfd_vendor_request_fn mfd_vendor_presence_callback_for_test(void)
 }
 #endif
 
-/* obs-websocket copies a request's callback before it calls it, so a call can still arrive after the request was
- * unregistered, even after obs_module_unload returned. Once the vendor exists the module stays mapped until the process
- * ends: such a late call then runs this module's code, finds g_vendor_gate closed and returns, instead of jumping into
- * unloaded memory (Codex review of 1.6.0, finding 1). OBS unloads modules only at exit, so nothing is kept longer. */
-static void pin_module_for_late_callbacks(void)
-{
-	static bool pinned = false;
-	if (pinned) {
-		return;
-	}
-#ifdef _WIN32
-	HMODULE self = NULL;
-	pinned = GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
-				    (LPCWSTR)(void *)&pin_module_for_late_callbacks, &self) != 0;
-#else
-	Dl_info info;
-	if (dladdr((void *)&pin_module_for_late_callbacks, &info) != 0 && info.dli_fname) {
-		/* RTLD_NOLOAD: the module is loaded already; this only adds a reference that dlclose never drops */
-		pinned = dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE) != NULL;
-	}
-#endif
-	if (!pinned) {
-		obs_log(LOG_WARNING, "Could not keep the module loaded for late obs-websocket calls");
-	}
-}
-
 bool mfd_vendor_api_register(struct mfd_engine *eng)
 {
 	os_atomic_store_bool(&g_vendor_shutting_down, false);
@@ -1967,6 +1990,7 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 
 	if (global_ph && global_sh) {
 		mfd_bridge_register_with_handlers(global_ph, global_sh, eng);
+		mfd_pin_module_for_late_callbacks(); /* libobs keeps the procs until it exits */
 		obs_log(LOG_INFO,
 			"Registered in-process bridge procs (midi_fadester_get_slot_value, midi_fadester_set_fader_value) and signal (midi_fadester_fader_changed)");
 	}
@@ -1981,7 +2005,7 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 		obs_log(LOG_INFO, "obs-websocket is not loaded; skipping 'midi-fadester' vendor API registration");
 		return false;
 	}
-	pin_module_for_late_callbacks();
+	mfd_pin_module_for_late_callbacks();
 
 	/* BroadcastCustomEvent is delivered to network clients, not native OBS event callbacks.
 	 * The provider sends the same correlated response to this fixed vendor request. */

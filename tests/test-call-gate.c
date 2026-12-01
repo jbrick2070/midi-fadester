@@ -10,7 +10,7 @@
  * still be inside when the wait returns.
  */
 
-#include "core/call-gate.h"
+#include "obs/mfd-call-gate.h"
 #include <util/threading.h>
 #include <util/platform.h>
 #include <stdio.h>

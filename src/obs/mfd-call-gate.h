@@ -19,7 +19,9 @@ extern "C" {
  * a call that is already on its way. Every callback enters the gate before it does anything and leaves it as the very
  * last thing it does. Closing the gate and the check in enter take the same mutex: a call either sees the gate closed
  * and turns back at once, or it is counted before the close, and mfd_call_gate_wait_idle waits for it to leave
- * (Codex review of 1.6.0, finding 1). A condition, not a timer.
+ * (Codex review of 1.6.0, finding 1). A condition, not a timer. It lives in src/obs, not src/core, because it is
+ * built on libobs's util/threading.h (R-TST-1 keeps src/core free of OBS); it holds no other OBS dependency, so
+ * tests/test-call-gate.c runs it with libobs only.
  */
 struct mfd_call_gate {
 	pthread_mutex_t mutex;

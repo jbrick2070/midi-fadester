@@ -12,7 +12,8 @@
 #include "vendor-api.h"
 #include "tubester/deck-filter.h"
 #include "tubester/speed.h"
-#include "core/call-gate.h"
+#include "obs/mfd-call-gate.h"
+#include "obs/mfd-module-pin.h"
 
 #include <obs-module.h>
 #include <plugin-support.h>
@@ -38,7 +39,7 @@ static vs_safety_walk_schedule_fn g_safety_walk_scheduler = NULL;
 /* obs-websocket copies a request's callback and lets go of its lock before it calls it, so unregistering does not stop
  * a call already on its way. Every registered callback enters this gate first and leaves it last; shutdown closes it
  * before unregistering and waits for it to empty, and a call that arrives after that turns back without touching
- * anything (Codex review of 1.6.0, finding 1, as Midi Fadester's own vendor; see core/call-gate.h). */
+ * anything (Codex review of 1.6.0, finding 1, as Midi Fadester's own vendor; see obs/mfd-call-gate.h). */
 static struct mfd_call_gate g_vendor_gate = MFD_CALL_GATE_INIT;
 
 #ifdef VS_VENDOR_TEST_HOOKS
@@ -638,6 +639,7 @@ bool vs_vendor_api_register_with_ph(proc_handler_t *global_ph, signal_handler_t 
 	g_ws_ph = ws_ph;
 	g_vendor = vendor;
 	mfd_call_gate_open(&g_vendor_gate);
+	mfd_pin_module_for_late_callbacks(); /* also when Midi Fadester's own vendor did not register */
 
 	const bool r1 =
 		register_one_vendor_request(ws_ph, vendor, "get_signals", vs_vendor_handle_get_signals_gated, NULL);

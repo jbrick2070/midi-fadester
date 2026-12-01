@@ -97,7 +97,8 @@ visual_sidechain_add_test(
   "${CMAKE_SOURCE_DIR}/src/vs/obs/vendor-api.c"
   "${CMAKE_SOURCE_DIR}/src/vs/tubester/speed.c"
   "${CMAKE_SOURCE_DIR}/src/vs/tubester/command.c"
-  "${CMAKE_SOURCE_DIR}/src/core/call-gate.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-module-pin.c"
   ${_analyzer_srcs}
 )
 target_link_libraries(vs-test-vendor-api PRIVATE plugin-support)
