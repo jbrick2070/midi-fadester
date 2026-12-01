@@ -265,12 +265,16 @@ static int test_zones_and_codes(void)
 	REQUIRE(strcmp(mfd_tbar_status_code(MFD_TBAR_MISSING_PARAMETER), "missing_parameter") == 0);
 	REQUIRE(strcmp(mfd_tbar_status_code(MFD_TBAR_INVALID_PARAMETER), "invalid_parameter") == 0);
 	REQUIRE(strcmp(mfd_tbar_status_code(MFD_TBAR_UNCONFIRMED), "tbar_unconfirmed") == 0);
+	REQUIRE(strcmp(mfd_tbar_status_code(MFD_TBAR_NESTED), "tbar_nested") == 0);
+	REQUIRE(strcmp(mfd_tbar_status_sentence(MFD_TBAR_NESTED),
+		       "Another T-bar request is still in the middle of a call into OBS; read again.") == 0);
 	int nothing = 0;
 	for (int i = 0; i < MFD_TBAR_STATUS_COUNT; ++i) {
 		nothing += mfd_tbar_status_wrote_nothing((enum mfd_tbar_status)i) ? 1 : 0;
 		REQUIRE(mfd_tbar_status_sentence((enum mfd_tbar_status)i) != NULL);
 	}
-	REQUIRE(nothing == 11); /* section 2's ten "no" rows, the two parameter codes counted apart */
+	/* section 2's ten "no" rows, the two parameter codes counted apart, and tbar_nested (its work did not run) */
+	REQUIRE(nothing == 12);
 	REQUIRE(!mfd_tbar_status_wrote_nothing(MFD_TBAR_UNCONFIRMED) && !mfd_tbar_status_wrote_nothing(MFD_TBAR_OK));
 	return 0;
 }

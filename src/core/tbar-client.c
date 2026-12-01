@@ -23,6 +23,7 @@ static const char *const k_codes[MFD_TBAR_STATUS_COUNT] = {
 	"missing_parameter",
 	"invalid_parameter",
 	"tbar_unconfirmed",
+	"tbar_nested",
 };
 
 static const char *const k_sentences[MFD_TBAR_STATUS_COUNT] = {
@@ -39,6 +40,7 @@ static const char *const k_sentences[MFD_TBAR_STATUS_COUNT] = {
 	"A parameter is missing.",
 	"A parameter is not valid.",
 	"The T-bar was written, and it is not known where it ended.",
+	"Another T-bar request is still in the middle of a call into OBS; read again.",
 };
 
 const char *mfd_tbar_status_code(enum mfd_tbar_status status)

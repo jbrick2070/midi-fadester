@@ -80,8 +80,9 @@ void TbarDesk::run(const std::shared_ptr<Job> &job)
 		if (!running_.empty()) {
 			/* Another job is still in one of its calls into OBS, whose event loop runs this one (a listener's nested
 			 * loop). It does not run: a fenced read answered here could not prove that the outer request is over, and
-			 * a move or release could act under the outer one. tbar_busy, with no epoch or record change. */
-			job->answer.status = MFD_TBAR_BUSY;
+			 * a move or release could act under the outer one. tbar_nested, with no epoch or record change: a code
+			 * Fadester's apps do not count as answered from OBS's thread (tbar_busy would prove their fence). */
+			job->answer.status = MFD_TBAR_NESTED;
 			job->state = State::Done;
 			jobs_dropped_.fetch_add(1);
 			cond_.notify_all();

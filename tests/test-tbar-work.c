@@ -1291,7 +1291,7 @@ static int test_no_start_over_inside_a_job(void)
 	/* only a read runs inside a call that changes no slider value (a first move's corrective position, OBS having
 	 * swapped in a scene's transition): nothing else marks the move foreign, so only the rule that whatever a nested
 	 * job did is foreign to the outer one makes it unconfirmed; without it the nested read would have cleared the
-	 * outer flags and the throw would open (the door itself answers such a job tbar_busy without running it; this is
+	 * outer flags and the throw would open (the door itself answers such a job tbar_nested without running it; this is
 	 * the work's own defence) */
 	reset();
 	g.swap_on_start = true;

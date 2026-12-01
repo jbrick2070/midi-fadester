@@ -543,9 +543,10 @@ static int test_raise_epoch_refuses_queued_moves()
 
 /*
  * Round 3 (Codex MUST and SHOULD): a job that would start while another one is still running (an event loop spun inside
- * the outer job's call into OBS) does not run its work and answers tbar_busy: a fenced read there is not "ok" (it could
- * not prove that the outer request is over), and a move under a fresh name takes nothing over. The outer job goes on
- * and completes. `inner` is the request queued behind the outer job; `inner_work_ran` says whether its work ran.
+ * the outer job's call into OBS) does not run its work and answers tbar_nested, never tbar_busy (which Fadester's apps
+ * count as answered from OBS's thread): a fenced read there is not "ok" (it could not prove that the outer request is
+ * over), and a move under a fresh name takes nothing over. The outer job goes on and completes. `inner` is the request
+ * queued behind the outer job; `inner_work_ran` says whether its work ran.
  */
 static int nested_job_case(const mfd_tbar_request &inner_req, mfd_tbar_answer &outer, mfd_tbar_answer &inner,
 			   bool &inner_work_ran, bool &nested_loop_ran)
@@ -593,24 +594,24 @@ static int nested_job_case(const mfd_tbar_request &inner_req, mfd_tbar_answer &o
 	return 0;
 }
 
-static int test_nested_jobs_answer_busy()
+static int test_nested_jobs_answer_nested()
 {
 	mfd_tbar_answer outer, inner;
 	bool ran = true, looped = false;
-	/* a fenced read inside the outer move's call: busy, not ok; its door step had raised the epoch (2) */
+	/* a fenced read inside the outer move's call: tbar_nested, not ok; its door step had raised the epoch (2) */
 	REQUIRE(nested_job_case(read_req(true), outer, inner, ran, looped) == 0);
-	REQUIRE(looped && !ran && inner.status == MFD_TBAR_BUSY && inner.epoch == 2 && !inner.has_state);
+	REQUIRE(looped && !ran && inner.status == MFD_TBAR_NESTED && inner.epoch == 2 && !inner.has_state);
 	REQUIRE(outer.status == MFD_TBAR_OK && outer.tick == 10 && outer.epoch == 1);
 	/* a plain read too */
 	REQUIRE(nested_job_case(read_req(false), outer, inner, ran, looped) == 0);
-	REQUIRE(looped && !ran && inner.status == MFD_TBAR_BUSY && outer.status == MFD_TBAR_OK);
-	/* a move under a fresh name (a takeover from above 0): busy, its work never runs, so no record opens or ends */
+	REQUIRE(looped && !ran && inner.status == MFD_TBAR_NESTED && outer.status == MFD_TBAR_OK);
+	/* a move under a fresh name (a takeover from above 0): tbar_nested, its work never runs, so no record opens or ends */
 	mfd_tbar_request takeover = move_req(1);
 	takeover.from = 400;
 	takeover.to = 500;
 	std::snprintf(takeover.throw_name, sizeof(takeover.throw_name), "fresh-name-B");
 	REQUIRE(nested_job_case(takeover, outer, inner, ran, looped) == 0);
-	REQUIRE(looped && !ran && inner.status == MFD_TBAR_BUSY && outer.status == MFD_TBAR_OK);
+	REQUIRE(looped && !ran && inner.status == MFD_TBAR_NESTED && outer.status == MFD_TBAR_OK);
 
 	/* defence in depth: the door never raises the epoch for the list starting over with two jobs running; run alone,
 	 * a move that raises it is fenced out from then on, a read is not */
@@ -792,7 +793,7 @@ int main()
 	REQUIRE(test_raise_epoch_from_a_job() == 0);
 	REQUIRE(test_raise_epoch_refuses_queued_moves() == 0);
 	REQUIRE(test_read_that_raised_answers_the_new_epoch() == 0);
-	REQUIRE(test_nested_jobs_answer_busy() == 0);
+	REQUIRE(test_nested_jobs_answer_nested() == 0);
 	REQUIRE(test_ref_scopes() == 0);
 	std::printf("test-tbar-jobs: PASS\n");
 	return 0;

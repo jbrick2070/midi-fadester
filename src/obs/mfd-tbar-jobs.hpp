@@ -14,7 +14,7 @@
  * is given up and will never run: tbar_timeout) and at most `done_wait` more for it to end (else tbar_unconfirmed).
  * close() wakes every waiter; a waiter whose job has started does not wait for it then (tbar_unconfirmed).
  * A job that would start while another one is still running (an event loop spun inside the other one's call into OBS)
- * does not run its work: it answers tbar_busy, and changes neither the epoch nor the record.
+ * does not run its work: it answers tbar_nested, and changes neither the epoch nor the record.
  *
  * Standard C++ only: no Qt, no libobs. The post function is the caller's (obs/mfd-tbar.cpp posts to a plugin-owned
  * QObject; tests/test-tbar-jobs.cpp to a thread of its own). A job is held by shared_ptr: whoever lets go of it last
