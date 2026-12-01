@@ -194,6 +194,25 @@ int main(int argc, char **argv)
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == again);
 	}
 
+	{ /* Codex round 8: ending the old throw (releasing its transition) can destroy the slider just found; the new slider
+	   * is held across that step and dropped when it died, never followed */
+		auto main_win = make_main();
+		SliderIgnoreClick *found = make_tbar<SliderIgnoreClick>(main_win.get());
+		REQUIRE(mfd_tbar_slider_survives(found, []() {}) == found);
+		REQUIRE(mfd_tbar_slider_survives(found, nullptr) == found);
+		SliderIgnoreClick *other = make_tbar<SliderIgnoreClick>(main_win.get());
+		REQUIRE(mfd_tbar_slider_survives(found, [other]() { delete other; }) == found);   /* another one went */
+		REQUIRE(mfd_tbar_slider_survives(found, [found]() { delete found; }) == nullptr); /* this one went */
+		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);
+		bool ran = false;
+		REQUIRE(mfd_tbar_slider_survives(nullptr, [&ran]() { ran = true; }) == nullptr && ran);
+		/* destroyed by deleting its parent inside the step (as a dock torn down) */
+		QWidget *holder = new QWidget(main_win.get());
+		new QVBoxLayout(holder);
+		SliderIgnoreClick *inside = make_tbar<SliderIgnoreClick>(holder);
+		REQUIRE(mfd_tbar_slider_survives(inside, [holder]() { delete holder; }) == nullptr);
+	}
+
 	{ /* the base class itself passes (its meta-class is SliderIgnoreScroll) */
 		auto main_win = make_main();
 		SliderIgnoreScroll *s = make_tbar<SliderIgnoreScroll>(main_win.get());

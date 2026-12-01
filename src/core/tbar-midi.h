@@ -60,9 +60,15 @@ struct mfd_tbar_midi_after {
 /* Whether the command may go on (to its release, or end as written). False: the throw is left to the operator. */
 bool mfd_tbar_midi_may_go_on(const struct mfd_tbar_midi_after *in);
 
-/* Whether a look for the slider on OBS's thread may be asked for now: none queued, and at least gap_ns since the
- * last one was asked for (the first one at once). */
-bool mfd_tbar_midi_reresolve_due(uint64_t now_ns, uint64_t last_ns, bool queued, uint64_t gap_ns);
+/* Whether a look for the slider on OBS's thread may be asked for now: at least gap_ns since the last one was asked
+ * for (the first one at once), and none queued, or the one queued asked for at least expiry_ns ago (its event was
+ * dropped). A clock that went back does not block it. */
+bool mfd_tbar_midi_reresolve_due(uint64_t now_ns, uint64_t last_ns, bool queued, uint64_t gap_ns, uint64_t expiry_ns);
+
+/* After that look, on OBS's thread: the MIDI throw that was refused (its epoch) is still the one under way there, and
+ * there is still no slider: it is left to the operator. */
+bool mfd_tbar_midi_refusal_hands_off(bool throw_active, bool slider_now, uint64_t throw_epoch_now,
+				     uint64_t refused_epoch);
 
 /* The MIDI path's own throw state on OBS's thread (obs/mfd-tbar.cpp keeps it in globals and passes it through these). */
 struct mfd_tbar_midi_ui_state {

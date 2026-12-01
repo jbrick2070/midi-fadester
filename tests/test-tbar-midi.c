@@ -271,23 +271,57 @@ static int test_sequences(void)
  * request queued and one per gap, so an ambiguity that goes away is noticed without a request every video frame */
 static int test_reresolve_rate(void)
 {
-	const uint64_t gap = 250;
-	REQUIRE(mfd_tbar_midi_reresolve_due(1000, 0, false, gap));     /* never asked: at once */
-	REQUIRE(!mfd_tbar_midi_reresolve_due(1000, 0, true, gap));     /* one already queued */
-	REQUIRE(!mfd_tbar_midi_reresolve_due(1100, 1000, false, gap)); /* too soon */
-	REQUIRE(mfd_tbar_midi_reresolve_due(1250, 1000, false, gap));  /* a gap later */
-	REQUIRE(!mfd_tbar_midi_reresolve_due(1250, 1000, true, gap));
-	REQUIRE(mfd_tbar_midi_reresolve_due(500, 1000, false, gap)); /* a clock that went back does not block it */
+	const uint64_t gap = 250, expiry = 2000;
+	REQUIRE(mfd_tbar_midi_reresolve_due(1000, 0, false, gap, expiry));     /* never asked: at once */
+	REQUIRE(!mfd_tbar_midi_reresolve_due(1100, 1000, false, gap, expiry)); /* too soon */
+	REQUIRE(mfd_tbar_midi_reresolve_due(1250, 1000, false, gap, expiry));  /* a gap later */
+	REQUIRE(!mfd_tbar_midi_reresolve_due(1250, 1000, true, gap, expiry));  /* one still queued */
+	REQUIRE(!mfd_tbar_midi_reresolve_due(2999, 1000, true, gap, expiry));
+	REQUIRE(mfd_tbar_midi_reresolve_due(3000, 1000, true, gap, expiry)); /* queued but never run: expired */
+	REQUIRE(mfd_tbar_midi_reresolve_due(500, 1000, true, gap,
+					    expiry)); /* a clock that went back does not block it */
 	/* a refused command every 16 ms for one second asks at most five times */
 	uint64_t last = 0;
 	int asked = 0;
 	for (uint64_t t = 16; t <= 1000; t += 16) {
-		if (mfd_tbar_midi_reresolve_due(t, last, false, gap)) {
+		if (mfd_tbar_midi_reresolve_due(t, last, false, gap, expiry)) {
 			last = t;
 			++asked;
 		}
 	}
 	REQUIRE(asked >= 3 && asked <= 5);
+	return 0;
+}
+
+/* Codex round 8: a T-bar request's walk found the slider missing or ambiguous during a MIDI throw, so the engine
+ * refuses the throw's next command before it reaches OBS's thread. The look that refusal asks for hands the throw to
+ * the operator when there is still no slider and the refused throw is still the one under way there; otherwise it
+ * changes nothing. */
+static int test_refusal_hands_off(void)
+{
+	/* MIDI throw 5 under way, the request's walk cleared the slider, the look found none: handed off */
+	REQUIRE(mfd_tbar_midi_refusal_hands_off(true, false, 5, 5));
+	/* the look found the one slider again (the duplicate went away): the throw goes on */
+	REQUIRE(!mfd_tbar_midi_refusal_hands_off(true, true, 5, 5));
+	/* no MIDI throw under way on OBS's thread: nothing to hand off */
+	REQUIRE(!mfd_tbar_midi_refusal_hands_off(false, false, 5, 5));
+	/* a newer throw since the refusal: left alone */
+	REQUIRE(!mfd_tbar_midi_refusal_hands_off(true, false, 6, 5));
+
+	/* played through: throw 5 writes, the slider is invalidated, the refusal's look hands it off, and the throw's
+	 * later commands are dropped until the next throw */
+	struct model m;
+	memset(&m, 0, sizeof(m));
+	m.throw_epoch = 5;
+	const struct mfd_tbar_midi_after ok = {true, true, true, true, true, true};
+	REQUIRE(play(&m, 5, true, false, true, &ok) == 'W' && m.ui.throw_active);
+	if (mfd_tbar_midi_refusal_hands_off(m.ui.throw_active, false, m.throw_epoch, 5)) {
+		mfd_tbar_midi_leave_to_operator(&m.ui, 5);
+	}
+	REQUIRE(!m.ui.throw_active && m.ui.last_released_epoch == 5);
+	REQUIRE(play(&m, 5, true, true, true, &ok) == 'D' && m.releases == 0);
+	m.throw_epoch = 6;
+	REQUIRE(play(&m, 6, true, false, true, &ok) == 'W');
 	return 0;
 }
 
@@ -298,6 +332,7 @@ int main(void)
 	REQUIRE(test_engine_reset() == 0);
 	REQUIRE(test_sequences() == 0);
 	REQUIRE(test_reresolve_rate() == 0);
+	REQUIRE(test_refusal_hands_off() == 0);
 	printf("test-tbar-midi: PASS\n");
 	return 0;
 }

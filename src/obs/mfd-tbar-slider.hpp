@@ -17,6 +17,8 @@
  * (mfd_tbar_slider_drivable). Qt only, no OBS calls, so tests/test-tbar-slider.cpp runs it against widgets of its own.
  */
 
+#include <functional>
+
 class QSlider;
 class QWidget;
 
@@ -35,6 +37,10 @@ bool mfd_tbar_slider_shape_passes(const QSlider *slider, const QWidget *main_win
  * (one walk); otherwise the cached one while it passes the cheap check (mfd_tbar_slider_shape_passes), else the one
  * slider that passes (one walk). nullptr when none does. */
 QSlider *mfd_tbar_slider_refresh(QSlider *cached, QWidget *main_win, bool full_scan);
+
+/* Runs `step` (code that may destroy widgets, such as releasing an OBS source) while holding `slider` by a QPointer:
+ * the slider afterwards when it still exists, else nullptr. Never follows a slider that died in between. */
+QSlider *mfd_tbar_slider_survives(QSlider *slider, const std::function<void()> &step);
 
 /* Whether the slider may be written now: enabled (also through its parents). */
 bool mfd_tbar_slider_drivable(const QSlider *slider);

@@ -8,6 +8,7 @@
 
 #include <QList>
 #include <QMetaObject>
+#include <QPointer>
 #include <QSlider>
 #include <QString>
 #include <QVariant>
@@ -74,6 +75,15 @@ QSlider *mfd_tbar_slider_refresh(QSlider *cached, QWidget *main_win, bool full_s
 		return cached;
 	}
 	return mfd_tbar_find_slider(main_win);
+}
+
+QSlider *mfd_tbar_slider_survives(QSlider *slider, const std::function<void()> &step)
+{
+	const QPointer<QSlider> held(slider);
+	if (step) {
+		step();
+	}
+	return held.data();
 }
 
 bool mfd_tbar_slider_drivable(const QSlider *slider)

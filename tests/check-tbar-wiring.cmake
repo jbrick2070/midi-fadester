@@ -70,8 +70,8 @@ require_in_order(
   "the MIDI path's decision"
   "${_exec}"
   "QSlider *now = mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), true);"
+  "now = connect_record_signals(now);"
   "g_slider_tbar_found.store(now != nullptr, std::memory_order_relaxed);"
-  "connect_record_signals(now);"
   "before.last_released_epoch = g_tbar_ui_last_released_epoch;"
   "before.throw_active = g_tbar_ui_throw_active;"
   "before.slider_present = !g_tbar_slider.isNull();"
@@ -156,24 +156,31 @@ if(NOT _drv_at EQUAL -1)
   string(FIND "${_drv_rest}" "\n}\n" _drv_end)
   string(SUBSTRING "${_drv_rest}" 0 ${_drv_end} _drv)
 endif()
-require_in_order("the look again" "${_drv}" "if (act.report_missing_slider_error) {" "request_slider_reresolve();")
-function_body("static void request_slider_reresolve(void)" _rr)
+require_in_order("the look again" "${_drv}" "if (act.report_missing_slider_error) {" "request_slider_reresolve(epoch);")
+function_body("static void request_slider_reresolve(uint64_t refused_epoch)" _rr)
 require_in_order(
   "the look again"
   "${_rr}"
+  "QCoreApplication *app = QCoreApplication::instance();"
   "mfd_tbar_midi_reresolve_due("
-  "g_reresolve_queued.exchange(true, std::memory_order_acq_rel)"
+  "g_reresolve_queued.store(true, std::memory_order_release);"
+  "if (!g_tbar_receiver) {"
   "refresh_studio_mode_state_on_ui_thread();"
+  "mfd_tbar_midi_refusal_hands_off("
+  "midi_throw_left_to_operator_on_ui_thread(refused_epoch);"
   "Qt::QueuedConnection"
 )
 # Another slider for the record's signals ends a throw open on the old one (agy round 7)
-function_body("static void connect_record_signals(QSlider *slider)" _conn2)
+function_body("static QSlider *connect_record_signals(QSlider *slider)" _conn2)
 require_in_order(
   "the record's slider"
   "${_conn2}"
-  "if (g_record_slider.data() == slider) {"
-  "mfd_tbar_record_end(&g_tbar_record, tbar_host());"
+  "if (slider && g_record_slider.data() == slider) {"
+  "slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });"
   "QObject::disconnect(g_record_value_conn);"
+  "g_record_slider.clear();"
+  "if (!slider || !g_tbar_receiver) {"
+  "g_record_slider = slider;"
 )
 
 # The T-bar host hands the work the list-start-over and the fence-out hooks, and the slider rule's "enabled" part is
@@ -202,7 +209,7 @@ require_in_order(
   "mfd_tbar_slider_drivable(slider)"
 )
 
-function_body("static void connect_record_signals(QSlider *slider)" _conn)
+function_body("static QSlider *connect_record_signals(QSlider *slider)" _conn)
 require_in_order(
   "the slider's signals"
   "${_conn}"
