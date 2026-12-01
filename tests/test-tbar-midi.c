@@ -108,7 +108,7 @@ static int test_before(void)
 
 static int test_after(void)
 {
-	const struct mfd_tbar_midi_after ok = {true, true, true, true, true};
+	const struct mfd_tbar_midi_after ok = {true, true, true, true, true, true};
 	REQUIRE(mfd_tbar_midi_may_go_on(&ok));
 	struct mfd_tbar_midi_after a = ok;
 	a.slider_alive = false; /* destroyed during the set */
@@ -124,6 +124,9 @@ static int test_after(void)
 	REQUIRE(!mfd_tbar_midi_may_go_on(&a));
 	a = ok;
 	a.studio_mode = false; /* Studio Mode turned off during the set */
+	REQUIRE(!mfd_tbar_midi_may_go_on(&a));
+	a = ok;
+	a.output0 = false; /* OBS emptied output 0 during the set (a collection change, or exit) */
 	REQUIRE(!mfd_tbar_midi_may_go_on(&a));
 	REQUIRE(!mfd_tbar_midi_may_go_on(NULL));
 	return 0;
@@ -141,11 +144,135 @@ static int test_engine_reset(void)
 	return 0;
 }
 
+/*
+ * A MIDI throw on OBS's thread, played as obs/mfd-tbar.cpp plays it: decide, write, look at the slider after the
+ * write, hand off or release; then the throw's later commands and the queued engine reset. `after` is what the slider
+ * check finds after the write. Returns what happened: 'R' released, 'W' written (no release asked), 'H' handed to the
+ * operator, 'D' dropped, '-' nothing.
+ */
+struct model {
+	struct mfd_tbar_midi_ui_state ui;
+	uint64_t throw_epoch; /* the engine's */
+	int writes, releases, hand_offs;
+};
+
+static char play(struct model *m, uint64_t epoch, bool do_set, bool do_release, bool slider_ok_before,
+		 const struct mfd_tbar_midi_after *after)
+{
+	struct mfd_tbar_midi_before in;
+	memset(&in, 0, sizeof(in));
+	in.epoch = epoch;
+	in.last_released_epoch = m->ui.last_released_epoch;
+	in.throw_epoch = m->throw_epoch;
+	in.do_set = do_set;
+	in.do_release = do_release;
+	in.throw_active = m->ui.throw_active;
+	in.slider_present = true;
+	in.slider_drivable = slider_ok_before;
+	struct mfd_tbar_midi_decision d;
+	mfd_tbar_midi_decide_before(&in, &d);
+	if (d.hand_off) {
+		mfd_tbar_midi_leave_to_operator(&m->ui, epoch);
+		++m->hand_offs;
+		return 'H';
+	}
+	if (d.step != MFD_TBAR_MIDI_GO) {
+		return d.step == MFD_TBAR_MIDI_DROP ? 'D' : '-';
+	}
+	if (do_set) {
+		m->ui.throw_active = true;
+		++m->writes;
+		if (!mfd_tbar_midi_may_go_on(after)) {
+			mfd_tbar_midi_leave_to_operator(&m->ui, epoch);
+			++m->hand_offs;
+			return 'H';
+		}
+	}
+	if (do_release) {
+		mfd_tbar_midi_mark_released(&m->ui, epoch);
+		++m->releases;
+		return 'R';
+	}
+	return do_set ? 'W' : '-';
+}
+
+static int test_sequences(void)
+{
+	const struct mfd_tbar_midi_after ok = {true, true, true, true, true, true};
+	struct mfd_tbar_midi_after replaced = ok;
+	replaced.same_slider = false;
+	struct mfd_tbar_midi_after gone = ok;
+	gone.slider_alive = gone.same_slider = gone.shape_passes = gone.drivable = false;
+	struct mfd_tbar_midi_after off = ok;
+	off.drivable = false;
+
+	/* a whole throw: writes, then write-and-release; a late command of it is dropped */
+	struct model m;
+	memset(&m, 0, sizeof(m));
+	m.throw_epoch = 5;
+	REQUIRE(play(&m, 5, true, false, true, &ok) == 'W');
+	REQUIRE(play(&m, 5, true, false, true, &ok) == 'W');
+	REQUIRE(play(&m, 5, true, true, true, &ok) == 'R' && m.releases == 1 && !m.ui.throw_active);
+	REQUIRE(play(&m, 5, true, true, true, &ok) == 'D' && m.releases == 1);
+
+	/* the slider replaced inside a write-and-release's set: no release; the throw is the operator's, its later
+	 * commands are dropped (also once a good slider is back), and the queued engine reset applies */
+	memset(&m, 0, sizeof(m));
+	m.throw_epoch = 6;
+	REQUIRE(play(&m, 6, true, false, true, &ok) == 'W');
+	REQUIRE(play(&m, 6, true, true, true, &replaced) == 'H' && m.releases == 0);
+	REQUIRE(!m.ui.throw_active && m.ui.last_released_epoch == 6);
+	REQUIRE(play(&m, 6, false, true, true, &ok) == 'D' && m.releases == 0);
+	REQUIRE(play(&m, 6, true, false, true, &ok) == 'D' && m.writes == 2);
+	REQUIRE(mfd_tbar_midi_engine_reset_applies(m.ui.throw_active, m.throw_epoch, 6));
+	/* the engine let go of the latch: the next throw (epoch 7) goes on, and a reset queued for 6 leaves it alone */
+	m.throw_epoch = 7;
+	REQUIRE(!mfd_tbar_midi_engine_reset_applies(m.ui.throw_active, m.throw_epoch, 6));
+	REQUIRE(play(&m, 7, true, false, true, &ok) == 'W');
+	REQUIRE(!mfd_tbar_midi_engine_reset_applies(m.ui.throw_active, m.throw_epoch, 6));
+	REQUIRE(play(&m, 7, true, true, true, &ok) == 'R' && m.releases == 1);
+
+	/* destroyed during a set with no release asked: handed off, the release that follows is dropped */
+	memset(&m, 0, sizeof(m));
+	m.throw_epoch = 8;
+	REQUIRE(play(&m, 8, true, false, true, &gone) == 'H');
+	REQUIRE(play(&m, 8, false, true, true, &ok) == 'D' && m.releases == 0);
+
+	/* disabled during the set, enabled again before the release: still dropped (the throw was handed off) */
+	memset(&m, 0, sizeof(m));
+	m.throw_epoch = 9;
+	REQUIRE(play(&m, 9, true, false, true, &off) == 'H');
+	REQUIRE(play(&m, 9, true, true, true, &ok) == 'D');
+
+	/* disabled before a command: nothing written, handed off, no release later */
+	memset(&m, 0, sizeof(m));
+	m.throw_epoch = 10;
+	REQUIRE(play(&m, 10, true, false, true, &ok) == 'W');
+	REQUIRE(play(&m, 10, true, true, false, &ok) == 'H' && m.writes == 1 && m.releases == 0);
+	REQUIRE(play(&m, 10, true, true, true, &ok) == 'D');
+
+	/* the released epoch never goes back */
+	struct mfd_tbar_midi_ui_state st;
+	memset(&st, 0, sizeof(st));
+	mfd_tbar_midi_mark_released(&st, 5);
+	mfd_tbar_midi_mark_released(&st, 4);
+	REQUIRE(st.last_released_epoch == 5);
+	mfd_tbar_midi_leave_to_operator(&st, 3);
+	REQUIRE(st.last_released_epoch == 5);
+	st.throw_active = st.awaiting_stop = st.parked = true;
+	mfd_tbar_midi_leave_to_operator(&st, 6);
+	REQUIRE(!st.throw_active && !st.awaiting_stop && !st.parked && st.last_released_epoch == 6);
+	mfd_tbar_midi_leave_to_operator(NULL, 1);
+	mfd_tbar_midi_mark_released(NULL, 1);
+	return 0;
+}
+
 int main(void)
 {
 	REQUIRE(test_before() == 0);
 	REQUIRE(test_after() == 0);
 	REQUIRE(test_engine_reset() == 0);
+	REQUIRE(test_sequences() == 0);
 	printf("test-tbar-midi: PASS\n");
 	return 0;
 }

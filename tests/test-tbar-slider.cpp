@@ -141,6 +141,33 @@ int main(int argc, char **argv)
 		delete disabled_twin;
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == tbar);
 
+		/* The MIDI path's cache (Codex round 6): within a throw only the cheap check; at the first command of each
+		 * throw the walk. A duplicate that appears between two throws is caught at the next throw's first command. */
+		QSlider *cached = mfd_tbar_slider_refresh(nullptr, main_win.get(), false); /* none cached: the walk */
+		REQUIRE(cached == tbar);
+		SliderIgnoreClick *dup = make_tbar<SliderIgnoreClick>(main_win.get());
+		REQUIRE(mfd_tbar_slider_refresh(cached, main_win.get(), false) ==
+			tbar); /* mid-throw: the cheap check */
+		REQUIRE(mfd_tbar_slider_refresh(cached, main_win.get(), true) == nullptr); /* next throw: refused */
+		REQUIRE(mfd_tbar_slider_refresh(nullptr, main_win.get(), false) == nullptr);
+		delete dup;
+		REQUIRE(mfd_tbar_slider_refresh(nullptr, main_win.get(), true) == tbar);
+		/* a cached slider that fails the cheap check is looked up again even mid-throw (and a disabled one is not) */
+		tbar->setMaximum(1000);
+		REQUIRE(mfd_tbar_slider_refresh(tbar, main_win.get(), false) == nullptr);
+		tbar->setMaximum(1023);
+		tbar->setEnabled(false);
+		REQUIRE(mfd_tbar_slider_refresh(tbar, main_win.get(), false) == tbar);
+		tbar->setEnabled(true);
+		/* reparented out of the main window, with a new one in its place: the new one */
+		auto away = make_main();
+		tbar->setParent(away.get());
+		SliderIgnoreClick *replacement = make_tbar<SliderIgnoreClick>(program_options);
+		REQUIRE(mfd_tbar_slider_refresh(tbar, main_win.get(), false) == replacement);
+		delete replacement;
+		program_options->layout()->addWidget(tbar);
+		REQUIRE(mfd_tbar_slider_refresh(tbar, main_win.get(), false) == tbar);
+
 		/* a cached slider that is gone: looked up once more finds the new one */
 		delete tbar;
 		REQUIRE(mfd_tbar_find_slider(main_win.get()) == nullptr);

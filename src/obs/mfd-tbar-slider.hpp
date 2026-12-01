@@ -31,5 +31,10 @@ bool mfd_tbar_slider_passes(const QSlider *slider, const QWidget *main_win);
  * re-checks inside one job, after mfd_tbar_slider_passes or mfd_tbar_find_slider chose this slider at its start. */
 bool mfd_tbar_slider_shape_passes(const QSlider *slider, const QWidget *main_win);
 
+/* The slider to use now, for the MIDI path: with full_scan (the first command of a throw), the one slider that passes
+ * (one walk); otherwise the cached one while it passes the cheap check (mfd_tbar_slider_shape_passes), else the one
+ * slider that passes (one walk). nullptr when none does. */
+QSlider *mfd_tbar_slider_refresh(QSlider *cached, QWidget *main_win, bool full_scan);
+
 /* Whether the slider may be written now: enabled (also through its parents). */
 bool mfd_tbar_slider_drivable(const QSlider *slider);

@@ -68,6 +68,14 @@ QSlider *mfd_tbar_find_slider(QWidget *main_win)
 	return shape_passes(s) ? s : nullptr;
 }
 
+QSlider *mfd_tbar_slider_refresh(QSlider *cached, QWidget *main_win, bool full_scan)
+{
+	if (!full_scan && mfd_tbar_slider_shape_passes(cached, main_win)) {
+		return cached;
+	}
+	return mfd_tbar_find_slider(main_win);
+}
+
 bool mfd_tbar_slider_drivable(const QSlider *slider)
 {
 	return slider && slider->isEnabled();

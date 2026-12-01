@@ -77,6 +77,11 @@ struct mfd_tbar_host {
 	/* The list of used names started over after this job came through the door (a move or release only): it may not
 	 * act any more. Checked at every re-check. NULL: never. */
 	bool (*job_fenced_out)(void *ctx);
+	/* The generation of the slider this job found (slider_find): a number that changes whenever the recognised slider
+	 * is another object (also one made at the same address after the old one was destroyed); 0 for none. A throw is
+	 * bound to the slider it opened on: when OBS's T-bar is replaced (even at the same tick, with the same transition
+	 * running), the record ends. NULL: not checked. */
+	uint64_t (*slider_generation)(void *ctx);
 };
 
 /*
@@ -110,13 +115,16 @@ bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w);
  * request included, any already queued behind it, and one still running fails its next re-check), so the app reads
  * again and goes by what the read shows. A read that starts the list over answers with the raised epoch. A name stays refused
  * for as long as the epoch it was used in can still act. */
+#ifndef MFD_TBAR_USED_MAX /* the tests build core/tbar-work.c with a small one */
 #define MFD_TBAR_USED_MAX (1u << 20)
+#endif
 
 /* The one throw Midi Fadester keeps: open or not, its name, and output 0's transition when it opened (3.3). */
 struct mfd_tbar_record {
 	bool open;
 	char name[MFD_TBAR_THROW_BUF];
 	const void *source;
+	uint64_t slider_gen; /* the slider it opened on (mfd_tbar_host.slider_generation) */
 	/* The job's own write: the first valueChanged with the value it set is its own; any other is foreign. */
 	bool own_write;
 	int own_expected;

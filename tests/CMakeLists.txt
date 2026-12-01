@@ -102,6 +102,9 @@ midi_fadester_add_test(test-call-gate test-call-gate.c "${CMAKE_SOURCE_DIR}/src/
 # stand-in, the door and its jobs, and the slider rule against Qt widgets of the test's own
 midi_fadester_add_test(test-tbar-client test-tbar-client.c "${_core}/tbar-client.c")
 midi_fadester_add_test(test-tbar-work test-tbar-work.c "${_core}/tbar-work.c" "${_core}/tbar-client.c")
+# the same work with a list of used names of 128 (a full list reached through remember_name, then a reset)
+midi_fadester_add_test(test-tbar-work-small-list test-tbar-work.c "${_core}/tbar-work.c" "${_core}/tbar-client.c")
+target_compile_definitions(test-tbar-work-small-list PRIVATE MFD_TBAR_USED_MAX=128u MFD_TEST_SMALL_LIST)
 # the MIDI T-bar path's decisions on OBS's thread (obs/mfd-tbar.cpp): stale, no slider, disabled, the slider after the set
 midi_fadester_add_test(test-tbar-midi test-tbar-midi.c "${_core}/tbar-midi.c")
 midi_fadester_add_test(
@@ -305,6 +308,11 @@ foreach(
     "same-slider|written.data() == g_tbar_slider.data()|the slider after the set"
     "studio-after|after.studio_mode = obs_frontend_preview_program_mode_active()|the slider after the set"
     "reset-guard|mfd_tbar_midi_engine_reset_applies(|a disabled slider on the MIDI path"
+    "midi-scan|mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), new_throw)|the MIDI path's decision"
+    "output0-after|after.output0 = out0_now != nullptr|the slider after the set"
+    "released|mfd_tbar_midi_mark_released(&st, epoch)|the MIDI path's decision"
+    "leave-state|mfd_tbar_midi_leave_to_operator(&st, epoch)|a disabled slider on the MIDI path"
+    "host-generation|host_slider_generation,|the T-bar host"
     "host-names|host_names_forgotten,|the T-bar host"
     "host-fenced|host_job_fenced_out,|the T-bar host"
     "find-drivable|return !g_job_slider.isNull() && mfd_tbar_slider_drivable(g_job_slider.data())|the slider rule in a job"

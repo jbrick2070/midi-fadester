@@ -54,10 +54,26 @@ struct mfd_tbar_midi_after {
 	bool shape_passes; /* ...still under OBS's main window, with the class and shape */
 	bool drivable;     /* ...and enabled */
 	bool studio_mode;  /* Studio Mode is still on */
+	bool output0;      /* output 0 still holds a source (OBS clears it while it changes collection or exits) */
 };
 
 /* Whether the command may go on (to its release, or end as written). False: the throw is left to the operator. */
 bool mfd_tbar_midi_may_go_on(const struct mfd_tbar_midi_after *in);
+
+/* The MIDI path's own throw state on OBS's thread (obs/mfd-tbar.cpp keeps it in globals and passes it through these). */
+struct mfd_tbar_midi_ui_state {
+	bool throw_active;            /* a MIDI throw is under way */
+	bool awaiting_stop;           /* released, waiting for OBS's transition to stop */
+	bool parked;                  /* a command parked until a transition ends */
+	uint64_t last_released_epoch; /* never goes back */
+};
+
+/* A throw left to the operator: not under way, nothing waited for or parked, and its epoch counts as released (no
+ * later command of it writes or releases). */
+void mfd_tbar_midi_leave_to_operator(struct mfd_tbar_midi_ui_state *st, uint64_t epoch);
+
+/* OBS's release ran for this epoch: no longer under way, and the epoch counts as released. */
+void mfd_tbar_midi_mark_released(struct mfd_tbar_midi_ui_state *st, uint64_t epoch);
 
 /* A queued engine reset (queued when a throw was left to the operator, or output 0 was empty) still applies: no MIDI
  * throw has started on OBS's thread since, and the engine has not let go of its latch for a newer throw (that raised

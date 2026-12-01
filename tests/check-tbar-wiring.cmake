@@ -69,6 +69,9 @@ require_in_order(
 require_in_order(
   "the MIDI path's decision"
   "${_exec}"
+  "const bool new_throw = epoch > g_tbar_midi_scanned_epoch;"
+  "mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), new_throw);"
+  "connect_record_signals(now);"
   "before.last_released_epoch = g_tbar_ui_last_released_epoch;"
   "before.throw_active = g_tbar_ui_throw_active;"
   "before.slider_present = !g_tbar_slider.isNull();"
@@ -89,6 +92,7 @@ require_in_order(
   "if (do_set && !slider_still_ours()) {"
   "midi_throw_left_to_operator_on_ui_thread(epoch);"
   "return;"
+  "mfd_tbar_midi_mark_released(&st, epoch);"
   "obs_frontend_release_tbar();"
 )
 require_in_order(
@@ -100,16 +104,15 @@ require_in_order(
   "mfd_tbar_slider_shape_passes(written.data(), tbar_main_window());"
   "after.drivable = after.slider_alive && mfd_tbar_slider_drivable(written.data());"
   "after.studio_mode = obs_frontend_preview_program_mode_active();"
+  "after.output0 = out0_now != nullptr;"
   "if (mfd_tbar_midi_may_go_on(&after)) {"
 )
 function_body("static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)" _left)
 require_in_order(
   "a disabled slider on the MIDI path"
   "${_left}"
-  "g_tbar_ui_throw_active = false;"
-  "g_tbar_awaiting_transition_stop = false;"
-  "g_pending_deferred_tbar.active = false;"
-  "g_tbar_ui_last_released_epoch = epoch;"
+  "mfd_tbar_midi_leave_to_operator(&st, epoch);"
+  "set_midi_ui_state(st);"
   "Qt::QueuedConnection"
 )
 require_in_order(
@@ -118,6 +121,16 @@ require_in_order(
   "mfd_tbar_midi_engine_reset_applies("
   "g_tbar_throw_epoch.load(std::memory_order_acquire)"
   "mfd_engine_on_external_tbar_reset(mfd_engine_get());"
+)
+# the throw state passes through core/tbar-midi.h (tested in test-tbar-midi)
+function_body("static void set_midi_ui_state(const struct mfd_tbar_midi_ui_state &st)" _set_state)
+require_in_order(
+  "the MIDI throw state"
+  "${_set_state}"
+  "g_tbar_ui_throw_active = st.throw_active;"
+  "g_tbar_awaiting_transition_stop = st.awaiting_stop;"
+  "g_pending_deferred_tbar.active = st.parked;"
+  "g_tbar_ui_last_released_epoch = st.last_released_epoch;"
 )
 string(FIND "${_left}" "setValue" _left_writes)
 string(FIND "${_left}" "release_tbar" _left_releases)
@@ -131,7 +144,14 @@ endif()
 # The T-bar host hands the work the list-start-over and the fence-out hooks, and the slider rule's "enabled" part is
 # applied in a job (round 3)
 function_body("static const mfd_tbar_host *tbar_host(void)" _host)
-require_in_order("the T-bar host" "${_host}" "host_first_watch_no_start," "host_names_forgotten," "host_job_fenced_out,")
+require_in_order(
+  "the T-bar host"
+  "${_host}"
+  "host_first_watch_no_start,"
+  "host_names_forgotten,"
+  "host_job_fenced_out,"
+  "host_slider_generation,"
+)
 function_body("static bool host_slider_find(void *)" _find)
 require_in_order(
   "the slider rule in a job"

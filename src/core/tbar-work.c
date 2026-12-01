@@ -77,6 +77,7 @@ void mfd_tbar_record_end(struct mfd_tbar_record *r, const struct mfd_tbar_host *
 	r->open = false;
 	r->name[0] = '\0';
 	r->source = NULL;
+	r->slider_gen = 0;
 	if (h && h->unwatch) {
 		h->unwatch(h->ctx);
 	}
@@ -164,12 +165,19 @@ bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w)
 	return w && !w->uncertain && w->starts == 0;
 }
 
+/* The generation of the slider this job works on (0 when the host has no such hook) */
+static uint64_t current_slider(const struct mfd_tbar_host *h)
+{
+	return h->slider_generation ? h->slider_generation(h->ctx) : 0;
+}
+
 /* False when its transition could not be watched: then the record is not opened. */
 static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name, const void *source)
 {
 	mfd_tbar_record_end(r, h);
 	snprintf(r->name, sizeof(r->name), "%s", name);
 	r->source = source;
+	r->slider_gen = current_slider(h);
 	r->open = true;
 	remember_name(r, name);
 	h->watch(h->ctx, source);
@@ -182,7 +190,8 @@ static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h
 
 static bool record_names(const struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name)
 {
-	return r->open && !h->watch_started(h->ctx) && !h->watch_stopped(h->ctx) && strcmp(r->name, name) == 0;
+	return r->open && !h->watch_started(h->ctx) && !h->watch_stopped(h->ctx) && strcmp(r->name, name) == 0 &&
+	       r->slider_gen == current_slider(h);
 }
 
 /* The checks of 3.3's last row, made at every request: the record ends when the slider is at 0, output 0 holds
@@ -195,7 +204,7 @@ static void record_check(struct mfd_tbar_record *r, const struct mfd_tbar_host *
 		return;
 	}
 	if (h->watch_started(h->ctx) || h->watch_stopped(h->ctx) || value == 0 || !o->present ||
-	    o->source != r->source || !o->active) {
+	    o->source != r->source || !o->active || r->slider_gen != current_slider(h)) {
 		mfd_tbar_record_end(r, h);
 	}
 }

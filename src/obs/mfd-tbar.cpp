@@ -62,6 +62,7 @@ static std::atomic<bool> g_studio_mode_active{false};
 static std::atomic<bool> g_slider_tbar_found{false};
 static std::atomic<bool> g_logged_missing_error{false};
 static std::atomic<bool> g_logged_disabled_warning{false}; /* once per stretch of the slider being disabled */
+static uint64_t g_tbar_midi_scanned_epoch = 0ULL; /* the MIDI throw epoch of the last exactly-one walk (OBS's thread) */
 static std::atomic<int> g_last_pos_1024{0};
 static std::atomic<bool> g_tbar_release_latched{false};
 static std::atomic<uint64_t> g_tbar_throw_epoch{1ULL};
@@ -463,6 +464,30 @@ static bool host_job_fenced_out(void *)
 	return g_tbar_desk.current_job_fenced_out();
 }
 
+/* A number that changes whenever the recognised slider is another object: a different pointer, or the same address
+ * after the old slider was destroyed (the QPointer cleared itself). 0 for none. OBS's thread. */
+static uint64_t g_slider_gen = 1;
+static QPointer<QSlider> g_slider_gen_of;
+static bool g_slider_gen_held = false;
+
+static uint64_t slider_generation_of(QSlider *slider)
+{
+	if (g_slider_gen_held && (g_slider_gen_of.isNull() || g_slider_gen_of.data() != slider)) {
+		++g_slider_gen;
+		g_slider_gen_held = false;
+	}
+	if (!g_slider_gen_held && slider) {
+		g_slider_gen_of = slider;
+		g_slider_gen_held = true;
+	}
+	return slider ? g_slider_gen : 0;
+}
+
+static uint64_t host_slider_generation(void *)
+{
+	return slider_generation_of(g_job_slider.data());
+}
+
 static const mfd_tbar_host *tbar_host(void)
 {
 	static const mfd_tbar_host host = {
@@ -491,6 +516,7 @@ static const mfd_tbar_host *tbar_host(void)
 		host_first_watch_no_start,
 		host_names_forgotten,
 		host_job_fenced_out,
+		host_slider_generation,
 	};
 	return &host;
 }
@@ -610,9 +636,10 @@ static void refresh_studio_mode_state_on_ui_thread(void)
 		return;
 	}
 
-	if (!g_tbar_slider.isNull()) {
-		/* C-08: the slider found earlier is still alive (the QPointer clears itself when OBS destroys it), so the
-		 * end of every transition does not search all of OBS's widgets again and write a log line. */
+	if (!g_tbar_slider.isNull() && mfd_tbar_slider_shape_passes(g_tbar_slider.data(), tbar_main_window())) {
+		/* C-08: the slider found earlier is still alive (the QPointer clears itself when OBS destroys it) and still
+		 * OBS's T-bar by class and shape, so the end of every transition does not search all of OBS's widgets again
+		 * and write a log line. One that changed is looked up again below. */
 		g_slider_tbar_found.store(true, std::memory_order_relaxed);
 		return;
 	}
@@ -753,19 +780,35 @@ static void flush_deferred_tbar_on_ui_thread(void)
  * OBS's T-bar stays where it is, for the operator to finish (drag it to an end and let go). A disabled slider is said
  * once per stretch of it being disabled; a missing one is said by the caller, as before.
  */
+/* The MIDI path's throw state, through core/tbar-midi.h */
+static struct mfd_tbar_midi_ui_state midi_ui_state(void)
+{
+	struct mfd_tbar_midi_ui_state st = {};
+	st.throw_active = g_tbar_ui_throw_active;
+	st.awaiting_stop = g_tbar_awaiting_transition_stop;
+	st.parked = g_pending_deferred_tbar.active;
+	st.last_released_epoch = g_tbar_ui_last_released_epoch;
+	return st;
+}
+
+static void set_midi_ui_state(const struct mfd_tbar_midi_ui_state &st)
+{
+	g_tbar_ui_throw_active = st.throw_active;
+	g_tbar_awaiting_transition_stop = st.awaiting_stop;
+	g_pending_deferred_tbar.active = st.parked;
+	g_tbar_ui_last_released_epoch = st.last_released_epoch;
+}
+
 static void midi_throw_left_to_operator_on_ui_thread(uint64_t epoch)
 {
 	if (!g_tbar_slider.isNull() && !g_logged_disabled_warning.exchange(true, std::memory_order_relaxed)) {
 		obs_log(LOG_WARNING,
 			"Studio Mode 'slider-tbar' QSlider is disabled or changed: the MIDI T-bar throw is left where it is, to the operator.");
 	}
-	g_tbar_ui_throw_active = false;
-	g_tbar_awaiting_transition_stop = false;
-	g_pending_deferred_tbar.active = false;
+	struct mfd_tbar_midi_ui_state st = midi_ui_state();
+	mfd_tbar_midi_leave_to_operator(&st, epoch);
+	set_midi_ui_state(st);
 	g_deferred_tbar_since_ns = 0ULL;
-	if (epoch > g_tbar_ui_last_released_epoch) {
-		g_tbar_ui_last_released_epoch = epoch;
-	}
 	QWidget *main_win = g_main_win.data();
 	if (main_win) {
 		QMetaObject::invokeMethod(
@@ -825,9 +868,21 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 	}
 	obs_source_release(out0);
 
-	if (g_tbar_slider.isNull()) {
-		g_tbar_slider = locate_slider_tbar_on_ui_thread();
-		g_slider_tbar_found.store(!g_tbar_slider.isNull(), std::memory_order_relaxed);
+	/* The exactly-one walk over OBS's sliders at the first command of each throw (a duplicate that appeared since the
+	 * last throw is caught there), and whenever the cached slider fails the cheap check (gone, or no longer OBS's
+	 * T-bar by class, shape or place); within a throw the cheap check alone, as a MIDI fader sends many commands a
+	 * second. */
+	{
+		const bool new_throw = epoch > g_tbar_midi_scanned_epoch;
+		QSlider *now = mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), new_throw);
+		if (new_throw) {
+			g_tbar_midi_scanned_epoch = epoch;
+		}
+		if (now != g_tbar_slider.data()) {
+			g_tbar_slider = now;
+		}
+		g_slider_tbar_found.store(now != nullptr, std::memory_order_relaxed);
+		connect_record_signals(now);
 	}
 
 	/*
@@ -875,6 +930,9 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 				     mfd_tbar_slider_shape_passes(written.data(), tbar_main_window());
 		after.drivable = after.slider_alive && mfd_tbar_slider_drivable(written.data());
 		after.studio_mode = obs_frontend_preview_program_mode_active();
+		obs_source_t *out0_now = obs_get_output_source(0);
+		after.output0 = out0_now != nullptr;
+		obs_source_release(out0_now);
 		if (mfd_tbar_midi_may_go_on(&after)) {
 			return true;
 		}
@@ -996,8 +1054,9 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 	}
 
 	if (do_release) {
-		g_tbar_ui_last_released_epoch = epoch;
-		g_tbar_ui_throw_active = false;
+		struct mfd_tbar_midi_ui_state st = midi_ui_state();
+		mfd_tbar_midi_mark_released(&st, epoch); /* never goes back */
+		set_midi_ui_state(st);
 		obs_frontend_release_tbar();
 		obs_source_t *tr_rel = obs_get_output_source(0);
 		if (tr_rel) {

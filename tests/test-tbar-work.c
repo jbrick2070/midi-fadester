@@ -37,20 +37,21 @@ enum listener_kind {
 	L_RELEASE,
 	L_STUDIO_OFF,
 	L_CLOSE,
-	L_AWAY_BACK,   /* moves the slider away and back to the value just written */
-	L_SWAP_OUT,    /* puts another, running transition on output 0 */
-	L_STOP,        /* the transition stops */
-	L_START_AGAIN, /* another transition starts on the record's source */
-	L_CLEAR_OUT,   /* output 0 emptied (a scene collection being cleared) */
-	L_STOP_SIGNAL, /* transition_stop on the record's source, nothing else changed (obs_transition_force_stop) */
-	L_REPLACE,     /* output 0's transition stopped and started again on the same source: a replacement throw */
-	L_START_OTHER, /* another of OBS's transitions starts */
-	L_STOP_ONLY,   /* a stop on output 0's transition that leaves it looking active */
-	L_START_STOP,  /* the transition the write started is ended at once: not active any more */
-	L_SWAP_START,  /* another transition is started and put on output 0 (a replacement on another source) */
-	L_NESTED,      /* a listener ends the record and runs an event loop: a read and a move run inside the call */
-	L_FENCE,       /* the list of used names starts over (on the door) while the job is in its call */
-	L_NESTED_READ, /* only a read runs inside the call: the record stays open */
+	L_AWAY_BACK,      /* moves the slider away and back to the value just written */
+	L_SWAP_OUT,       /* puts another, running transition on output 0 */
+	L_STOP,           /* the transition stops */
+	L_START_AGAIN,    /* another transition starts on the record's source */
+	L_CLEAR_OUT,      /* output 0 emptied (a scene collection being cleared) */
+	L_STOP_SIGNAL,    /* transition_stop on the record's source, nothing else changed (obs_transition_force_stop) */
+	L_REPLACE,        /* output 0's transition stopped and started again on the same source: a replacement throw */
+	L_START_OTHER,    /* another of OBS's transitions starts */
+	L_STOP_ONLY,      /* a stop on output 0's transition that leaves it looking active */
+	L_START_STOP,     /* the transition the write started is ended at once: not active any more */
+	L_SWAP_START,     /* another transition is started and put on output 0 (a replacement on another source) */
+	L_NESTED,         /* a listener ends the record and runs an event loop: a read and a move run inside the call */
+	L_FENCE,          /* the list of used names starts over (on the door) while the job is in its call */
+	L_NESTED_READ,    /* only a read runs inside the call: the record stays open */
+	L_REPLACE_SLIDER, /* OBS's T-bar slider is replaced by another one at the same tick */
 };
 
 struct stub {
@@ -94,6 +95,7 @@ struct stub {
 	int no_start_calls;
 	int names_forgotten; /* the list of used names started over (the door's epoch raised) */
 	bool fenced_out;     /* the door says this job's epoch may no longer act */
+	uint64_t slider_gen; /* the recognised slider's generation: another object, another number */
 	struct mfd_tbar_answer nested_read, nested_move; /* what the jobs run inside a call answered (L_NESTED) */
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
@@ -138,6 +140,11 @@ static bool s_slider_find(void *c)
 static bool s_slider_still_ok(void *c)
 {
 	return s_slider_find(c);
+}
+static uint64_t s_slider_generation(void *c)
+{
+	struct stub *s = c;
+	return s->slider_exists ? s->slider_gen : 0;
 }
 static int s_value(void *c)
 {
@@ -324,6 +331,9 @@ static void maybe_listener(struct stub *s, bool emits_event)
 	}
 	case L_FENCE:
 		s->fenced_out = true;
+		break;
+	case L_REPLACE_SLIDER:
+		++s->slider_gen; /* same value, same transition running: only the slider object is another one */
 		break;
 	case L_NESTED_READ: {
 		struct mfd_tbar_request rq;
@@ -512,6 +522,8 @@ static void reset(void)
 	g.host.first_watch_no_start = s_first_no_start;
 	g.host.names_forgotten = s_names_forgotten;
 	g.host.job_fenced_out = s_fenced_out;
+	g.host.slider_generation = s_slider_generation;
+	g.slider_gen = 1;
 }
 
 #define T1 "11111111-1111-4111-8111-111111111111"
@@ -1314,6 +1326,98 @@ static int test_no_start_over_inside_a_job(void)
 	return 0;
 }
 
+/* Codex round 6, MUST: a throw is bound to the slider it opened on. Another slider recognised in its place, at the same
+ * tick and with the same transition running, ends the record: the old name no longer moves or releases anything, at
+ * the next request or inside a job's own call */
+static int test_throw_bound_to_its_slider(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0); /* T1 at 300 */
+	REQUIRE(g.rec.slider_gen == 1);
+	++g.slider_gen; /* replaced between requests */
+	struct mfd_tbar_answer a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(a.status == MFD_TBAR_NO_THROW && g.calls == 0 && g.release_calls == 0 && !g.rec.open);
+	REQUIRE(a.has_state && a.throw_name[0] == '\0');
+	REQUIRE(do_move(T1, 300, 400).status == MFD_TBAR_NO_THROW && g.calls == 0);
+	/* a new name may take the running transition over, on the new slider */
+	REQUIRE(do_move(T2, 300, 400).status == MFD_TBAR_OK && g.rec.open && g.rec.slider_gen == 2);
+
+	/* replaced inside the release's own write: the re-check fails, OBS's release is never called */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.listener = L_REPLACE_SLIDER;
+	g.listener_at = 1;
+	a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0 && !g.rec.open);
+	/* and inside a move's write */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.listener = L_REPLACE_SLIDER;
+	g.listener_at = 1;
+	a = do_move(T1, 300, 400);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open);
+	/* a first move whose slider is replaced inside its write opens nothing */
+	reset();
+	g.listener = L_REPLACE_SLIDER;
+	g.listener_at = 1;
+	a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_OK || a.status == MFD_TBAR_UNCONFIRMED);
+	REQUIRE(!g.rec.open || g.rec.slider_gen == g.slider_gen);
+	return 0;
+}
+
+#ifdef MFD_TEST_SMALL_LIST
+/* Codex round 6: the list of used names filled through remember_name itself (built with a list of 128): the throw
+ * that fills it still opens and goes on, every new name is refused while it is open, and once it has ended the next
+ * request starts the list over with the epoch raised (that move refused as stale), after which new names open again */
+static int test_small_list_fills_and_starts_over(void)
+{
+	reset();
+	char name[64];
+	for (int i = 0; i < 128; ++i) {
+		snprintf(name, sizeof(name), "n-%d", i);
+		g.value = 0;
+		g.active = false;
+		g.tbar_active = false;
+		REQUIRE(do_move(name, 0, 300).status == MFD_TBAR_OK);
+		REQUIRE(do_release(name, 300, MFD_TBAR_END_CANCEL).status == MFD_TBAR_OK);
+	}
+	REQUIRE(g.rec.used_count == 128 && !g.rec.used_full && g.names_forgotten == 0);
+	REQUIRE(mfd_tbar_record_name_used(&g.rec, "n-0") && mfd_tbar_record_name_used(&g.rec, "n-127"));
+	/* the 129th throw opens; remembering its name finds the list full */
+	g.value = 0;
+	g.active = false;
+	g.tbar_active = false;
+	REQUIRE(do_move("n-128", 0, 300).status == MFD_TBAR_OK && g.rec.open);
+	REQUIRE(g.rec.used_full && g.names_forgotten == 0);
+	/* fails closed while it is open: every name counts as used, and a new one is refused before anything is written */
+	g.calls = 0;
+	REQUIRE(do_move("fresh", 300, 400).status == MFD_TBAR_NO_THROW && g.calls == 0);
+	REQUIRE(mfd_tbar_record_name_used(&g.rec, "never-seen") && mfd_tbar_record_name_used(&g.rec, "fresh"));
+	REQUIRE(do_read().status == MFD_TBAR_OK && g.rec.used_full && g.names_forgotten == 0);
+	/* the open throw itself goes on and ends */
+	REQUIRE(do_move("n-128", 300, 400).status == MFD_TBAR_OK);
+	REQUIRE(do_release("n-128", 400, MFD_TBAR_END_CANCEL).status == MFD_TBAR_OK && !g.rec.open);
+	REQUIRE(g.rec.used_full && g.names_forgotten == 0);
+	/* no throw open: the next request starts the list over and raises the epoch; that move is stale */
+	g.value = 0;
+	g.active = false;
+	g.tbar_active = false;
+	g.calls = 0;
+	REQUIRE(do_move("fresh", 0, 300).status == MFD_TBAR_STALE && g.calls == 0);
+	REQUIRE(g.names_forgotten == 1 && !g.rec.used_full && g.rec.used_count == 0);
+	/* after the app reads again, new names open, and a name used since is refused again */
+	REQUIRE(do_read().status == MFD_TBAR_OK && g.names_forgotten == 1);
+	REQUIRE(do_move("fresh", 0, 300).status == MFD_TBAR_OK && g.rec.open);
+	REQUIRE(do_release("fresh", 300, MFD_TBAR_END_CANCEL).status == MFD_TBAR_OK);
+	g.value = 0;
+	g.active = false;
+	g.tbar_active = false;
+	REQUIRE(do_move("fresh", 0, 300).status == MFD_TBAR_NO_THROW);
+	return 0;
+}
+#endif
+
 /* Sonnet r2: OBS 33's release and position calls do not emit valueChanged, so the job's own release is not foreign;
  * an OBS that did would make the release unconfirmed (it fails closed) */
 static int test_obs_own_slider_changes(void)
@@ -1474,6 +1578,12 @@ static int test_first_watch_rule(void)
 
 int main(void)
 {
+#ifdef MFD_TEST_SMALL_LIST
+	REQUIRE(test_small_list_fills_and_starts_over() == 0);
+	printf("test-tbar-work (list of %u): PASS\n", (unsigned)MFD_TBAR_USED_MAX);
+	return 0;
+#endif
+	REQUIRE(test_throw_bound_to_its_slider() == 0);
 	REQUIRE(test_answers_carry_state() == 0);
 	REQUIRE(test_move_order() == 0);
 	REQUIRE(test_move_from_zero_busy() == 0);

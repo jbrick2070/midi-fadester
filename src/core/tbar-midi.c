@@ -42,7 +42,35 @@ void mfd_tbar_midi_decide_before(const struct mfd_tbar_midi_before *in, struct m
 
 bool mfd_tbar_midi_may_go_on(const struct mfd_tbar_midi_after *in)
 {
-	return in && in->slider_alive && in->same_slider && in->shape_passes && in->drivable && in->studio_mode;
+	return in && in->slider_alive && in->same_slider && in->shape_passes && in->drivable && in->studio_mode &&
+	       in->output0;
+}
+
+static void released(struct mfd_tbar_midi_ui_state *st, uint64_t epoch)
+{
+	if (epoch > st->last_released_epoch) {
+		st->last_released_epoch = epoch;
+	}
+}
+
+void mfd_tbar_midi_leave_to_operator(struct mfd_tbar_midi_ui_state *st, uint64_t epoch)
+{
+	if (!st) {
+		return;
+	}
+	st->throw_active = false;
+	st->awaiting_stop = false;
+	st->parked = false;
+	released(st, epoch);
+}
+
+void mfd_tbar_midi_mark_released(struct mfd_tbar_midi_ui_state *st, uint64_t epoch)
+{
+	if (!st) {
+		return;
+	}
+	st->throw_active = false;
+	released(st, epoch);
 }
 
 bool mfd_tbar_midi_engine_reset_applies(bool throw_active_now, uint64_t throw_epoch_now, uint64_t queued_epoch)
