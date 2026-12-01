@@ -4651,6 +4651,125 @@ static int test_tbar_requests(void)
 	return 0;
 }
 
+/* Codex r1 #7: the real registration, through a stand-in for obs-websocket's procs on a headless libobs. With the
+ * module pin failing, the T-bar requests are not registered and presence does not say "tbar"; with it, all three are
+ * registered, and shutdown unregisters them. */
+struct fake_ws {
+	proc_handler_t *ph;
+	int vendor_token;
+	char registered[32][32];
+	int registered_count;
+	char unregistered[32][32];
+	int unregistered_count;
+};
+static struct fake_ws g_fake_ws;
+
+static void fake_ws_get_ph(void *data, calldata_t *cd)
+{
+	UNUSED_PARAMETER(data);
+	calldata_set_ptr(cd, "ph", g_fake_ws.ph);
+}
+static void fake_ws_vendor_register(void *data, calldata_t *cd)
+{
+	UNUSED_PARAMETER(data);
+	calldata_set_ptr(cd, "vendor", &g_fake_ws.vendor_token);
+}
+static void fake_ws_request_register(void *data, calldata_t *cd)
+{
+	UNUSED_PARAMETER(data);
+	const char *type = calldata_string(cd, "type");
+	if (type && g_fake_ws.registered_count < 32) {
+		snprintf(g_fake_ws.registered[g_fake_ws.registered_count++], 32, "%s", type);
+	}
+	calldata_set_bool(cd, "success", true);
+}
+static void fake_ws_request_unregister(void *data, calldata_t *cd)
+{
+	UNUSED_PARAMETER(data);
+	const char *type = calldata_string(cd, "type");
+	if (type && g_fake_ws.unregistered_count < 32) {
+		snprintf(g_fake_ws.unregistered[g_fake_ws.unregistered_count++], 32, "%s", type);
+	}
+	calldata_set_bool(cd, "success", true);
+}
+
+static bool fake_ws_has(char list[][32], int count, const char *type)
+{
+	for (int i = 0; i < count; ++i) {
+		if (strcmp(list[i], type) == 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+static int test_tbar_registration(void)
+{
+	if (!obs_startup("en-US", NULL, NULL)) {
+		fprintf(stderr, "FAIL obs_startup\n");
+		return 1;
+	}
+	memset(&g_fake_ws, 0, sizeof(g_fake_ws));
+	g_fake_ws.ph = proc_handler_create();
+	proc_handler_add(obs_get_proc_handler(), "void obs_websocket_api_get_ph(out ptr ph)", fake_ws_get_ph, NULL);
+	proc_handler_add(g_fake_ws.ph, "void vendor_register(in string name, out ptr vendor)", fake_ws_vendor_register,
+			 NULL);
+	proc_handler_add(
+		g_fake_ws.ph,
+		"void vendor_request_register(in ptr vendor, in string type, in ptr callback, out bool success)",
+		fake_ws_request_register, NULL);
+	proc_handler_add(g_fake_ws.ph,
+			 "void vendor_request_unregister(in ptr vendor, in string type, out bool success)",
+			 fake_ws_request_unregister, NULL);
+
+	struct mfd_engine *eng = calloc(1U, sizeof(*eng));
+	REQUIRE(eng != NULL);
+	REQUIRE(mfd_engine_init_mutex(eng));
+	mfd_vendor_set_tbar_ops(&g_stub_tbar_ops);
+	obs_data_t *r = NULL;
+
+	/* the pin fails: the other requests are there, the T-bar's are not, and presence says nothing of a T-bar */
+	mfd_pin_force_failure_for_test(true);
+	mfd_vendor_api_register(eng);
+	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "presence"));
+	REQUIRE(!fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_read"));
+	REQUIRE(!fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_move"));
+	REQUIRE(!fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_release"));
+	REQUIRE(presence_call(eng, "{\"app\":\"streamdeck\"}", &r) == 0);
+	REQUIRE(obs_data_get_bool(r, "ok") && !obs_data_has_user_value(r, "tbar"));
+	obs_data_release(r);
+	mfd_vendor_api_shutdown(eng);
+	REQUIRE(!fake_ws_has(g_fake_ws.unregistered, g_fake_ws.unregistered_count, "tbar_read"));
+	mfd_pin_force_failure_for_test(false);
+
+	/* the pin holds: all three are registered, "tbar": 1, and shutdown unregisters them */
+	g_fake_ws.registered_count = g_fake_ws.unregistered_count = 0;
+	mfd_vendor_api_register(eng);
+	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_read"));
+	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_move"));
+	REQUIRE(fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_release"));
+	REQUIRE(presence_call(eng, "{\"app\":\"streamdeck\"}", &r) == 0);
+	REQUIRE(obs_data_get_int(r, "tbar") == 1);
+	obs_data_release(r);
+	mfd_vendor_api_shutdown(eng);
+	REQUIRE(fake_ws_has(g_fake_ws.unregistered, g_fake_ws.unregistered_count, "tbar_read"));
+	REQUIRE(fake_ws_has(g_fake_ws.unregistered, g_fake_ws.unregistered_count, "tbar_move"));
+	REQUIRE(fake_ws_has(g_fake_ws.unregistered, g_fake_ws.unregistered_count, "tbar_release"));
+
+	/* no functions registered: not registered */
+	mfd_vendor_set_tbar_ops(NULL);
+	g_fake_ws.registered_count = 0;
+	mfd_vendor_api_register(eng);
+	REQUIRE(!fake_ws_has(g_fake_ws.registered, g_fake_ws.registered_count, "tbar_read"));
+	mfd_vendor_api_shutdown(eng);
+
+	mfd_engine_destroy_mutex(eng);
+	free(eng);
+	obs_shutdown();
+	proc_handler_destroy(g_fake_ws.ph);
+	return 0;
+}
+
 int main(void)
 {
 	obs_module_lookup = text_lookup_create(MFD_TEST_LOCALE_FILE);
@@ -9010,6 +9129,8 @@ int main(void)
 		obs_data_release(vec_root);
 	}
 #endif
+
+	REQUIRE(test_tbar_registration() == 0);
 
 	mfd_text_set_lookup(NULL);
 	text_lookup_destroy(obs_module_lookup);

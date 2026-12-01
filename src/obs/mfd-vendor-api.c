@@ -2268,9 +2268,8 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 	bool r8 = obs_websocket_vendor_register_request(g_vendor, "reset_fx", mfd_vendor_handle_reset_fx_utf8, eng);
 	bool r9 = obs_websocket_vendor_register_request(g_vendor, "fill_from_scene",
 							mfd_vendor_handle_fill_from_scene_utf8, eng);
-	bool r10 = obs_websocket_vendor_register_request(g_vendor, "presence", mfd_vendor_handle_presence_utf8, eng);
-
-	/* The T-bar requests: only with the pin, the functions and the instance; "tbar" only when all three took */
+	/* The T-bar requests: only with the pin, the functions and the instance; "tbar" only when all three took. All
+	 * of it before "presence" is registered, so the first hello already sees the instance and "tbar". */
 	ensure_instance();
 	bool tbar = false;
 	if (tbar_requests_wanted()) {
@@ -2289,6 +2288,7 @@ bool mfd_vendor_api_register(struct mfd_engine *eng)
 	}
 	os_atomic_store_bool(&g_tbar_advertised, tbar);
 	obs_log(LOG_INFO, "T-bar requests for Fadester's apps: %s", tbar ? "registered" : "not registered");
+	bool r10 = obs_websocket_vendor_register_request(g_vendor, "presence", mfd_vendor_handle_presence_utf8, eng);
 
 	obs_log(LOG_INFO,
 		"Registered obs-websocket vendor '%s' requests (get_state=%d, set_fader_value=%d, nudge_fader=%d, auto_fade=%d, set_slot=%d, load_profile=%d, get_catalog=%d, reset_fx=%d, fill_from_scene=%d, presence=%d)",

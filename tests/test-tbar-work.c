@@ -25,8 +25,21 @@
 
 static const int SRC_A = 1; /* the selected transition */
 static const int SRC_B = 2; /* a scene's own transition */
+static const int SRC_C = 3; /* another transition a listener puts on output 0 */
 
-enum listener_kind { L_NONE, L_DESTROY, L_MOVE, L_RELEASE, L_STUDIO_OFF, L_CLOSE };
+enum listener_kind {
+	L_NONE,
+	L_DESTROY,
+	L_MOVE,
+	L_RELEASE,
+	L_STUDIO_OFF,
+	L_CLOSE,
+	L_AWAY_BACK,   /* moves the slider away and back to the value just written */
+	L_SWAP_OUT,    /* puts another, running transition on output 0 */
+	L_STOP,        /* the transition stops */
+	L_START_AGAIN, /* another transition starts on the record's source */
+	L_CLEAR_OUT,   /* output 0 emptied (a scene collection being cleared) */
+};
 
 struct stub {
 	bool closed, studio;
@@ -49,7 +62,8 @@ struct stub {
 	/* the record's watch */
 	bool watching;
 	const void *watched;
-	bool fired;
+	bool started, stopped;
+	bool watch_fails; /* the host cannot watch the transition */
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
 };
@@ -154,8 +168,34 @@ static void maybe_listener(struct stub *s, bool emits_event)
 		if (s->value != 600) {
 			s->value = 600;
 			obs_tbar_changed(s, 600);
-			mfd_tbar_record_on_value_changed(&s->rec, &s->host);
+			mfd_tbar_record_on_value_changed(&s->rec, &s->host, 600);
 		}
+		break;
+	case L_AWAY_BACK: {
+		const int back = s->value;
+		s->value = 600;
+		obs_tbar_changed(s, 600);
+		mfd_tbar_record_on_value_changed(&s->rec, &s->host, 600);
+		s->value = back;
+		obs_tbar_changed(s, back);
+		mfd_tbar_record_on_value_changed(&s->rec, &s->host, back);
+		break;
+	}
+	case L_SWAP_OUT:
+		s->out_src = &SRC_C;
+		s->active = true;
+		s->cursor = 0.5f;
+		break;
+	case L_STOP:
+		s->active = false;
+		s->stopped = true;
+		break;
+	case L_START_AGAIN:
+		s->started = true;
+		break;
+	case L_CLEAR_OUT:
+		s->out_present = false;
+		s->active = false;
 		break;
 	case L_RELEASE:
 		if (emits_event) {
@@ -190,7 +230,7 @@ static void s_write(void *c, int v, bool block)
 	if (old != v) {
 		obs_tbar_changed(s, v);
 		maybe_listener(s, true); /* OBS's T-bar event is sent from inside TBarChanged */
-		mfd_tbar_record_on_value_changed(&s->rec, &s->host);
+		mfd_tbar_record_on_value_changed(&s->rec, &s->host, v); /* our own slot, after OBS's */
 	}
 }
 static void s_set_pos(void *c, int v)
@@ -224,9 +264,13 @@ static bool s_same_scene(void *c)
 static void s_watch(void *c, const void *src)
 {
 	struct stub *s = c;
+	if (s->watch_fails) {
+		s->started = true;
+		return;
+	}
 	s->watching = true;
 	s->watched = src;
-	s->fired = false;
+	s->started = s->stopped = false;
 }
 static void s_unwatch(void *c)
 {
@@ -234,9 +278,13 @@ static void s_unwatch(void *c)
 	s->watching = false;
 	s->watched = NULL;
 }
-static bool s_fired(void *c)
+static bool s_started(void *c)
 {
-	return ((struct stub *)c)->fired;
+	return ((struct stub *)c)->started;
+}
+static bool s_stopped(void *c)
+{
+	return ((struct stub *)c)->stopped;
 }
 
 /* Studio Mode on, output 0 holds the idle selected transition, the slider at rest */
@@ -267,7 +315,8 @@ static void reset(void)
 	g.host.preview_is_program = s_same_scene;
 	g.host.watch = s_watch;
 	g.host.unwatch = s_unwatch;
-	g.host.watch_fired = s_fired;
+	g.host.watch_started = s_started;
+	g.host.watch_stopped = s_stopped;
 }
 
 #define T1 "11111111-1111-4111-8111-111111111111"
@@ -478,6 +527,8 @@ static int run_case(int which, int at, enum listener_kind k, int *calls_after)
 	}
 	*calls_after = g.calls;
 	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED);
+	/* the record ended with it: no later request acts under that name (agy r1 #4) */
+	REQUIRE(!g.rec.open && a.throw_name[0] == '\0');
 	return 0;
 }
 
@@ -491,11 +542,15 @@ static int test_rechecks(void)
 		{0, 1, true}, {0, 3, false}, {1, 1, true},  {1, 2, true},
 		{2, 1, true}, {3, 1, true},  {3, 2, false}, {4, 1, false},
 	};
-	const enum listener_kind kinds[] = {L_DESTROY, L_MOVE, L_RELEASE, L_STUDIO_OFF, L_CLOSE};
+	const enum listener_kind kinds[] = {L_DESTROY, L_MOVE,      L_RELEASE,  L_STUDIO_OFF,
+					    L_CLOSE,   L_AWAY_BACK, L_CLEAR_OUT};
 	for (size_t i = 0; i < sizeof(calls) / sizeof(calls[0]); ++i) {
 		for (size_t k = 0; k < sizeof(kinds) / sizeof(kinds[0]); ++k) {
 			if (kinds[k] == L_RELEASE && !calls[i].event) {
 				continue; /* OBS sends its T-bar event from TBarChanged only */
+			}
+			if (kinds[k] == L_CLEAR_OUT && !calls[i].event) {
+				continue; /* emptied inside OBS's own release, the last call: nothing more is called */
 			}
 			int calls_after = -1;
 			if (run_case(calls[i].which, calls[i].at, kinds[k], &calls_after) != 0) {
@@ -550,14 +605,18 @@ static int test_record_ends(void)
 	reset();
 	REQUIRE(open_throw() == 0);
 	g.value = 350;
-	mfd_tbar_record_on_value_changed(&g.rec, &g.host);
+	mfd_tbar_record_on_value_changed(&g.rec, &g.host, 350);
 	REQUIRE(!g.rec.open && !g.watching);
-	/* ...but the job's own write does not end it */
+	/* ...but the job's own write does not end it: its first change, to the value it set */
 	reset();
 	REQUIRE(open_throw() == 0);
 	g.rec.own_write = true;
-	mfd_tbar_record_on_value_changed(&g.rec, &g.host);
-	REQUIRE(g.rec.open);
+	g.rec.own_expected = 500;
+	g.rec.own_seen = false;
+	mfd_tbar_record_on_value_changed(&g.rec, &g.host, 500);
+	REQUIRE(g.rec.open && !g.rec.foreign_seen);
+	mfd_tbar_record_on_value_changed(&g.rec, &g.host, 500); /* a second change is someone else's */
+	REQUIRE(!g.rec.open && g.rec.foreign_seen);
 	g.rec.own_write = false;
 
 	/* a hand let go of the slider */
@@ -571,13 +630,15 @@ static int test_record_ends(void)
 	REQUIRE(open_throw() == 0);
 	mfd_tbar_record_on_midi_write(&g.rec, &g.host);
 	REQUIRE(!g.rec.open && !g.watching);
-	REQUIRE(do_move(T1, 300, 400).status == MFD_TBAR_OK); /* none open, still active: picked up again */
-	REQUIRE(g.rec.open);
+	/* none open, still active: a late move under the old name is not the app's any more... */
+	REQUIRE(do_move(T1, 300, 400).status == MFD_TBAR_NO_THROW && g.calls == 0 && !g.rec.open);
+	/* ...picking it up takes a new name */
+	REQUIRE(do_move(T2, 300, 400).status == MFD_TBAR_OK && g.rec.open && strcmp(g.rec.name, T2) == 0);
 
 	/* a transition started or stopped on the recorded source */
 	reset();
 	REQUIRE(open_throw() == 0);
-	g.fired = true;
+	g.started = true;
 	struct mfd_tbar_answer a = do_release(T1, 300, MFD_TBAR_END_TAKE);
 	REQUIRE(a.status == MFD_TBAR_NO_THROW && !g.rec.open && g.calls == 0);
 
@@ -704,6 +765,202 @@ static int test_release_zones(void)
 	return 0;
 }
 
+/* Codex r1 #1: a listener inside the zone write puts another transition on output 0 -> no release, unconfirmed */
+static int test_release_revalidates_output(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.listener = L_SWAP_OUT;
+	g.listener_at = 1;
+	struct mfd_tbar_answer a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0 && g.finished == 0);
+	/* the transition stopped inside the write: the same */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.listener = L_STOP;
+	g.listener_at = 1;
+	a = do_release(T1, 300, MFD_TBAR_END_CANCEL);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
+	return 0;
+}
+
+/* Codex r1 #2: a throw that ended is never taken back under its old name: after a hand, the MIDI path, another
+ * transition start; a new name may pick it up */
+static int test_old_name_not_reclaimed(void)
+{
+	for (int way = 0; way < 4; ++way) {
+		reset();
+		REQUIRE(open_throw() == 0);
+		switch (way) {
+		case 0: /* a hand moved it */
+			g.value = 320;
+			mfd_tbar_record_on_value_changed(&g.rec, &g.host, 320);
+			break;
+		case 1: /* a hand let go */
+			mfd_tbar_record_on_slider_released(&g.rec, &g.host);
+			g.value = 320;
+			break;
+		case 2: /* the MIDI path */
+			mfd_tbar_record_on_midi_write(&g.rec, &g.host);
+			g.value = 320;
+			break;
+		default: /* another transition started on the same source */
+			g.started = true;
+			REQUIRE(do_read().status == MFD_TBAR_OK && !g.rec.open);
+			g.value = 320;
+			break;
+		}
+		g.started = false;
+		REQUIRE(!g.rec.open);
+		REQUIRE(do_move(T1, 320, 400).status == MFD_TBAR_NO_THROW && g.calls == 0);
+		REQUIRE(do_release(T1, 320, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.calls == 0);
+		REQUIRE(do_move(T2, 320, 400).status == MFD_TBAR_OK && strcmp(g.rec.name, T2) == 0);
+	}
+	return 0;
+}
+
+/* Codex r1 #4: another plugin moves the slider away and back to the written value from inside the job's own write:
+ * the job cannot confirm, the record ends, and nothing is released */
+static int test_away_and_back(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.listener = L_AWAY_BACK;
+	g.listener_at = 1;
+	struct mfd_tbar_answer a = do_move(T1, 300, 500);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.value == 500 && !g.rec.open);
+	REQUIRE(do_release(T1, 500, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.release_calls == 0);
+
+	reset(); /* inside a release's zone write */
+	REQUIRE(open_throw() == 0);
+	g.listener = L_AWAY_BACK;
+	g.listener_at = 1;
+	a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0 && g.finished == 0);
+	return 0;
+}
+
+/* Codex r1 #5: after the corrective position for a swapped transition, the transition must still be the swapped one,
+ * running */
+static int test_swap_then_stop_or_replace(void)
+{
+	const enum listener_kind kinds[] = {L_STOP, L_SWAP_OUT};
+	for (size_t i = 0; i < 2U; ++i) {
+		reset();
+		g.swap_on_start = true;
+		g.listener = kinds[i];
+		g.listener_at = 2; /* inside obs_frontend_set_tbar_position */
+		struct mfd_tbar_answer a = do_move(T1, 0, 300);
+		REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 1);
+	}
+	return 0;
+}
+
+/* Sonnet [SHOULD]: a transition starting on the record's source inside the write ends the record by the watch alone */
+static int test_watch_alone_unconfirms(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.listener = L_START_AGAIN;
+	g.listener_at = 1;
+	struct mfd_tbar_answer a = do_move(T1, 300, 500);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED);
+	REQUIRE(do_read().status == MFD_TBAR_OK && !g.rec.open);
+	return 0;
+}
+
+/* Sonnet [MUST] / Codex r1 #6: a late stop from the transition before the throw does not end a throw that has just
+ * opened; a real stop does, through the event or the checks at the next request */
+static int test_late_stop(void)
+{
+	/* OBS's queued TRANSITION_STOPPED arrives after the first move opened the throw */
+	reset();
+	REQUIRE(open_throw() == 0);
+	mfd_tbar_record_on_transition_stopped(&g.rec, &g.host);
+	REQUIRE(g.rec.open);
+	REQUIRE(do_move(T1, 300, 500).status == MFD_TBAR_OK);
+	/* the watched source's own stop signal, late: the throw goes on while it runs part-way */
+	g.stopped = true;
+	REQUIRE(do_move(T1, 500, 600).status == MFD_TBAR_OK && g.rec.open);
+	REQUIRE(do_release(T1, 600, MFD_TBAR_END_TAKE).status == MFD_TBAR_OK && g.finished == 1);
+
+	/* a real stop: the transition is not running any more */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.active = false;
+	mfd_tbar_record_on_transition_stopped(&g.rec, &g.host);
+	REQUIRE(!g.rec.open);
+	/* at its end (the cursor at 1): the record ends */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.cursor = 1.0f;
+	mfd_tbar_record_on_transition_stopped(&g.rec, &g.host);
+	REQUIRE(!g.rec.open);
+	/* another transition on output 0 */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.out_src = &SRC_C;
+	mfd_tbar_record_on_transition_stopped(&g.rec, &g.host);
+	REQUIRE(!g.rec.open);
+	/* a stop signal with the cursor at its end, at a request */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.stopped = true;
+	g.cursor = 1.0f;
+	REQUIRE(do_release(T1, 300, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.calls == 0);
+	return 0;
+}
+
+/* agy r1 #1: output 0 emptied inside a write: OBS's release is never called (it would use output 0 unchecked) */
+static int test_no_release_without_output(void)
+{
+	reset(); /* first move: emptied inside setValue, so "did OBS start?" finds nothing */
+	g.listener = L_CLEAR_OUT;
+	g.listener_at = 1;
+	struct mfd_tbar_answer a = do_move(T1, 0, 100);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0 && g.blocked_writes == 0);
+	reset(); /* first move that did not start, output 0 a non-transition: no undo through OBS's release */
+	g.obs_starts = false;
+	g.listener = L_CLEAR_OUT;
+	g.listener_at = 1;
+	a = do_move(T1, 0, 100);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
+	reset(); /* release: emptied inside the zone write */
+	REQUIRE(open_throw() == 0);
+	g.listener = L_CLEAR_OUT;
+	g.listener_at = 1;
+	a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && g.release_calls == 0);
+	return 0;
+}
+
+/* agy r1 #6: a transition that cannot be watched opens no record */
+static int test_watch_failure(void)
+{
+	reset();
+	g.watch_fails = true;
+	struct mfd_tbar_answer a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && a.throw_name[0] == '\0');
+	reset(); /* taking over: refused before anything is written */
+	g.value = 400;
+	g.active = true;
+	g.watch_fails = true;
+	a = do_move(T2, 400, 500);
+	REQUIRE(a.status == MFD_TBAR_NO_THROW && g.calls == 0 && !g.rec.open);
+	return 0;
+}
+
+/* agy r1 #7: a release while someone else blocks the slider's signals is refused */
+static int test_release_blocked_signals(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.blocked_by_other = true;
+	struct mfd_tbar_answer a = do_release(T1, 300, MFD_TBAR_END_TAKE);
+	REQUIRE(a.status == MFD_TBAR_BUSY && g.calls == 0 && g.rec.open);
+	return 0;
+}
+
 int main(void)
 {
 	REQUIRE(test_answers_carry_state() == 0);
@@ -719,6 +976,15 @@ int main(void)
 	REQUIRE(test_record_names() == 0);
 	REQUIRE(test_release_needs_open_record() == 0);
 	REQUIRE(test_release_zones() == 0);
+	REQUIRE(test_release_revalidates_output() == 0);
+	REQUIRE(test_old_name_not_reclaimed() == 0);
+	REQUIRE(test_away_and_back() == 0);
+	REQUIRE(test_swap_then_stop_or_replace() == 0);
+	REQUIRE(test_watch_alone_unconfirms() == 0);
+	REQUIRE(test_late_stop() == 0);
+	REQUIRE(test_no_release_without_output() == 0);
+	REQUIRE(test_watch_failure() == 0);
+	REQUIRE(test_release_blocked_signals() == 0);
 	printf("test-tbar-work: PASS\n");
 	return 0;
 }

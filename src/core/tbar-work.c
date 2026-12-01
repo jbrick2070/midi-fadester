@@ -28,11 +28,17 @@ void mfd_tbar_record_end(struct mfd_tbar_record *r, const struct mfd_tbar_host *
 	}
 }
 
-void mfd_tbar_record_on_value_changed(struct mfd_tbar_record *r, const struct mfd_tbar_host *h)
+void mfd_tbar_record_on_value_changed(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, int value)
 {
-	if (r && !r->own_write) {
-		mfd_tbar_record_end(r, h);
+	if (!r) {
+		return;
 	}
+	if (r->own_write && !r->own_seen && value == r->own_expected) {
+		r->own_seen = true; /* the job's own write, once */
+		return;
+	}
+	r->foreign_seen = true;
+	mfd_tbar_record_end(r, h);
 }
 
 void mfd_tbar_record_on_slider_released(struct mfd_tbar_record *r, const struct mfd_tbar_host *h)
@@ -45,29 +51,67 @@ void mfd_tbar_record_on_midi_write(struct mfd_tbar_record *r, const struct mfd_t
 	mfd_tbar_record_end(r, h);
 }
 
-static void record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name, const void *source)
+void mfd_tbar_record_on_transition_stopped(struct mfd_tbar_record *r, const struct mfd_tbar_host *h)
+{
+	if (!r || !r->open || !h) {
+		return;
+	}
+	struct mfd_tbar_out0 o;
+	memset(&o, 0, sizeof(o));
+	h->output0(h->ctx, &o);
+	const bool still_running = o.present && o.is_transition && o.source == r->source && o.active &&
+				   o.cursor < 1.0f && !h->watch_started(h->ctx);
+	if (!still_running) {
+		mfd_tbar_record_end(r, h);
+	}
+}
+
+static bool name_was_used(const struct mfd_tbar_record *r, const char *name)
+{
+	for (int i = 0; i < MFD_TBAR_USED_NAMES; ++i) {
+		if (r->used[i][0] && strcmp(r->used[i], name) == 0) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/* False when its transition could not be watched: then the record is not opened. */
+static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name, const void *source)
 {
 	mfd_tbar_record_end(r, h);
 	snprintf(r->name, sizeof(r->name), "%s", name);
 	r->source = source;
 	r->open = true;
+	if (!name_was_used(r, name)) {
+		snprintf(r->used[r->used_next], sizeof(r->used[r->used_next]), "%s", name);
+		r->used_next = (r->used_next + 1) % MFD_TBAR_USED_NAMES;
+	}
 	h->watch(h->ctx, source);
+	if (h->watch_started(h->ctx)) {
+		mfd_tbar_record_end(r, h);
+		return false;
+	}
+	return true;
 }
 
 static bool record_names(const struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name)
 {
-	return r->open && !h->watch_fired(h->ctx) && strcmp(r->name, name) == 0;
+	return r->open && !h->watch_started(h->ctx) && strcmp(r->name, name) == 0;
 }
 
 /* The checks of 3.3's last row, made at every request: the record ends when the slider is at 0, output 0 holds
- * another source or is not active, or one of its transition's signals came. */
+ * another source or is not active, another transition started on it, or it stopped and is not short of its end. A
+ * stop alone may be a late one from the transition before this throw (OBS sends it after it lets go of the
+ * transition), so it ends the record only when the transition is not running part-way. */
 static void record_check(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const struct mfd_tbar_out0 *o,
 			 int value)
 {
 	if (!r->open) {
 		return;
 	}
-	if (h->watch_fired(h->ctx) || value == 0 || !o->present || o->source != r->source || !o->active) {
+	if (h->watch_started(h->ctx) || value == 0 || !o->present || o->source != r->source || !o->active ||
+	    (h->watch_stopped(h->ctx) && !(o->cursor < 1.0f))) {
 		mfd_tbar_record_end(r, h);
 	}
 }
@@ -103,24 +147,39 @@ static void refresh_state(struct mfd_tbar_answer *a, const struct mfd_tbar_recor
 static bool recheck(const struct mfd_tbar_host *h, const struct mfd_tbar_record *r, int expected,
 		    const char *record_name)
 {
-	if (!h->slider_still_ok(h->ctx) || h->closed(h->ctx) || !h->studio_mode(h->ctx)) {
+	if (r->foreign_seen || !h->slider_still_ok(h->ctx) || h->closed(h->ctx) || !h->studio_mode(h->ctx)) {
 		return false;
 	}
 	if (h->slider_value(h->ctx) != expected) {
 		return false;
 	}
-	return !record_name || record_names(r, h, record_name);
+	if (!record_name) {
+		return true;
+	}
+	if (!record_names(r, h, record_name)) {
+		return false;
+	}
+	/* the record's transition still on output 0 and running (3.3: checked whenever the record is used) */
+	struct mfd_tbar_out0 o;
+	memset(&o, 0, sizeof(o));
+	h->output0(h->ctx, &o);
+	return o.present && o.is_transition && o.source == r->source && o.active;
 }
 
 static void own_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, int value, bool block_signals)
 {
 	r->own_write = true;
+	r->own_expected = value;
+	r->own_seen = block_signals; /* a write with signals blocked has no change of its own to hear */
 	h->slider_write(h->ctx, value, block_signals);
 	r->own_write = false;
 }
 
-static void unconfirmed(struct mfd_tbar_answer *a, const struct mfd_tbar_record *r, const struct mfd_tbar_host *h)
+/* Every miss of a re-check is one of the ways a throw ends (3.3): the record ends with it, so no later request (the
+ * app's closer included) can act on it under its name. */
+static void unconfirmed(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, const struct mfd_tbar_host *h)
 {
+	mfd_tbar_record_end(r, h);
 	a->status = MFD_TBAR_UNCONFIRMED;
 	/* the state is read once more, with no call that writes */
 	if (h->slider_still_ok(h->ctx)) {
@@ -160,8 +219,13 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 				a->status = MFD_TBAR_NO_THROW;
 				return;
 			}
-		} else if (o->active) {
-			record_open(r, h, req->throw_name, o->source);
+		} else if (o->active && !name_was_used(r, req->throw_name)) {
+			/* a throw someone else opened, under a new name; a throw that ended (a hand, the MIDI path, another
+			 * transition) is not taken back under its old name */
+			if (!record_open(r, h, req->throw_name, o->source)) {
+				a->status = MFD_TBAR_NO_THROW; /* nothing written */
+				return;
+			}
 			fill_state(a, r, o);
 		} else {
 			a->status = MFD_TBAR_NO_THROW;
@@ -191,7 +255,13 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 		struct mfd_tbar_out0 after;
 		memset(&after, 0, sizeof(after));
 		h->output0(h->ctx, &after);
-		if (!after.present || !after.is_transition || !after.active) {
+		if (!after.present || !after.is_transition) {
+			/* output 0 emptied or replaced by something that is not a transition: OBS's release would use it
+			 * without a check, so nothing more is called */
+			unconfirmed(a, r, h);
+			return;
+		}
+		if (!after.active) {
 			/* undo in the same job: slider back to 0 with its signals blocked, then OBS's own cancel */
 			own_write(h, r, 0, true);
 			if (!recheck(h, r, 0, NULL)) {
@@ -214,14 +284,18 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 				unconfirmed(a, r, h);
 				return;
 			}
+			const void *swapped = after.source;
 			memset(&after, 0, sizeof(after));
 			h->output0(h->ctx, &after);
-			if (!after.present || !after.is_transition) {
+			if (!after.present || !after.is_transition || after.source != swapped || !after.active) {
 				unconfirmed(a, r, h);
 				return;
 			}
 		}
-		record_open(r, h, req->throw_name, after.source);
+		if (!record_open(r, h, req->throw_name, after.source)) {
+			unconfirmed(a, r, h);
+			return;
+		}
 	}
 
 	/* 13. */
@@ -247,6 +321,11 @@ static void work_release(const struct mfd_tbar_host *h, struct mfd_tbar_record *
 		a->status = MFD_TBAR_BUSY;
 		return;
 	}
+	/* someone else blocked the slider's signals: OBS would not hear the write, and its release unblocks them */
+	if (h->slider_signals_blocked(h->ctx)) {
+		a->status = MFD_TBAR_BUSY;
+		return;
+	}
 	/* 7. the record open with this name, its transition on output 0 and active */
 	if (!record_names(r, h, req->throw_name) || o->source != r->source || !o->active) {
 		a->status = MFD_TBAR_NO_THROW;
@@ -261,6 +340,16 @@ static void work_release(const struct mfd_tbar_host *h, struct mfd_tbar_record *
 			unconfirmed(a, r, h);
 			return;
 		}
+	}
+	/* output 0 must still be the record's transition, running: a listener inside the write could have put another
+	 * one there, and OBS's release would end that one */
+	struct mfd_tbar_out0 now;
+	memset(&now, 0, sizeof(now));
+	h->output0(h->ctx, &now);
+	if (!now.present || !now.is_transition || now.source != r->source || !now.active ||
+	    !record_names(r, h, req->throw_name)) {
+		unconfirmed(a, r, h);
+		return;
 	}
 	/* 9. OBS's release: on OBS's thread TBarReleased runs at once, ends the transition or cancels it, and parks
 	 * the slider at 0 */
@@ -285,6 +374,8 @@ void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, con
 	const uint64_t epoch = a->epoch;
 	memset(a, 0, sizeof(*a));
 	a->epoch = epoch;
+	r->foreign_seen = false;
+	r->own_write = false;
 
 	if (h->closed(h->ctx)) {
 		a->status = MFD_TBAR_SHUTTING_DOWN;

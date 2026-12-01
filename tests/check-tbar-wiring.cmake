@@ -1,0 +1,121 @@
+# Midi Fadester: the T-bar requests' wiring in obs/mfd-tbar.cpp
+# Copyright (C) 2026 Jeffrey A. Brick
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# core/tbar-work.c is tested against a stand-in for OBS (test-tbar-work); the calls that feed it from OBS live in
+# obs/mfd-tbar.cpp, which needs a running OBS. This source check fails when one of them is taken away (T-bar design v7,
+# 3.3, M21 and M25): the MIDI path tells the record before it writes; the slider's valueChanged and sliderReleased reach
+# the record, directly; the record's transition is watched for transition_start and transition_stop; the frontend
+# events end the record (Studio Mode, collection, exit) or hand OBS's stop to the record's own rule; exit closes the
+# door; a job releases its output-0 references; module load hands the functions to the vendor file. The live checks
+# L3, L4 and L6 (TESTING.md) show that OBS really calls them. Run with:
+#   cmake -DSOURCE=<mfd-tbar.cpp> [-DREMOVE=<text>] -P check-tbar-wiring.cmake
+# REMOVE takes a text out of the file first (the negative tests: each removal must be caught).
+
+cmake_minimum_required(VERSION 3.28)
+
+if(NOT DEFINED SOURCE OR NOT EXISTS "${SOURCE}")
+  message(FATAL_ERROR "SOURCE is required and must exist")
+endif()
+file(READ "${SOURCE}" _src)
+string(REPLACE "\r\n" "\n" _src "${_src}")
+if(DEFINED REMOVE AND NOT "${REMOVE}" STREQUAL "")
+  string(REPLACE "${REMOVE}" "" _src "${_src}")
+endif()
+
+set(_faults "")
+
+# The text of one function: from its definition line to the first "\n}\n" after it.
+function(function_body name out)
+  string(FIND "${_src}" "\n${name}\n{" _at)
+  if(_at EQUAL -1)
+    set(${out} "" PARENT_SCOPE)
+    return()
+  endif()
+  string(SUBSTRING "${_src}" ${_at} -1 _rest)
+  string(FIND "${_rest}" "\n}\n" _end)
+  string(SUBSTRING "${_rest}" 0 ${_end} _body)
+  set(${out} "${_body}" PARENT_SCOPE)
+endfunction()
+
+# Fails unless every text is in body, in this order.
+function(require_in_order what body)
+  set(_pos 0)
+  foreach(_text IN LISTS ARGN)
+    string(SUBSTRING "${body}" ${_pos} -1 _tail)
+    string(FIND "${_tail}" "${_text}" _found)
+    if(_found EQUAL -1)
+      set(_faults "${_faults}\n  ${what}: '${_text}' is missing (or out of order)" PARENT_SCOPE)
+      return()
+    endif()
+    math(EXPR _pos "${_pos} + ${_found} + 1")
+  endforeach()
+endfunction()
+
+function_body("static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release, uint64_t epoch)" _exec)
+require_in_order(
+  "the MIDI path"
+  "${_exec}"
+  "if (do_set || do_release) {"
+  "mfd_tbar_record_on_midi_write(&g_tbar_record, tbar_host());"
+  "if (do_set) {"
+)
+
+function_body("static void connect_record_signals(QSlider *slider)" _conn)
+require_in_order(
+  "the slider's signals"
+  "${_conn}"
+  "&QSlider::valueChanged"
+  "mfd_tbar_record_on_value_changed(&g_tbar_record, tbar_host(), value)"
+  "Qt::DirectConnection"
+  "&QSlider::sliderReleased"
+  "mfd_tbar_record_on_slider_released(&g_tbar_record, tbar_host())"
+  "Qt::DirectConnection"
+)
+
+function_body("static void host_watch(void *ctx, const void *source)" _watch)
+require_in_order(
+  "the transition's signals"
+  "${_watch}"
+  "signal_handler_connect(sh, \"transition_start\", on_watched_transition_start"
+  "signal_handler_connect(sh, \"transition_stop\", on_watched_transition_stop"
+)
+
+function_body("static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)" _events)
+require_in_order(
+  "Studio Mode on or off"
+  "${_events}"
+  "case OBS_FRONTEND_EVENT_STUDIO_MODE_DISABLED:"
+  "mfd_tbar_record_end(&g_tbar_record, tbar_host());"
+)
+require_in_order(
+  "collection change and exit"
+  "${_events}"
+  "case OBS_FRONTEND_EVENT_EXIT: {"
+  "mfd_tbar_record_end(&g_tbar_record, tbar_host());"
+  "if (event == OBS_FRONTEND_EVENT_EXIT) {"
+  "g_tbar_desk.close();"
+)
+require_in_order(
+  "OBS's transition stopped"
+  "${_events}"
+  "case OBS_FRONTEND_EVENT_TRANSITION_STOPPED: {"
+  "mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host());"
+  "release_job_refs();"
+)
+
+function_body("static void tbar_ops_call(const mfd_tbar_request *req, mfd_tbar_answer *answer)" _call)
+require_in_order(
+  "a job's references"
+  "${_call}"
+  "mfd_tbar_work(tbar_host(), &g_tbar_record, &request, &a);"
+  "release_job_refs();"
+)
+
+function_body("void mfd_tbar_init(void)" _init)
+require_in_order("module load" "${_init}" "g_tbar_desk.open(" "mfd_vendor_set_tbar_ops(&g_tbar_ops);")
+
+if(NOT "${_faults}" STREQUAL "")
+  message(FATAL_ERROR "T-bar wiring in ${SOURCE}:${_faults}")
+endif()
+message(STATUS "T-bar wiring: every hook is in place")

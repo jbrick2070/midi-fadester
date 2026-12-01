@@ -277,6 +277,38 @@ endif()
 add_test(NAME test-midi-send COMMAND midi-send --self-test)
 set_tests_properties(test-midi-send PROPERTIES ENVIRONMENT_MODIFICATION "${_test_environment}")
 
+# The T-bar requests' wiring in obs/mfd-tbar.cpp (the hooks that feed core/tbar-work.c from OBS), and each hook taken
+# away is caught
+add_test(
+  NAME check-tbar-wiring
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE=${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar.cpp" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-tbar-wiring.cmake"
+)
+foreach(
+  _case
+  IN
+  ITEMS
+    "midi|mfd_tbar_record_on_midi_write(&g_tbar_record, tbar_host())|the MIDI path"
+    "value|mfd_tbar_record_on_value_changed(&g_tbar_record, tbar_host(), value)|the slider's signals"
+    "start|on_watched_transition_start, nullptr)|the transition's signals"
+    "stopped|mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host())|OBS's transition stopped"
+    "exit|g_tbar_desk.close()|collection change and exit"
+    "ops|mfd_vendor_set_tbar_ops(&g_tbar_ops)|module load"
+)
+  string(REPLACE "|" ";" _parts "${_case}")
+  list(GET _parts 0 _name)
+  list(GET _parts 1 _remove)
+  list(GET _parts 2 _expected)
+  add_test(
+    NAME check-tbar-wiring-catches-${_name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-tbar-wiring.cmake"
+      "-DSCRIPT_ARGS=-DSOURCE=${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar.cpp|||-DREMOVE=${_remove}" "-DEXPECT=${_expected}" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+  )
+endforeach()
+
 # Every source file of the plugin, by pattern, so that a new file is covered without anyone adding it here (H-11): the
 # hand-kept list had left out mfd-tbar.cpp, the one file that used a timer, and nearly all of src/vs. The live
 # self-test harness inside "#ifdef MFD_ENABLE_SELF_TEST" is the test's only exception, and it skips just that text.

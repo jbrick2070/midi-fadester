@@ -76,7 +76,9 @@ void TbarDesk::call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &ans
 
 	/* one step: closed, fence, stale, post */
 	const mfd_tbar_door door = mfd_tbar_door_decide(closed_, &epoch_, &req);
-	answer.epoch = epoch_;
+	/* the answer carries the epoch of this step: a fenced read's own raise, never one that came after it */
+	const uint64_t door_epoch = epoch_;
+	answer.epoch = door_epoch;
 	if (door == MFD_TBAR_DOOR_SHUTTING_DOWN) {
 		answer.status = MFD_TBAR_SHUTTING_DOWN;
 		return;
@@ -101,7 +103,7 @@ void TbarDesk::call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &ans
 	cond_.wait_until(lock, start_deadline, [&]() { return job->state != State::Waiting || closed_; });
 	if (job->state == State::Waiting || job->state == State::GivenUp) {
 		job->state = State::GivenUp; /* it will not run when OBS's thread gets to it */
-		answer.epoch = epoch_;
+		answer.epoch = door_epoch;
 		answer.status = closed_ ? MFD_TBAR_SHUTTING_DOWN : MFD_TBAR_TIMEOUT;
 		return;
 	}
@@ -110,11 +112,11 @@ void TbarDesk::call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &ans
 	cond_.wait_until(lock, done_deadline, [&]() { return job->state == State::Done || closed_; });
 	if (job->state == State::Done) {
 		answer = job->answer;
-		answer.epoch = epoch_;
+		answer.epoch = door_epoch;
 		return;
 	}
 	/* started and not done: still running, or closed meanwhile. It may have written. */
-	answer.epoch = epoch_;
+	answer.epoch = door_epoch;
 	answer.status = MFD_TBAR_UNCONFIRMED;
 }
 

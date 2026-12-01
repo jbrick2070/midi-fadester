@@ -43,7 +43,8 @@ public:
 	bool closed() const;
 	uint64_t epoch();
 
-	/* The door step, the post and the waits. *answer gets the job's answer, or the door's own, and the epoch. */
+	/* The door step, the post and the waits. *answer gets the job's answer, or the door's own, and the epoch as it was
+	 * in the door step (for a fenced read, the value it raised it to). */
 	void call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &answer, std::chrono::milliseconds start_wait,
 		  std::chrono::milliseconds done_wait);
 

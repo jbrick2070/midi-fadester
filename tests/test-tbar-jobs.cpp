@@ -334,7 +334,12 @@ static int test_fence_races()
 
 	std::thread mover([&]() {
 		for (int i = 0; i < rounds; ++i) {
-			const mfd_tbar_request r = move_req(desk.epoch());
+			mfd_tbar_request r = move_req(desk.epoch());
+			if (i % 2) {
+				r.kind = MFD_TBAR_RELEASE; /* M10 names both */
+				r.from = 5;
+				r.end = MFD_TBAR_END_TAKE;
+			}
 			mfd_tbar_answer a;
 			desk.call(
 				r,
@@ -427,6 +432,67 @@ static int test_close_races()
 	return 0;
 }
 
+/* Sonnet [MUST]: a job's answer carries the epoch of its own door step, not one a later fence raised while it waited */
+static int test_answer_epoch_is_the_door_epoch()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	ui.hold(true);
+	mfd_tbar_answer first, second;
+	std::thread a([&]() { desk.call(read_req(true), ok_work(), first, ms(5000), ms(5000)); });
+	while (ui.queued() < 1) {
+		std::this_thread::yield();
+	}
+	std::thread b([&]() { desk.call(read_req(true), ok_work(), second, ms(5000), ms(5000)); });
+	while (ui.queued() < 2) {
+		std::this_thread::yield();
+	}
+	ui.hold(false);
+	a.join();
+	b.join();
+	REQUIRE(first.status == MFD_TBAR_OK && first.epoch == 2);
+	REQUIRE(second.status == MFD_TBAR_OK && second.epoch == 3);
+	/* a move posted under epoch 3, answered after a later fence: it says 3 */
+	ui.hold(true);
+	mfd_tbar_answer moved, fenced;
+	std::thread c([&]() { desk.call(move_req(3), ok_work(), moved, ms(5000), ms(5000)); });
+	while (ui.queued() < 1) {
+		std::this_thread::yield();
+	}
+	std::thread d([&]() { desk.call(read_req(true), ok_work(), fenced, ms(5000), ms(5000)); });
+	while (ui.queued() < 2) {
+		std::this_thread::yield();
+	}
+	ui.hold(false);
+	c.join();
+	d.join();
+	REQUIRE(moved.status == MFD_TBAR_OK && moved.epoch == 3 && fenced.epoch == 4);
+
+	/* agy r1 #2: a read (4), a move (4), then a fenced read (5), all queued: the first read answers 4 */
+	ui.hold(true);
+	mfd_tbar_answer r1, m1, f1;
+	std::thread e([&]() { desk.call(read_req(false), ok_work(), r1, ms(5000), ms(5000)); });
+	while (ui.queued() < 1) {
+		std::this_thread::yield();
+	}
+	std::thread f([&]() { desk.call(move_req(4), ok_work(), m1, ms(5000), ms(5000)); });
+	while (ui.queued() < 2) {
+		std::this_thread::yield();
+	}
+	std::thread h([&]() { desk.call(read_req(true), ok_work(), f1, ms(5000), ms(5000)); });
+	while (ui.queued() < 3) {
+		std::this_thread::yield();
+	}
+	ui.hold(false);
+	e.join();
+	f.join();
+	h.join();
+	REQUIRE(r1.epoch == 4 && m1.status == MFD_TBAR_OK && m1.epoch == 4 && f1.epoch == 5);
+	desk.close();
+	return 0;
+}
+
 int main()
 {
 	REQUIRE(test_plain_call() == 0);
@@ -436,6 +502,7 @@ int main()
 	REQUIRE(test_reopen_and_free() == 0);
 	REQUIRE(test_fence_races() == 0);
 	REQUIRE(test_close_races() == 0);
+	REQUIRE(test_answer_epoch_is_the_door_epoch() == 0);
 	std::printf("test-tbar-jobs: PASS\n");
 	return 0;
 }

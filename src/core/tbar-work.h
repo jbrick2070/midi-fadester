@@ -25,9 +25,9 @@ extern "C" {
 struct mfd_tbar_out0 {
 	bool present;
 	bool is_transition;
-	const void *source;
-	bool active;  /* obs_transition_is_active */
-	float cursor; /* obs_transition_get_time, 0..1 */
+	const void *source; /* the host keeps it alive until the job (or the event) is over */
+	bool active;        /* obs_transition_is_active */
+	float cursor;       /* obs_transition_get_time, 0..1 */
 };
 
 struct mfd_tbar_host {
@@ -49,18 +49,29 @@ struct mfd_tbar_host {
 	bool (*midi_throw_active)(void *ctx);            /* the MIDI path's throw, or its wait for the end */
 	bool (*midi_parked)(void *ctx);                  /* a MIDI command parked until a transition ends */
 	bool (*preview_is_program)(void *ctx);
-	/* The record's watch on its transition's transition_start / transition_stop signals. */
+	/* The record's watch on its transition's signals. The watch holds the transition while it lasts. */
 	void (*watch)(void *ctx, const void *source);
 	void (*unwatch)(void *ctx);
-	bool (*watch_fired)(void *ctx); /* one of them came since watch() */
+	bool (*watch_started)(void *ctx); /* transition_start came since watch(), or it could not be watched */
+	bool (*watch_stopped)(void *ctx); /* transition_stop came since watch() */
 };
+
+/* How many names of earlier throws are kept: a throw that ended is never taken over again under its old name. */
+#define MFD_TBAR_USED_NAMES 32
 
 /* The one throw Midi Fadester keeps: open or not, its name, and output 0's transition when it opened (3.3). */
 struct mfd_tbar_record {
 	bool open;
 	char name[MFD_TBAR_THROW_BUF];
 	const void *source;
-	bool own_write; /* inside the job's own slider write */
+	/* The job's own write: the first valueChanged with the value it set is its own; any other is foreign. */
+	bool own_write;
+	int own_expected;
+	bool own_seen;
+	bool foreign_seen; /* a slider change that was not the job's own, since the job began */
+	/* names that have been open in this OBS run (a ring) */
+	char used[MFD_TBAR_USED_NAMES][MFD_TBAR_THROW_BUF];
+	int used_next;
 };
 
 /* The answer from OBS's thread; the door adds the epoch. */
@@ -81,12 +92,20 @@ struct mfd_tbar_answer {
 void mfd_tbar_record_init(struct mfd_tbar_record *r);
 /* Ends the record at once (and stops its watch). Nothing happens when none is open. */
 void mfd_tbar_record_end(struct mfd_tbar_record *r, const struct mfd_tbar_host *h);
-/* The slider's valueChanged: ends the record unless it is the job's own write. */
-void mfd_tbar_record_on_value_changed(struct mfd_tbar_record *r, const struct mfd_tbar_host *h);
+/* The slider's valueChanged: ends the record unless it is the job's own write (its first change, to the value it
+ * set). Any other change, also one made from inside the job's own write, is foreign: the job cannot confirm. */
+void mfd_tbar_record_on_value_changed(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, int value);
 /* The slider's sliderReleased (a hand let go): ends the record. */
 void mfd_tbar_record_on_slider_released(struct mfd_tbar_record *r, const struct mfd_tbar_host *h);
 /* Midi Fadester's MIDI path is about to write the T-bar: ends the record. */
 void mfd_tbar_record_on_midi_write(struct mfd_tbar_record *r, const struct mfd_tbar_host *h);
+/*
+ * OBS says a transition stopped (OBS_FRONTEND_EVENT_TRANSITION_STOPPED). OBS queues that event, so it can come after
+ * the throw opened, from the transition before it (as the MIDI path found, C-03). While the record's transition is
+ * still on output 0, running and short of its end, the event cannot be this throw's end and the record stays: if it
+ * did stop, the checks at the next request end the record. Otherwise the record ends.
+ */
+void mfd_tbar_record_on_transition_stopped(struct mfd_tbar_record *r, const struct mfd_tbar_host *h);
 
 /* One request's whole work (section 3.4). */
 void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
