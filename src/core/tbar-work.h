@@ -55,10 +55,10 @@ struct mfd_tbar_host {
 	bool (*watch_started)(void *ctx); /* transition_start came since watch(), or it could not be watched */
 	bool (*watch_stopped)(void *ctx); /* transition_stop or transition_video_stop came since watch() */
 	/*
-	 * The first write's watch (a move from 0): from just before the write until the record opens, every
-	 * transition_start, transition_stop and transition_video_stop on output 0's transition and on every transition
-	 * OBS could put there, fed to struct mfd_tbar_first_watch below. first_watch_one_start answers
-	 * mfd_tbar_first_watch_one_start for `source`.
+	 * The first write's watch (a move from 0): from just before the write until after the record's own watch is
+	 * connected (the two overlap, so nothing in between is missed), every transition_start, transition_stop and
+	 * transition_video_stop on output 0's transition and on every transition OBS could put there, fed to struct
+	 * mfd_tbar_first_watch below. first_watch_one_start answers mfd_tbar_first_watch_one_start for `source`.
 	 */
 	void (*first_watch_begin)(void *ctx);
 	void (*first_watch_end)(void *ctx);

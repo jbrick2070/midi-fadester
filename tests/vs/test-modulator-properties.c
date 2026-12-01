@@ -695,6 +695,37 @@ static void test_shader_missing_image_with_shader(void)
 	obs_missing_files_destroy(files);
 	obs_source_release(f);
 
+	/* Codex final r1: a collection saved before the list existed (no vs_image_inputs), moved with both files
+	 * missing: a text setting naming an image file stands in for an image input; other text settings do not */
+#ifdef _WIN32
+	const char *gone_txt = "C:\\vs-test-no-such-folder\\notes.txt";
+#else
+	const char *gone_txt = "/vs-test-no-such-folder/notes.txt";
+#endif
+	settings = obs_data_create();
+	obs_data_set_string(settings, "preset_shader", "__custom_file__");
+	obs_data_set_string(settings, "shader_file_path", gone);
+	obs_data_set_string(settings, "tex_a", gone_png);
+	obs_data_set_string(settings, "notes", gone_txt);
+	f = obs_source_create("visual_sidechain_shader_filter", "vs-test-shader-image-old", settings, NULL);
+	obs_data_release(settings);
+	assert(f);
+	assert(shader_missing_count(f, &files) == 2);
+	shader_listed = image_listed = false;
+	for (size_t i = 0; i < 2u; i++) {
+		const char *path = obs_missing_file_get_path(obs_missing_files_get_file(files, (int)i));
+		shader_listed = shader_listed || strcmp(path, gone) == 0;
+		image_listed = image_listed || strcmp(path, gone_png) == 0;
+	}
+	assert(shader_listed && image_listed);
+	obs_missing_files_destroy(files);
+	/* the shader relocated: its own image input is still listed, now from the shader */
+	set_shader_setting(f, "shader_file_path", here);
+	assert(shader_missing_count(f, &files) == 1);
+	assert(strcmp(obs_missing_file_get_path(obs_missing_files_get_file(files, 0)), gone_png) == 0);
+	obs_missing_files_destroy(files);
+	obs_source_release(f);
+
 	/* a shader with no image input clears the saved list */
 	fp = fopen(here_name, "wb");
 	assert(fp);

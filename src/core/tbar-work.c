@@ -403,6 +403,14 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 			unconfirmed(a, r, h);
 			return;
 		}
+		/* The two watches overlap: the first one is still listening while the record's is connected, so a stop
+		 * or start in between (OBS's video or audio side, another thread) is heard by one of them. Both are read
+		 * again now that the record's watch is in place. */
+		if (!h->first_watch_one_start(h->ctx, after.source) || h->watch_started(h->ctx) ||
+		    h->watch_stopped(h->ctx)) {
+			unconfirmed(a, r, h);
+			return;
+		}
 	}
 
 	/* 13. */

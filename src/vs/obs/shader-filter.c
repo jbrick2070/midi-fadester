@@ -2434,6 +2434,37 @@ static char *shader_missing_key(struct vs_shader_filter *sf, const char *name)
 	return key;
 }
 
+/* A collection saved before the image inputs were saved with the filter (before 1.6.0) has no list: while no shader can
+ * be read, every text setting that names a file of a type the image inputs take (Properties' own filter) stands in for
+ * one, so a missing image is never left out of the dialog. */
+static bool shader_path_is_image(const char *path)
+{
+	static const char *const k_ext[] = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".tga", ".webp"};
+	const char *dot = path ? strrchr(path, '.') : NULL;
+	if (!dot)
+		return false;
+	for (size_t i = 0; i < sizeof(k_ext) / sizeof(k_ext[0]); i++) {
+		if (astrcmpi(dot, k_ext[i]) == 0)
+			return true;
+	}
+	return false;
+}
+
+static size_t shader_image_settings_by_extension(obs_data_t *settings, char names[][64], size_t count)
+{
+	obs_data_item_t *item = obs_data_first(settings);
+	for (; item && count < VS_SHADER_MAX_UNIFORMS; obs_data_item_next(&item)) {
+		const char *key = obs_data_item_get_name(item);
+		if (obs_data_item_gettype(item) != OBS_DATA_STRING || !key || key[0] == '\0' || strlen(key) >= 64 ||
+		    strcmp(key, S_SHADER_FILE_PATH) == 0 || strcmp(key, S_SHADER_TEXT) == 0 ||
+		    !shader_path_is_image(obs_data_item_get_string(item)))
+			continue;
+		snprintf(names[count++], 64, "%s", key);
+	}
+	obs_data_item_release(&item); /* the loop may stop part-way */
+	return count;
+}
+
 static obs_missing_files_t *shader_filter_missing_files(void *data)
 {
 	struct vs_shader_filter *sf = (struct vs_shader_filter *)data;
@@ -2473,6 +2504,8 @@ static obs_missing_files_t *shader_filter_missing_files(void *data)
 			obs_data_release(item);
 		}
 		obs_data_array_release(inputs);
+		if (!obs_data_has_user_value(settings, S_IMAGE_INPUTS))
+			count = shader_image_settings_by_extension(settings, names, count);
 	}
 	for (size_t i = 0; i < count; i++) {
 		path = obs_data_get_string(settings, names[i]);

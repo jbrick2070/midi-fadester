@@ -73,6 +73,8 @@ struct stub {
 	bool first_watching, first_watch_fails;
 	int first_begins, first_ends;
 	struct mfd_tbar_first_watch fw;
+	/* another thread acts on the transition while the record's watch is being connected */
+	enum { H_NONE, H_BEFORE, H_AFTER_STOP, H_AFTER_REPLACE } handoff;
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
 };
@@ -321,9 +323,20 @@ static void s_watch(void *c, const void *src)
 		s->started = true;
 		return;
 	}
+	if (s->handoff == H_BEFORE) { /* stopped and started again just before the listener is connected */
+		emit_stop(s, src);
+		emit_start(s, src);
+	}
 	s->watching = true;
 	s->watched = src;
 	s->started = s->stopped = false;
+	if (s->handoff == H_AFTER_STOP || s->handoff == H_AFTER_REPLACE) { /* just after */
+		emit_stop(s, src);
+		if (s->handoff == H_AFTER_REPLACE) {
+			emit_start(s, src);
+		}
+	}
+	s->handoff = H_NONE;
 }
 static void s_unwatch(void *c)
 {
@@ -1146,6 +1159,16 @@ static int test_first_write_replaced(void)
 	g.listener_at = 2;
 	struct mfd_tbar_answer a = do_move(T1, 0, 300);
 	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 1 && g.first_ends == 1);
+
+	/* Codex final r1: a stop and a start on another thread while the record's watch is being connected, before
+	 * or after it connects, are heard by one watch or the other (they overlap); a stop alone just after, too */
+	for (int k = H_BEFORE; k <= H_AFTER_REPLACE; ++k) {
+		reset();
+		g.handoff = k;
+		a = do_move(T1, 0, 300);
+		REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && !g.watching && g.first_ends == 1);
+		REQUIRE(do_release(T1, 300, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.release_calls == 0);
+	}
 
 	/* the transitions could not all be watched: nothing to confirm with */
 	reset();
