@@ -110,10 +110,12 @@ struct stub {
 		U_MIDI_THROW,
 		U_BLOCKED,
 		U_PARKED,
-		U_FOREIGN
+		U_FOREIGN,
+		U_OUT_STOPPED
 	} on_unwatch;
 	int on_midi_check; /* the same, run from the MIDI-throw check (a host call just before the step's own checks) */
 	int on_first_begin; /* the same, run when a first move's watch begins (after the step's checks, before the write) */
+	bool find_ends_record; /* the job's slider lookup ends the open record (it found another slider), once */
 	struct mfd_tbar_answer nested_read, nested_move; /* what the jobs run inside a call answered (L_NESTED) */
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
@@ -153,6 +155,10 @@ static void s_output0(void *c, struct mfd_tbar_out0 *o)
 static bool s_slider_find(void *c)
 {
 	struct stub *s = c;
+	if (s->find_ends_record) {
+		s->find_ends_record = false;
+		mfd_tbar_record_end(&s->rec, &s->host);
+	}
 	return s->slider_exists && s->slider_passes;
 }
 static bool s_slider_still_ok(void *c)
@@ -497,6 +503,10 @@ static void run_change(struct stub *s, int change)
 		break;
 	case U_PARKED:
 		s->midi_parked = true;
+		break;
+	case U_OUT_STOPPED: /* output 0's transition ended meanwhile */
+		s->active = false;
+		s->cursor = 0.0f;
 		break;
 	case U_FOREIGN: /* moved by someone and back to the same tick */
 		mfd_tbar_record_on_value_changed(&s->rec, &s->host, s->value);
@@ -1421,6 +1431,52 @@ static int test_read_only_checks_before_the_write(void)
 	return 0;
 }
 
+/* Codex and agy round 13: the job's slider lookup can itself end the open record (another slider found), and the
+ * code that runs when its transition is released can change output 0: the answer is read from output 0 as it is after
+ * that, for a read that goes on and for a lookup that fails alike */
+static int test_lookup_ends_the_record(void)
+{
+	reset();
+	REQUIRE(open_throw() == 0); /* T1 at 300, the transition running */
+	g.cursor = 0.3f;
+	g.find_ends_record = true;
+	g.on_unwatch = U_OUT_STOPPED;
+	struct mfd_tbar_answer a = do_read();
+	REQUIRE(a.has_state && !a.active && a.cursor == 0.0f && a.throw_name[0] == 0 && !g.rec.open);
+	/* the lookup ends the record and then finds no slider */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.cursor = 0.3f;
+	g.find_ends_record = true;
+	g.on_unwatch = U_OUT_STOPPED;
+	g.slider_passes = false;
+	a = do_read();
+	REQUIRE(a.status == MFD_TBAR_NO_SLIDER && a.has_state && !a.active && a.cursor == 0.0f);
+	return 0;
+}
+
+/* agy round 13: a takeover opens its record (and uses its name) before its last checks; refused there with nothing
+ * written, the name is given back, as for a first move that OBS cleanly did not start */
+static int test_takeover_refused_keeps_its_name(void)
+{
+	reset();
+	g.value = 400;
+	g.active = true; /* someone else's throw, no record */
+	g.on_midi_check = U_STUDIO_OFF;
+	struct mfd_tbar_answer a = do_move(T1, 400, 500);
+	REQUIRE(a.status == MFD_TBAR_NO_STUDIO_MODE && g.writes == 0 && !g.rec.open);
+	REQUIRE(!mfd_tbar_record_name_used(&g.rec, T1));
+	/* and when it writes and ends unconfirmed, the name stays spent */
+	reset();
+	g.value = 400;
+	g.active = true;
+	g.listener = L_MOVE;
+	g.listener_at = 1;
+	a = do_move(T1, 400, 500);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && mfd_tbar_record_name_used(&g.rec, T1));
+	return 0;
+}
+
 /* Codex round 12: a first move's name is used from its write on. A first move that wrote and ended unconfirmed (here
  * another plugin moved the slider inside the write) keeps its name used, so a move sent earlier under that name cannot
  * take over the throw the operator started in its place at the matching tick, and no release can act under it. A
@@ -1842,6 +1898,8 @@ int main(void)
 	REQUIRE(test_signals_blocked_during_the_write() == 0);
 	REQUIRE(test_read_only_checks_before_the_write() == 0);
 	REQUIRE(test_first_move_name_reserved() == 0);
+	REQUIRE(test_lookup_ends_the_record() == 0);
+	REQUIRE(test_takeover_refused_keeps_its_name() == 0);
 	REQUIRE(test_answers_carry_state() == 0);
 	REQUIRE(test_move_order() == 0);
 	REQUIRE(test_move_from_zero_busy() == 0);

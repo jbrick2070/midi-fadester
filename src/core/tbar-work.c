@@ -313,7 +313,7 @@ static void unconfirmed(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, co
 }
 
 static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
-		       struct mfd_tbar_answer *a, const void *source_before);
+		       struct mfd_tbar_answer *a, const void *source_before, bool took_over);
 
 /*
  * Just before the first write (or a release with nothing to write): the job's lookup, a record's end and the first
@@ -405,6 +405,7 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 	}
 
 	const void *source_before = o->source;
+	bool took_over = false;
 	if (req->from > 0) {
 		/* 8. name the open record, or take over a throw someone else opened when none is open */
 		if (r->open) {
@@ -416,9 +417,11 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 			/* a throw someone else opened, under a new name; a throw that ended (a hand, the MIDI path, another
 			 * transition) is not taken back under its old name */
 			if (!record_open(r, h, req->throw_name, o->source)) {
-				a->status = MFD_TBAR_NO_THROW; /* nothing written */
+				unreserve_name(r, req->throw_name); /* nothing written: the name is not spent */
+				a->status = MFD_TBAR_NO_THROW;
 				return;
 			}
+			took_over = true;
 			fill_state(a, r, o);
 		} else {
 			a->status = MFD_TBAR_NO_THROW;
@@ -442,23 +445,28 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 	}
 
 	if (req->from > 0) {
-		move_write(h, r, req, a, source_before);
+		move_write(h, r, req, a, source_before, took_over);
 		return;
 	}
 	/* a first move: the watch hears every transition from before the write until the record opens */
 	h->first_watch_begin(h->ctx);
-	move_write(h, r, req, a, source_before);
+	move_write(h, r, req, a, source_before, false);
 	h->first_watch_end(h->ctx);
 }
 
 /* Steps 10 to 13 of a move */
 static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
-		       struct mfd_tbar_answer *a, const void *source_before)
+		       struct mfd_tbar_answer *a, const void *source_before, bool took_over)
 {
 	int actual = 0;
 	const enum mfd_tbar_status ready = pre_write(h, r, req, source_before, &actual);
 	if (ready != MFD_TBAR_OK) {
 		refuse_before_write(a, r, h, ready, actual);
+		if (took_over) {
+			/* agy round 13: the takeover opened the record (and used its name) in this job, and nothing was written:
+			 * as a first move that OBS cleanly did not start, the name is given back */
+			unreserve_name(r, req->throw_name);
+		}
 		return;
 	}
 	if (req->from == 0) {
@@ -709,15 +717,20 @@ static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, c
 		fill_state(a, r, &o);
 		return;
 	}
-	/* 3. */
+	/* 3. The lookup can end an open record itself (another slider), and record_check below can: either releases the
+	 * record's transition, which can run other code. Whether a record was open is taken before both. */
+	const bool was_open = r->open;
 	if (!h->slider_find(h->ctx)) {
 		mfd_tbar_record_end(r, h);
 		a->status = MFD_TBAR_NO_SLIDER;
+		if (was_open) { /* answered from output 0 as it is after that */
+			memset(&o, 0, sizeof(o));
+			h->output0(h->ctx, &o);
+		}
 		fill_state(a, r, &o);
 		return;
 	}
 	r->job_slider_gen = current_slider(h); /* the slider this job works on, for every re-check */
-	const bool was_open = r->open;
 	record_check(r, h, &o, h->slider_value(h->ctx));
 	if (was_open && !r->open) {
 		/* Ending the record released its transition, and the code that ran then may have closed the requests,
