@@ -69,12 +69,12 @@ set(
   "Desk.Help.Web|Basic.MainMenu.Help"
   "Desk.Help.WebTip|Basic.MainMenu.Help"
   "Dialog.FirstRun.ShowDeskTip|Basic.MainMenu.Help"
-  # the Fadester Desk's scene fades and their OBS hotkeys (1.6.0): OBS's Preview and Program
+  # the Fadester Desk's scene fades and their OBS hotkeys (1.7.0): OBS's Preview and Program
   "Desk.Help.Pads|StudioMode.Preview,StudioMode.Program"
   "Desk.SceneTip.Program|StudioMode.Program"
   "Desk.Follows|StudioMode.Program"
   "Desk.SceneOnAir|StudioMode.Program"
-  # the scene in Program, in the settings window and the strips too (1.6.0)
+  # the scene in Program, in the settings window and the strips too (1.7.0)
   "Assign.Follows|StudioMode.Program"
   "Note.LiveScene|StudioMode.Program"
   "Dialog.FirstRun.Text|StudioMode.Program"

@@ -19,7 +19,7 @@ endif()
 
 # Visual Sidechain's key families (part of Midi Fadester since 0.9.0), checked by its own rules in tests/vs
 set(_vs_keys "^(AudioTap|Hotkey|Modulator|Panic|Shader|ShaderParam|Signal|Tubester|VisualSidechain)([.]|$)")
-# ... except the Fadester Desk's own hotkeys (1.6.0): Midi Fadester's mfd_text_fill texts, checked here like the rest
+# ... except the Fadester Desk's own hotkeys (1.7.0): Midi Fadester's mfd_text_fill texts, checked here like the rest
 set(_mfd_hotkey_keys "^Hotkey[.]Desk[.]")
 
 # characters CMake lists treat specially stand in for themselves while lines are split; nothing here looks at them

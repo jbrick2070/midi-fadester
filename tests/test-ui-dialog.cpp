@@ -1242,7 +1242,7 @@ int main(int argc, char **argv)
 		REQUIRE(filter_opens == 2);
 		mfd_desk_dock_shutdown();
 
-		/* The Fadester Desk's OBS hotkeys (1.6.0): a posted action acts on the module's engine while the gate is
+		/* The Fadester Desk's OBS hotkeys (1.7.0): a posted action acts on the module's engine while the gate is
 		 * open, does nothing before OBS has loaded, and is turned back once OBS has sent EXIT. */
 		mfd_blackout_init();
 		mfd_hotkeys_open_for_test();

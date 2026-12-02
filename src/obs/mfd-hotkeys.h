@@ -13,7 +13,7 @@ extern "C" {
 #endif
 
 /*
- * OBS hotkeys for the Fadester Desk's whole-scene actions (1.6.0), in Settings > Hotkeys: Fade Preview to Program,
+ * OBS hotkeys for the Fadester Desk's whole-scene actions (1.7.0), in Settings > Hotkeys: Fade Preview to Program,
  * Blackout, the five scene buttons, the top row's cut and its fades over 32 to 1/2 beats (core/desk-hotkeys.h). Each
  * does what the dock's button does, with or without an APC40. Their keys are saved by OBS in the profile and read back
  * here when the frontend has loaded and when the profile changes, as Visual Sidechain's hotkeys are. Registers nothing

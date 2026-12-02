@@ -3,7 +3,7 @@
  * Copyright (C) 2026 Jeffrey A. Brick
  * SPDX-License-Identifier: GPL-2.0-or-later
  *
- * Fadester 1.6.0 (help everywhere, design v2 A5): every registered filter's Properties end with the Help button,
+ * Fadester 1.7.0 (help everywhere, design v2 A5): every registered filter's Properties end with the Help button,
  * mfd_help, a plain button (not OBS_BUTTON_URL, which asks "Open this link?" first) that opens the filter's topic of
  * Fadester Help's obs-filters page.
  */

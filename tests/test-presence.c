@@ -146,7 +146,7 @@ static int test_ttl(void)
 
 	/* a later hello with a shorter TTL shortens it */
 	struct mfd_presence_request quick;
-	in = request("streamdeck", "1.6.0", true, 3000.0);
+	in = request("streamdeck", "1.7.0", true, 3000.0);
 	REQUIRE(mfd_presence_validate(&in, &quick) == MFD_PRESENCE_OK);
 	const uint64_t t1 = last + MS(60000);
 	REQUIRE(mfd_presence_note(&p, &quick, t1));
