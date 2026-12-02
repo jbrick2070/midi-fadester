@@ -210,7 +210,7 @@ jobs:
           cmake --preset macos-ci -B build_asan \
             -DMIDI_FADESTER_SANITIZE=ON -DENABLE_CCACHE=OFF -DCMAKE_OSX_ARCHITECTURES=arm64
           cmake --build build_asan --config RelWithDebInfo --parallel
-          ctest --test-dir build_asan -C RelWithDebInfo --output-on-failure --no-tests=error
+          caffeinate -d -u ctest --test-dir build_asan -C RelWithDebInfo --output-on-failure --no-tests=error
 
   ubuntu-build:
     name: Build for Ubuntu 🐧
