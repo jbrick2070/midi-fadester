@@ -73,7 +73,7 @@ jobs:
 
   macos-build:
     name: Build for macOS 🍏
-    runs-on: [self-hosted, fadester-mac]
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","fadester-mac"]') || 'macos-26' }}
     needs: check-event
     defaults:
       run:
@@ -189,7 +189,7 @@ jobs:
     # luck; here it fails. A gate since 29 November 2026: it passed in every finished run from its first (20 November)
     # on, so a failure now fails the workflow like any other test.
     name: Tests under AddressSanitizer (macOS) 🧪
-    runs-on: [self-hosted, fadester-mac]
+    runs-on: ${{ (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && fromJSON('["self-hosted","fadester-mac"]') || 'macos-26' }}
     needs: check-event
     defaults:
       run:
