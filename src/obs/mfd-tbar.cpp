@@ -185,7 +185,8 @@ static QSlider *connect_record_signals(QSlider *slider)
 	if (seq != g_record_connect_seq) {
 		/* the inner call's slider (connected, still alive), so the caller caches what that lookup found instead of
 		 * marking the slider missing; checked again first, as the code that ran after that call could have changed
-		 * it; nullptr when it found none or it no longer passes */
+		 * it; nullptr when it found none or it no longer passes. Stricter than a plain lookup (Studio Mode too):
+		 * a slider handed back from inside a cleanup is only trusted with everything checked. */
 		QSlider *inner = g_record_slider.data();
 		if (!inner || !g_tbar_receiver || !obs_frontend_preview_program_mode_active() ||
 		    !mfd_tbar_slider_passes(inner, tbar_main_window())) {

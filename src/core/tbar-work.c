@@ -664,6 +664,21 @@ void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, con
 	--r->work_depth;
 }
 
+/* A refusal at the start of a job that ends the open record first: ending it releases its transition, and the code
+ * that runs then can change output 0, so the answer is read from output 0 again when a record was open. */
+static void end_and_refuse(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, const struct mfd_tbar_host *h,
+			   struct mfd_tbar_out0 *o, enum mfd_tbar_status status)
+{
+	const bool was_open = r->open;
+	mfd_tbar_record_end(r, h);
+	if (was_open) {
+		memset(o, 0, sizeof(*o));
+		h->output0(h->ctx, o);
+	}
+	a->status = status;
+	fill_state(a, r, o);
+}
+
 static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		     struct mfd_tbar_answer *a)
 {
@@ -705,27 +720,32 @@ static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, c
 
 	/* 1. */
 	if (!h->studio_mode(h->ctx)) {
-		mfd_tbar_record_end(r, h);
-		a->status = MFD_TBAR_NO_STUDIO_MODE;
-		fill_state(a, r, &o);
+		end_and_refuse(a, r, h, &o, MFD_TBAR_NO_STUDIO_MODE);
 		return;
 	}
 	/* 2. output 0 missing or not a transition (OBS changing collection, or closing) */
 	if (!o.present || !o.is_transition) {
-		mfd_tbar_record_end(r, h);
-		a->status = MFD_TBAR_BUSY;
-		fill_state(a, r, &o);
+		end_and_refuse(a, r, h, &o, MFD_TBAR_BUSY);
 		return;
 	}
 	/* 3. The lookup can end an open record itself (another slider), and record_check below can: either releases the
 	 * record's transition, which can run other code. Whether a record was open is taken before both. */
 	const bool was_open = r->open;
 	if (!h->slider_find(h->ctx)) {
+		/* when the lookup (or this end) ended a record, the same checks as below come first: closing, Studio Mode;
+		 * otherwise no slider, answered from output 0 as it is after that */
 		mfd_tbar_record_end(r, h);
 		a->status = MFD_TBAR_NO_SLIDER;
-		if (was_open) { /* answered from output 0 as it is after that */
+		if (was_open) {
+			if (h->closed(h->ctx)) {
+				a->status = MFD_TBAR_SHUTTING_DOWN; /* no state */
+				return;
+			}
 			memset(&o, 0, sizeof(o));
 			h->output0(h->ctx, &o);
+			if (!h->studio_mode(h->ctx)) {
+				a->status = MFD_TBAR_NO_STUDIO_MODE;
+			}
 		}
 		fill_state(a, r, &o);
 		return;

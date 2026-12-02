@@ -1452,6 +1452,37 @@ static int test_lookup_ends_the_record(void)
 	g.slider_passes = false;
 	a = do_read();
 	REQUIRE(a.status == MFD_TBAR_NO_SLIDER && a.has_state && !a.active && a.cursor == 0.0f);
+	/* agy round 14: ...and OBS begins to close, or Studio Mode goes off, in that moment: the same checks as after a
+	 * lookup that succeeds */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.find_ends_record = true;
+	g.on_unwatch = U_CLOSED;
+	g.slider_passes = false;
+	a = do_read();
+	REQUIRE(a.status == MFD_TBAR_SHUTTING_DOWN && !a.has_state);
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.find_ends_record = true;
+	g.on_unwatch = U_STUDIO_OFF;
+	g.slider_passes = false;
+	a = do_read();
+	REQUIRE(a.status == MFD_TBAR_NO_STUDIO_MODE && a.has_state);
+	/* Sonnet round 14: Studio Mode off at the start ends the open record; output 0 is read after that */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.cursor = 0.3f;
+	g.studio = false;
+	g.on_unwatch = U_OUT_STOPPED;
+	a = do_read();
+	REQUIRE(a.status == MFD_TBAR_NO_STUDIO_MODE && a.has_state && !a.active && a.cursor == 0.0f);
+	/* output 0 not a transition at the start: the same */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.out_is_tr = false;
+	g.on_unwatch = U_OUT_STOPPED;
+	a = do_read();
+	REQUIRE(a.status == MFD_TBAR_BUSY && a.has_state && !a.active);
 	return 0;
 }
 
