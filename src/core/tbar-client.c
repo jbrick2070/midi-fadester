@@ -39,7 +39,7 @@ static const char *const k_sentences[MFD_TBAR_STATUS_COUNT] = {
 	"Midi Fadester is shutting down.",
 	"A parameter is missing.",
 	"A parameter is not valid.",
-	"The T-bar was written, and it is not known where it ended.",
+	"The T-bar may have been written, and it is not known where it ended.",
 	"Another T-bar request is still in the middle of a call into OBS; read again.",
 };
 

@@ -105,16 +105,16 @@ bool mfd_tbar_midi_relook_wanted(bool studio_mode, bool slider_found, uint64_t n
 					   mfd_tbar_midi_reresolve_queued(state), gap_ns, expiry_ns);
 }
 
-bool mfd_tbar_midi_refused_throw_left(bool throw_active, bool parked_same_epoch, uint64_t throw_epoch_now,
+bool mfd_tbar_midi_refused_throw_left(bool throw_active, bool parked_same_epoch, uint64_t ui_throw_epoch,
 				      uint64_t refused_epoch)
 {
-	return (throw_active || parked_same_epoch) && throw_epoch_now == refused_epoch;
+	return (throw_active && ui_throw_epoch == refused_epoch) || parked_same_epoch;
 }
 
-bool mfd_tbar_midi_refusal_hands_off(bool throw_active, bool slider_now, uint64_t throw_epoch_now,
+bool mfd_tbar_midi_refusal_hands_off(bool throw_active, bool slider_now, uint64_t ui_throw_epoch,
 				     uint64_t refused_epoch)
 {
-	return throw_active && !slider_now && throw_epoch_now == refused_epoch;
+	return throw_active && !slider_now && ui_throw_epoch == refused_epoch;
 }
 
 bool mfd_tbar_midi_engine_reset_applies(bool throw_active_now, uint64_t throw_epoch_now, uint64_t queued_epoch)

@@ -86,7 +86,7 @@ Every answer has `ok` and `epoch`, the fence counter as it was when the request 
 | `tbar_no_studio_mode` | Studio Mode is off | no |
 | `tbar_no_slider` | Studio Mode is on, and OBS's T-bar slider was not recognised, or is disabled | no |
 | `tbar_busy` | Another transition, or a MIDI throw, is under way, or OBS is changing scene collection | no |
-| `tbar_no_start` | A move from 0 where Preview and Program show the same scene, or OBS did not start the transition (put back) | no |
+| `tbar_no_start` | A move from 0 where Preview and Program show the same scene, or OBS did not start the transition (put back) | no, or briefly, then put back |
 | `tbar_stale` | `epoch` is not the current one | no |
 | `tbar_timeout` | OBS did not take the request within 150 ms | no |
 | `shutting_down` | OBS is closing | no |

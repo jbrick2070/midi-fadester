@@ -82,7 +82,8 @@ static std::atomic<bool> g_tbar_debug_log{false};
 /* UI-thread-only per-transition latch & active-transition guard state (zero timers) */
 static uint64_t g_tbar_ui_last_released_epoch = 0ULL;
 static bool g_tbar_ui_throw_active = false;
-static bool g_tbar_frontend_cb = false; /* UI thread: our frontend event callback is registered */
+static uint64_t g_tbar_ui_throw_epoch = 0ULL; /* the epoch of the MIDI throw under way on OBS's thread (when active) */
+static bool g_tbar_frontend_cb = false;       /* UI thread: our frontend event callback is registered */
 static bool g_tbar_awaiting_transition_stop = false;
 
 struct mfd_deferred_tbar_cmd {
@@ -180,9 +181,11 @@ static QSlider *connect_record_signals(QSlider *slider)
 	const uint64_t seq = ++g_record_connect_seq;
 	slider = mfd_tbar_slider_survives(slider, []() { mfd_tbar_record_end(&g_tbar_record, tbar_host()); });
 	/* The code that ran while the old throw ended may have called this again (a lookup of its own): that call's
-	 * connections stand, and this older one hands back nothing (fail closed; the next lookup finds the slider). */
+	 * connections stand, and this older one hands back what it connected. */
 	if (seq != g_record_connect_seq) {
-		return nullptr;
+		/* the inner call's slider (connected, still alive), so the caller caches what that lookup found instead of
+		 * marking the slider missing; nullptr only when it found none */
+		return g_record_slider.data();
 	}
 	if (!slider || !g_tbar_receiver) {
 		return nullptr; /* gone, or shut down: nothing to connect, nothing to drive */
@@ -1063,8 +1066,8 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		obs_source_t *prog_s = obs_frontend_get_current_scene();
 		obs_log(LOG_INFO,
 			"TBAR DEBUG: write=%d(pos=%d slider_before=%d) release=%d raw_cc=%d raw_norm=%.4f state=%s peak=%.4f pol_rev=%d tr_time=%.4f epoch=%llu preview='%s' program='%s'",
-			(int)do_set, pos_1024, g_tbar_slider->value(), (int)do_release, raw_cc, raw_norm, st_str, peak,
-			pol_rev, tr_t, static_cast<unsigned long long>(epoch),
+			(int)do_set, pos_1024, g_tbar_slider ? g_tbar_slider->value() : -1, (int)do_release, raw_cc,
+			raw_norm, st_str, peak, pol_rev, tr_t, static_cast<unsigned long long>(epoch),
 			(prev_s && obs_source_get_name(prev_s)) ? obs_source_get_name(prev_s) : "",
 			(prog_s && obs_source_get_name(prog_s)) ? obs_source_get_name(prog_s) : "");
 		if (prev_s) {
@@ -1092,6 +1095,7 @@ static void execute_tbar_on_ui_thread(int pos_1024, bool do_set, bool do_release
 		 * snap back to the old scene (OBSStudioAPI.cpp:115 vs OBSBasic_Transitions.cpp:752).
 		 */
 		g_tbar_ui_throw_active = true;
+		g_tbar_ui_throw_epoch = epoch;
 		QSlider *slider = written.data(); /* alive: just checked, and nothing ran since */
 		slider->blockSignals(true);
 		slider->setValue(pos_1024);
@@ -3642,10 +3646,10 @@ static void request_slider_reresolve(uint64_t refused_epoch)
 				return; /* shut down */
 			}
 			refresh_studio_mode_state_on_ui_thread();
-			if (mfd_tbar_midi_refusal_hands_off(
-				    g_tbar_ui_throw_active,
-				    !g_tbar_slider.isNull() && mfd_tbar_slider_drivable(g_tbar_slider.data()),
-				    g_tbar_throw_epoch.load(std::memory_order_acquire), refused_epoch)) {
+			if (mfd_tbar_midi_refusal_hands_off(g_tbar_ui_throw_active,
+							    !g_tbar_slider.isNull() &&
+								    mfd_tbar_slider_drivable(g_tbar_slider.data()),
+							    g_tbar_ui_throw_epoch, refused_epoch)) {
 				midi_throw_left_to_operator_on_ui_thread(refused_epoch);
 			}
 		},
@@ -3670,20 +3674,25 @@ static void post_refusal_hand_off(uint64_t epoch)
 	if (!app || g_refused_hand_off_epoch.exchange(epoch, std::memory_order_acq_rel) == epoch) {
 		return;
 	}
-	QMetaObject::invokeMethod(
+	const bool posted = QMetaObject::invokeMethod(
 		app,
 		[epoch]() {
 			if (!g_tbar_receiver) {
 				return; /* shut down */
 			}
-			if (mfd_tbar_midi_refused_throw_left(
-				    g_tbar_ui_throw_active,
-				    g_pending_deferred_tbar.active && g_pending_deferred_tbar.epoch == epoch,
-				    g_tbar_throw_epoch.load(std::memory_order_acquire), epoch)) {
+			if (mfd_tbar_midi_refused_throw_left(g_tbar_ui_throw_active,
+							     g_pending_deferred_tbar.active &&
+								     g_pending_deferred_tbar.epoch == epoch,
+							     g_tbar_ui_throw_epoch, epoch)) {
 				midi_throw_left_to_operator_on_ui_thread(epoch);
 			}
 		},
 		Qt::QueuedConnection);
+	if (!posted) {
+		/* not posted: a later refusal of the same throw may try again */
+		uint64_t expected = epoch;
+		g_refused_hand_off_epoch.compare_exchange_strong(expected, 0ULL, std::memory_order_acq_rel);
+	}
 }
 
 /*

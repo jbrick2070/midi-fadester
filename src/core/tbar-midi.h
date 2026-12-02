@@ -77,14 +77,15 @@ bool mfd_tbar_midi_relook_wanted(bool studio_mode, bool slider_found, uint64_t n
 				 uint64_t expiry_ns);
 
 /* agy round 9: a driver refusal for lack of a slider gives the engine's throw up at once, so OBS's thread lets the
- * refused throw go too: it is still the throw of that epoch, and under way or parked there. Whether the slider is back
- * does not matter. */
-bool mfd_tbar_midi_refused_throw_left(bool throw_active, bool parked_same_epoch, uint64_t throw_epoch_now,
+ * refused throw go too: the throw under way there is that epoch's (ui_throw_epoch, its own epoch on OBS's thread, not
+ * the engine's current one, which may have moved on), or a command of that epoch is parked. Whether the slider is
+ * back does not matter. */
+bool mfd_tbar_midi_refused_throw_left(bool throw_active, bool parked_same_epoch, uint64_t ui_throw_epoch,
 				      uint64_t refused_epoch);
 
-/* After that look, on OBS's thread: the MIDI throw that was refused (its epoch) is still the one under way there, and
- * there is still no slider: it is left to the operator. */
-bool mfd_tbar_midi_refusal_hands_off(bool throw_active, bool slider_now, uint64_t throw_epoch_now,
+/* After that look, on OBS's thread: the MIDI throw under way there is the refused one (its own epoch on OBS's thread,
+ * ui_throw_epoch, is the refused epoch), and there is still no usable slider: it is left to the operator. */
+bool mfd_tbar_midi_refusal_hands_off(bool throw_active, bool slider_now, uint64_t ui_throw_epoch,
 				     uint64_t refused_epoch);
 
 /* The MIDI path's own throw state on OBS's thread (obs/mfd-tbar.cpp keeps it in globals and passes it through these). */

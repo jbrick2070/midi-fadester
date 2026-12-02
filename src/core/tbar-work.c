@@ -69,6 +69,14 @@ static void remember_name(struct mfd_tbar_record *r, const char *name)
 	r->used[r->used_count++] = name_hash(name);
 }
 
+/* Takes back a name just reserved (the last one added), when nothing was left on air under it */
+static void unreserve_name(struct mfd_tbar_record *r, const char *name)
+{
+	if (r->used_count > 0 && r->used[r->used_count - 1] == name_hash(name)) {
+		--r->used_count;
+	}
+}
+
 void mfd_tbar_record_end(struct mfd_tbar_record *r, const struct mfd_tbar_host *h)
 {
 	if (!r || !r->open) {
@@ -332,9 +340,16 @@ static enum mfd_tbar_status pre_write(const struct mfd_tbar_host *h, const struc
 		return MFD_TBAR_STALE;
 	}
 	const int value = h->slider_value(h->ctx);
-	if (value != req->from) {
-		*actual = value;
+	if (value != req->from || r->foreign_seen) {
+		*actual = value; /* moved, or moved and back: someone else's hand */
 		return MFD_TBAR_MOVED;
+	}
+	/* the step's own read-only checks, again: the MIDI path's throw, signals someone blocked, a parked command */
+	if (h->midi_throw_active(h->ctx) || h->slider_signals_blocked(h->ctx)) {
+		return MFD_TBAR_BUSY;
+	}
+	if (req->kind == MFD_TBAR_MOVE && req->from == 0 && h->midi_parked(h->ctx)) {
+		return MFD_TBAR_BUSY;
 	}
 	struct mfd_tbar_out0 o;
 	memset(&o, 0, sizeof(o));
@@ -446,6 +461,12 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 		refuse_before_write(a, r, h, ready, actual);
 		return;
 	}
+	if (req->from == 0) {
+		/* Codex round 12: the name is used from the moment the write can start a transition, not only once the record
+		 * opens: an answer that is not clean (tbar_unconfirmed) keeps it used, so a move sent earlier under it cannot
+		 * take over a throw the operator started in its place. Taken back only when OBS cleanly did not start. */
+		remember_name(r, req->throw_name);
+	}
 	/* 10. the write: a plain setValue, signals not blocked, as a hand would move it (A1.2) */
 	own_write(h, r, req->to, false);
 	if (!recheck(h, r, req->to, req->from > 0 ? req->throw_name : NULL)) {
@@ -490,6 +511,9 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 				return;
 			}
 			a->status = MFD_TBAR_NO_START;
+			unreserve_name(
+				r,
+				req->throw_name); /* OBS started nothing and the slider is back: the app may send it again */
 			refresh_state(a, r, h);
 			return;
 		}

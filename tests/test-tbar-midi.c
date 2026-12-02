@@ -391,7 +391,14 @@ static int test_refused_throw_left(void)
 	REQUIRE(mfd_tbar_midi_refused_throw_left(true, false, 5, 5));   /* under way */
 	REQUIRE(mfd_tbar_midi_refused_throw_left(false, true, 5, 5));   /* only parked */
 	REQUIRE(!mfd_tbar_midi_refused_throw_left(false, false, 5, 5)); /* nothing of it left on OBS's thread */
-	REQUIRE(!mfd_tbar_midi_refused_throw_left(true, false, 6, 5));  /* a newer throw since: left alone */
+	REQUIRE(!mfd_tbar_midi_refused_throw_left(true, false, 6, 5));  /* a newer throw under way there: left alone */
+	/* agy round 11: the throw under way on OBS's thread is judged by its own epoch, not the engine's current one:
+	 * the engine moved on (the strip was edited and let go of its latch) while OBS's thread still has throw 5 under
+	 * way, or a command of 5 parked: both are let go */
+	REQUIRE(mfd_tbar_midi_refused_throw_left(true, false, 5, 5));
+	REQUIRE(mfd_tbar_midi_refused_throw_left(false, true, 6, 5));
+	REQUIRE(mfd_tbar_midi_refusal_hands_off(true, false, 5, 5));
+	REQUIRE(!mfd_tbar_midi_refusal_hands_off(true, false, 6, 5));
 	/* played: throw 5 writes; the slider is lost and found again before OBS's thread gets to the hand-off; the
 	 * throw is let go all the same (the engine already gave it up), and its later commands are dropped */
 	struct model m;

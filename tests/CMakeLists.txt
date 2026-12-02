@@ -320,6 +320,7 @@ foreach(
     "connect-revalidate|!mfd_tbar_slider_passes(slider, tbar_main_window())|the record's slider"
     "unwatch-local|obs_source_t *src = g_watch_source|the record's watch"
     "out0-release-first|obs_source_release(out0_now)|the slider after the set"
+    "ui-throw-epoch|g_tbar_ui_throw_epoch = epoch|the MIDI path's decision"
     "relook-claim|!g_reresolve_state.compare_exchange_strong(seen, mfd_tbar_midi_reresolve_pack(now, true),|the look while missing"
     "record-slider|mfd_tbar_record_end(&g_tbar_record, tbar_host())|the record's slider"
     "output0-after|after.output0 = out0_now != nullptr|the slider after the set"

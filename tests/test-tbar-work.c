@@ -106,9 +106,14 @@ struct stub {
 		U_SLIDER_REPLACED,
 		U_SLIDER_MOVED,
 		U_FENCED,
-		U_CLOSED
+		U_CLOSED,
+		U_MIDI_THROW,
+		U_BLOCKED,
+		U_PARKED,
+		U_FOREIGN
 	} on_unwatch;
 	int on_midi_check; /* the same, run from the MIDI-throw check (a host call just before the step's own checks) */
+	int on_first_begin; /* the same, run when a first move's watch begins (after the step's checks, before the write) */
 	struct mfd_tbar_answer nested_read, nested_move; /* what the jobs run inside a call answered (L_NESTED) */
 	struct mfd_tbar_record rec;
 	struct mfd_tbar_host host;
@@ -484,6 +489,18 @@ static void run_change(struct stub *s, int change)
 	case U_CLOSED:
 		s->closed = true;
 		break;
+	case U_MIDI_THROW:
+		s->midi_throw = true;
+		break;
+	case U_BLOCKED:
+		s->blocked_by_other = true;
+		break;
+	case U_PARKED:
+		s->midi_parked = true;
+		break;
+	case U_FOREIGN: /* moved by someone and back to the same tick */
+		mfd_tbar_record_on_value_changed(&s->rec, &s->host, s->value);
+		break;
 	default:
 		break;
 	}
@@ -501,6 +518,11 @@ static void s_first_begin(void *c)
 {
 	struct stub *s = c;
 	++s->first_begins;
+	if (s->on_first_begin) {
+		const int change = s->on_first_begin;
+		s->on_first_begin = U_NONE;
+		run_change(s, change);
+	}
 	s->first_watching = true;
 	mfd_tbar_first_watch_reset(&s->fw);
 	if (s->first_watch_fails) {
@@ -1381,6 +1403,53 @@ static int test_no_start_over_inside_a_job(void)
 	return 0;
 }
 
+/* agy round 11: pre_write repeats the step's read-only checks too: the MIDI path's throw, signals blocked by someone,
+ * a parked MIDI command (a first move), and a change of the slider by someone else that came back to the same tick.
+ * A change made when the first move's watch begins (after the step's own checks): refused with the step's codes,
+ * nothing written, the name not used up. */
+static int test_read_only_checks_before_the_write(void)
+{
+	static const int changes[] = {U_MIDI_THROW, U_BLOCKED, U_PARKED, U_FOREIGN};
+	static const enum mfd_tbar_status expected[] = {MFD_TBAR_BUSY, MFD_TBAR_BUSY, MFD_TBAR_BUSY, MFD_TBAR_MOVED};
+	for (int k = 0; k < 4; ++k) {
+		reset();
+		g.on_first_begin = changes[k];
+		struct mfd_tbar_answer a = do_move(T1, 0, 300);
+		REQUIRE(a.status == expected[k] && g.writes == 0 && g.calls == 0 && !g.rec.open);
+		REQUIRE(!mfd_tbar_record_name_used(&g.rec, T1));
+	}
+	return 0;
+}
+
+/* Codex round 12: a first move's name is used from its write on. A first move that wrote and ended unconfirmed (here
+ * another plugin moved the slider inside the write) keeps its name used, so a move sent earlier under that name cannot
+ * take over the throw the operator started in its place at the matching tick, and no release can act under it. A
+ * first move that OBS cleanly did not start gives its name back. */
+static int test_first_move_name_reserved(void)
+{
+	reset();
+	g.listener = L_MOVE;
+	g.listener_at = 1;
+	struct mfd_tbar_answer a = do_move(T1, 0, 300);
+	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open);
+	REQUIRE(mfd_tbar_record_name_used(&g.rec, T1));
+	/* the operator's own throw now runs, the slider at 400 */
+	g.value = 400;
+	g.active = true;
+	g.calls = g.writes = 0;
+	REQUIRE(do_move(T1, 400, 500).status == MFD_TBAR_NO_THROW && g.calls == 0 && !g.rec.open);
+	REQUIRE(do_release(T1, 400, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.release_calls == 0);
+	/* a new name may take it over */
+	REQUIRE(do_move(T2, 400, 500).status == MFD_TBAR_OK && g.rec.open);
+	/* OBS did not start (the undo ran cleanly): the name is free again */
+	reset();
+	g.obs_starts = false;
+	REQUIRE(do_move(T1, 0, 300).status == MFD_TBAR_NO_START && !mfd_tbar_record_name_used(&g.rec, T1));
+	g.obs_starts = true;
+	REQUIRE(do_move(T1, 0, 300).status == MFD_TBAR_OK && g.rec.open);
+	return 0;
+}
+
 /* Codex round 10: a listener blocks the slider's signals during the release's own write into the end zone (and
  * leaves them blocked): OBS's release would unblock them, so it is not called: unconfirmed. Also after a move's write,
  * and after a first move's write. */
@@ -1546,7 +1615,7 @@ static int test_throw_bound_to_its_slider(void)
 	g.listener_at = 1;
 	a = do_move(T1, 0, 300);
 	REQUIRE(a.status == MFD_TBAR_UNCONFIRMED && !g.rec.open && g.set_pos_calls == 0);
-	REQUIRE(!mfd_tbar_record_name_used(&g.rec, T1)); /* never opened */
+	REQUIRE(mfd_tbar_record_name_used(&g.rec, T1)); /* never opened, but it wrote: its name stays used */
 	return 0;
 }
 
@@ -1771,6 +1840,8 @@ int main(void)
 	REQUIRE(test_changes_during_record_cleanup() == 0);
 	REQUIRE(test_changes_just_before_the_write() == 0);
 	REQUIRE(test_signals_blocked_during_the_write() == 0);
+	REQUIRE(test_read_only_checks_before_the_write() == 0);
+	REQUIRE(test_first_move_name_reserved() == 0);
 	REQUIRE(test_answers_carry_state() == 0);
 	REQUIRE(test_move_order() == 0);
 	REQUIRE(test_move_from_zero_busy() == 0);
