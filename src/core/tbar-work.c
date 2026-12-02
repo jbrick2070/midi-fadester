@@ -313,7 +313,7 @@ static void unconfirmed(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, co
 }
 
 static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
-		       struct mfd_tbar_answer *a, const void *source_before, bool took_over);
+		       struct mfd_tbar_answer *a, const void *source_before);
 
 /*
  * Just before the first write (or a release with nothing to write): the job's lookup, a record's end and the first
@@ -405,7 +405,6 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 	}
 
 	const void *source_before = o->source;
-	bool took_over = false;
 	if (req->from > 0) {
 		/* 8. name the open record, or take over a throw someone else opened when none is open */
 		if (r->open) {
@@ -416,12 +415,14 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 		} else if (o->active && !mfd_tbar_record_name_used(r, req->throw_name)) {
 			/* a throw someone else opened, under a new name; a throw that ended (a hand, the MIDI path, another
 			 * transition) is not taken back under its old name */
+			/* Codex round 15: once the takeover's record has opened, its name is spent, also when the record cannot be
+			 * watched or the last checks refuse it: OBS can end the transition from its video or audio thread while
+			 * the step checks, and a move sent later under the same name must not take over a throw the operator
+			 * starts after that at the same tick */
 			if (!record_open(r, h, req->throw_name, o->source)) {
-				unreserve_name(r, req->throw_name); /* nothing written: the name is not spent */
-				a->status = MFD_TBAR_NO_THROW;
+				a->status = MFD_TBAR_NO_THROW; /* nothing written */
 				return;
 			}
-			took_over = true;
 			fill_state(a, r, o);
 		} else {
 			a->status = MFD_TBAR_NO_THROW;
@@ -445,28 +446,23 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 	}
 
 	if (req->from > 0) {
-		move_write(h, r, req, a, source_before, took_over);
+		move_write(h, r, req, a, source_before);
 		return;
 	}
 	/* a first move: the watch hears every transition from before the write until the record opens */
 	h->first_watch_begin(h->ctx);
-	move_write(h, r, req, a, source_before, false);
+	move_write(h, r, req, a, source_before);
 	h->first_watch_end(h->ctx);
 }
 
 /* Steps 10 to 13 of a move */
 static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
-		       struct mfd_tbar_answer *a, const void *source_before, bool took_over)
+		       struct mfd_tbar_answer *a, const void *source_before)
 {
 	int actual = 0;
 	const enum mfd_tbar_status ready = pre_write(h, r, req, source_before, &actual);
 	if (ready != MFD_TBAR_OK) {
-		refuse_before_write(a, r, h, ready, actual);
-		if (took_over) {
-			/* agy round 13: the takeover opened the record (and used its name) in this job, and nothing was written:
-			 * as a first move that OBS cleanly did not start, the name is given back */
-			unreserve_name(r, req->throw_name);
-		}
+		refuse_before_write(a, r, h, ready, actual); /* a takeover's name stays spent (Codex round 15) */
 		return;
 	}
 	if (req->from == 0) {
@@ -672,6 +668,10 @@ static void end_and_refuse(struct mfd_tbar_answer *a, struct mfd_tbar_record *r,
 	const bool was_open = r->open;
 	mfd_tbar_record_end(r, h);
 	if (was_open) {
+		if (h->closed(h->ctx)) {
+			a->status = MFD_TBAR_SHUTTING_DOWN; /* OBS began to close meanwhile: no state */
+			return;
+		}
 		memset(o, 0, sizeof(*o));
 		h->output0(h->ctx, o);
 	}

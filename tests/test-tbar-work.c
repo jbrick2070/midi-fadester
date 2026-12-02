@@ -1483,11 +1483,20 @@ static int test_lookup_ends_the_record(void)
 	g.on_unwatch = U_OUT_STOPPED;
 	a = do_read();
 	REQUIRE(a.status == MFD_TBAR_BUSY && a.has_state && !a.active);
+	/* Sonnet round 15: OBS begins to close while that record ends: shutting_down, no state */
+	reset();
+	REQUIRE(open_throw() == 0);
+	g.studio = false;
+	g.on_unwatch = U_CLOSED;
+	a = do_read();
+	REQUIRE(a.status == MFD_TBAR_SHUTTING_DOWN && !a.has_state);
 	return 0;
 }
 
-/* agy round 13: a takeover opens its record (and uses its name) before its last checks; refused there with nothing
- * written, the name is given back, as for a first move that OBS cleanly did not start */
+/* Codex round 15: once a takeover's record has opened, its name is spent, also when its last checks refuse it with
+ * nothing written: OBS can end the transition from its own threads while the step checks (here a stop heard right
+ * after the record's watch is connected), and a move sent later under the same name must not take over the throw the
+ * operator starts after that at the same tick */
 static int test_takeover_refused_keeps_its_name(void)
 {
 	reset();
@@ -1496,7 +1505,24 @@ static int test_takeover_refused_keeps_its_name(void)
 	g.on_midi_check = U_STUDIO_OFF;
 	struct mfd_tbar_answer a = do_move(T1, 400, 500);
 	REQUIRE(a.status == MFD_TBAR_NO_STUDIO_MODE && g.writes == 0 && !g.rec.open);
-	REQUIRE(!mfd_tbar_record_name_used(&g.rec, T1));
+	REQUIRE(mfd_tbar_record_name_used(&g.rec, T1));
+	/* the transition stops while the takeover is checked: refused, nothing written, the name spent */
+	reset();
+	g.value = 400;
+	g.active = true;
+	g.handoff = H_AFTER_STOP;
+	a = do_move(T1, 400, 500);
+	REQUIRE(a.status != MFD_TBAR_OK && g.writes == 0 && !g.rec.open);
+	REQUIRE(mfd_tbar_record_name_used(&g.rec, T1));
+	/* the operator starts a new throw at the same tick; the delayed same-name move is refused */
+	g.handoff = H_NONE;
+	g.value = 400;
+	g.active = true;
+	g.started = g.stopped = false;
+	g.calls = 0;
+	a = do_move(T1, 400, 500);
+	REQUIRE(a.status == MFD_TBAR_NO_THROW && g.calls == 0 && g.writes == 0 && !g.rec.open);
+	REQUIRE(do_release(T1, 400, MFD_TBAR_END_TAKE).status == MFD_TBAR_NO_THROW && g.release_calls == 0);
 	/* and when it writes and ends unconfirmed, the name stays spent */
 	reset();
 	g.value = 400;
