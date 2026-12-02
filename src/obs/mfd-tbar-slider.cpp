@@ -8,6 +8,7 @@
 
 #include <QList>
 #include <QMetaObject>
+#include <QPointer>
 #include <QSlider>
 #include <QString>
 #include <QVariant>
@@ -37,16 +38,21 @@ static QList<QSlider *> tbar_class_sliders(const QWidget *main_win)
 	return out;
 }
 
+/* Identity only: whether the slider is enabled is not part of it (mfd_tbar_slider_drivable). */
 static bool shape_passes(const QSlider *s)
 {
 	return std::strcmp(s->metaObject()->className(), "SliderIgnoreScroll") == 0 &&
-	       s->orientation() == Qt::Horizontal && s->minimum() == 0 && s->maximum() == 1023 && s->isEnabled();
+	       s->orientation() == Qt::Horizontal && s->minimum() == 0 && s->maximum() == 1023;
+}
+
+bool mfd_tbar_slider_shape_passes(const QSlider *slider, const QWidget *main_win)
+{
+	return slider && main_win && main_win->isAncestorOf(slider) && has_tbar_class(slider) && shape_passes(slider);
 }
 
 bool mfd_tbar_slider_passes(const QSlider *slider, const QWidget *main_win)
 {
-	if (!slider || !main_win || !main_win->isAncestorOf(slider) || !has_tbar_class(slider) ||
-	    !shape_passes(slider)) {
+	if (!mfd_tbar_slider_shape_passes(slider, main_win)) {
 		return false;
 	}
 	const QList<QSlider *> all = tbar_class_sliders(main_win);
@@ -61,4 +67,26 @@ QSlider *mfd_tbar_find_slider(QWidget *main_win)
 	}
 	QSlider *s = all.first();
 	return shape_passes(s) ? s : nullptr;
+}
+
+QSlider *mfd_tbar_slider_refresh(QSlider *cached, QWidget *main_win, bool full_scan)
+{
+	if (!full_scan && mfd_tbar_slider_shape_passes(cached, main_win)) {
+		return cached;
+	}
+	return mfd_tbar_find_slider(main_win);
+}
+
+QSlider *mfd_tbar_slider_survives(QSlider *slider, const std::function<void()> &step)
+{
+	const QPointer<QSlider> held(slider);
+	if (step) {
+		step();
+	}
+	return held.data();
+}
+
+bool mfd_tbar_slider_drivable(const QSlider *slider)
+{
+	return slider && slider->isEnabled();
 }

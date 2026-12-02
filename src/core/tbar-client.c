@@ -23,6 +23,7 @@ static const char *const k_codes[MFD_TBAR_STATUS_COUNT] = {
 	"missing_parameter",
 	"invalid_parameter",
 	"tbar_unconfirmed",
+	"tbar_nested",
 };
 
 static const char *const k_sentences[MFD_TBAR_STATUS_COUNT] = {
@@ -30,7 +31,7 @@ static const char *const k_sentences[MFD_TBAR_STATUS_COUNT] = {
 	"The T-bar is not where the request says it is.",
 	"No throw of that name is open.",
 	"Studio Mode is off.",
-	"The T-bar slider was not found in this OBS.",
+	"The T-bar slider was not found or is disabled in this OBS.",
 	"A transition is under way.",
 	"The transition did not start: Preview and Program are the same, or OBS did not start it.",
 	"The request's epoch is not the current one.",
@@ -38,7 +39,8 @@ static const char *const k_sentences[MFD_TBAR_STATUS_COUNT] = {
 	"Midi Fadester is shutting down.",
 	"A parameter is missing.",
 	"A parameter is not valid.",
-	"The T-bar was written, and it is not known where it ended.",
+	"The T-bar may have been written, and it is not known where it ended.",
+	"Another T-bar request is still in the middle of a call into OBS; read again.",
 };
 
 const char *mfd_tbar_status_code(enum mfd_tbar_status status)
@@ -51,6 +53,8 @@ const char *mfd_tbar_status_sentence(enum mfd_tbar_status status)
 	return ((int)status >= 0 && status < MFD_TBAR_STATUS_COUNT) ? k_sentences[status] : "";
 }
 
+/* True for MFD_TBAR_NESTED too: its work did not run, so nothing was written. That is not "safe to skip the fence":
+ * Fadester's apps know no such code and treat a move or release answered so as unclear (a fenced read next). */
 bool mfd_tbar_status_wrote_nothing(enum mfd_tbar_status status)
 {
 	return status != MFD_TBAR_OK && status != MFD_TBAR_UNCONFIRMED && (int)status >= 0 &&

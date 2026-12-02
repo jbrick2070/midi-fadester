@@ -47,6 +47,7 @@ static int g_mock_tbar_aborts = 0;
 static int g_mock_tbar_unlatches = 0;
 static int g_mock_tbar_last_pos = 0;
 static bool g_mock_tbar_latched = false;
+static bool g_mock_tbar_slider_missing = false; /* the driver refuses as the real one does with no slider recognised */
 static float g_mock_tbar_last_val = -1.0f;
 
 static void mock_tbar_unlatch(void)
@@ -66,6 +67,15 @@ static bool mock_tbar_driver(enum mfd_tbar_state state, float t_norm, bool force
 	}
 	++g_mock_tbar_calls;
 	g_mock_tbar_last_val = t_norm;
+	if (g_mock_tbar_slider_missing) {
+		if (out_next_state) {
+			*out_next_state = MFD_TBAR_IDLE;
+		}
+		if (out_err && err_size > 0U) {
+			snprintf(out_err, err_size, "%s", "T-bar slider not found");
+		}
+		return false;
+	}
 
 	struct mfd_tbar_release_input in;
 	memset(&in, 0, sizeof(in));
@@ -1091,6 +1101,53 @@ static bool start_config_test_throw(struct mfd_engine *eng)
 	char error[160] = {0};
 	return mfd_engine_set_slot_value(eng, 0, 0.5f, false, "api", error, sizeof(error)) &&
 	       eng->fader_slots[0].tbar_state == MFD_TBAR_THROWING;
+}
+
+/* agy round 8: a T-bar command refused while OBS's slider is missing or ambiguous records a T-bar error, which makes
+ * the T-bar strip unavailable to every writer; once the slider is recognised again (mfd_engine_clear_tbar_error, from
+ * OBS's thread), the strip is available again and T-bar writes resume. Not a lockout that outlives the cause. */
+static int test_tbar_error_clears_when_slider_is_back(void)
+{
+	struct mfd_engine *eng = calloc(1U, sizeof(*eng));
+	REQUIRE(eng != NULL);
+	REQUIRE(mfd_engine_init_mutex(eng));
+	eng->tbar_driver = mock_tbar_driver;
+	eng->tbar_unlatch = mock_tbar_unlatch;
+	eng->studio_mode_override_set = true;
+	eng->studio_mode_override = true;
+	mfd_engine_load_apc40_defaults(eng);
+	mfd_engine_reevaluate_slots(eng, false);
+	REQUIRE(eng->fader_slots[0].target_type == MFD_TARGET_TBAR && eng->fader_slots[0].cached_available);
+	REQUIRE(mfd_engine_is_slot_writable(eng, &eng->fader_slots[0]));
+
+	/* the slider goes missing: the command is refused and the error recorded; the strip becomes unavailable */
+	g_mock_tbar_slider_missing = true;
+	char error[256] = {0};
+	int calls = g_mock_tbar_calls;
+	(void)mfd_engine_set_slot_value(eng, 0, 0.5f, false, "api", error, sizeof(error));
+	REQUIRE(g_mock_tbar_calls == calls + 1 && eng->tbar_error[0] != '\0');
+	mfd_engine_reevaluate_slots(eng, false);
+	REQUIRE(!eng->fader_slots[0].cached_available && !mfd_engine_is_slot_writable(eng, &eng->fader_slots[0]));
+	calls = g_mock_tbar_calls;
+	REQUIRE(!mfd_engine_set_slot_value(eng, 0, 0.6f, false, "api", error, sizeof(error)));
+	REQUIRE(g_mock_tbar_calls == calls); /* locked out: nothing reaches the driver */
+
+	/* the slider is back (OBS's thread found it): the error goes, the strip is available, writes resume */
+	g_mock_tbar_slider_missing = false;
+	mfd_engine_clear_tbar_error(eng);
+	REQUIRE(eng->tbar_error[0] == '\0');
+	REQUIRE(eng->fader_slots[0].cached_available && mfd_engine_is_slot_writable(eng, &eng->fader_slots[0]));
+	calls = g_mock_tbar_calls;
+	REQUIRE(mfd_engine_set_slot_value(eng, 0, 0.5f, false, "api", error, sizeof(error)));
+	REQUIRE(g_mock_tbar_calls > calls && eng->tbar_error[0] == '\0');
+	REQUIRE(eng->fader_slots[0].tbar_state == MFD_TBAR_THROWING);
+	/* clearing again with nothing recorded changes nothing */
+	mfd_engine_clear_tbar_error(eng);
+	REQUIRE(eng->fader_slots[0].cached_available);
+	mfd_engine_on_external_tbar_reset(eng);
+	mfd_engine_destroy_mutex(eng);
+	free(eng);
+	return 0;
 }
 
 static int test_config_abort_and_movement_errors(void)
@@ -2984,6 +3041,8 @@ static int test_vj_fill_follow_and_desk(void)
 	eng->vj.shift = false;
 	REQUIRE(mfd_engine_hotkey_scene(eng, 3) == MFD_DESK_REJECTED);
 	REQUIRE(mfd_engine_hotkey_scene(eng, -1) == MFD_DESK_REJECTED);
+	/* the scene already in Program: nothing is queued, so it is not accepted */
+	REQUIRE(mfd_engine_hotkey_scene(eng, 1) == MFD_DESK_REJECTED);
 	mfd_engine_flush_pending_ui_work(eng);
 	REQUIRE(g_vj_cmd_count == 1 && g_vj_cmds[0].kind == MFD_VJ_CMD_PREVIEW &&
 		strcmp(g_vj_cmds[0].scene, "Scene C") == 0);
@@ -4369,16 +4428,45 @@ static int test_midi_expectation_persistence(void)
 	REQUIRE(eng->last_device_name[0] == '\0' && eng->layout_chosen);
 	remove(tmp);
 
-	/* settings from before these keys: a layout other than the default one counts as chosen */
-	for (int k = 0; k < 3; ++k) {
+	/* settings from before these keys (1.5.1): a layout other than the default one counts as chosen only when the
+	 * saved port would not have detected it by itself; Auto-Detect (no saved port) never counts */
+	static const struct {
+		const char *device;
+		const char *profile;
+		bool chosen;
+	} legacy_cases[] = {
+		{"", "midimix", false},             /* Auto-Detect */
+		{"Akai MIDImix", "midimix", false}, /* the layout its port detects */
+		{"nanoKONTROL2", "midimix", true},  /* another desk's layout */
+		{"Some Port", "midimix", true},     /* a port that detects no desk */
+		{"Some Port", "apc40mk2", false},   /* the default layout */
+		{"Akai MIDImix", "generic", false}, /* Generic names no desk */
+		{"nanoKONTROL2", "nanokontrol2", false},
+		{"Some Port", "no-such-layout", false}, /* a layout this version does not know */
+		{"Some Port", "MIDIMIX", true},         /* layouts compared by what they are, not by spelling */
+		{"Akai MIDImix", "MidiMix", false},
+		{"Some Port", "APC40MK2", false},
+		{"Some Port", "Generic", false},
+	};
+	for (size_t k = 0; k < sizeof(legacy_cases) / sizeof(legacy_cases[0]); ++k) {
 		obs_data_t *legacy = obs_data_create();
-		obs_data_set_string(legacy, "device_name", "");
-		obs_data_set_string(legacy, "active_profile", k == 0 ? "midimix" : k == 1 ? "apc40mk2" : "generic");
+		obs_data_set_string(legacy, "device_name", legacy_cases[k].device);
+		obs_data_set_string(legacy, "active_profile", legacy_cases[k].profile);
 		REQUIRE(obs_data_save_json(legacy, tmp));
 		obs_data_release(legacy);
+		/* the plugin's own file sets it either way, whatever it was */
+		for (int before = 0; before < 2; ++before) {
+			eng->layout_chosen = before != 0;
+			REQUIRE(mfd_engine_import_config_file(eng, tmp));
+			REQUIRE(eng->layout_chosen == legacy_cases[k].chosen);
+		}
+		/* a file the user imports only ever adds a choice */
+		eng->layout_chosen = true;
+		REQUIRE(mfd_engine_import_config_file_and_reopen(eng, tmp));
+		REQUIRE(eng->layout_chosen);
 		eng->layout_chosen = false;
-		REQUIRE(mfd_engine_import_config_file(eng, tmp));
-		REQUIRE(eng->layout_chosen == (k == 0));
+		REQUIRE(mfd_engine_import_config_file_and_reopen(eng, tmp));
+		REQUIRE(eng->layout_chosen == legacy_cases[k].chosen);
 		remove(tmp);
 	}
 
@@ -4793,6 +4881,7 @@ int main(void)
 	REQUIRE(test_presence_request() == 0);
 	REQUIRE(test_tbar_requests() == 0);
 	REQUIRE(test_midi_expectation_persistence() == 0);
+	REQUIRE(test_tbar_error_clears_when_slider_is_back() == 0);
 	REQUIRE(test_config_abort_and_movement_errors() == 0);
 	REQUIRE(test_vj_speed_events() == 0);
 	REQUIRE(test_vj_fill_follow_and_desk() == 0);

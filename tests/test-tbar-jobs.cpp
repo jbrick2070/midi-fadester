@@ -77,6 +77,21 @@ public:
 		std::lock_guard<std::mutex> lock(m_);
 		gone.swap(q_);
 	}
+	/* An event loop run from inside a job (a listener's): the next queued job runs here, nested. OBS's thread only. */
+	bool run_one_now()
+	{
+		std::function<void()> fn;
+		{
+			std::lock_guard<std::mutex> lock(m_);
+			if (q_.empty()) {
+				return false;
+			}
+			fn = std::move(q_.front());
+			q_.pop_front();
+		}
+		fn();
+		return true;
+	}
 	size_t queued()
 	{
 		std::lock_guard<std::mutex> lock(m_);
@@ -433,6 +448,232 @@ static int test_close_races()
 	return 0;
 }
 
+/* The record's list of used names started over: the job raises the epoch from OBS's thread while its caller waits (no
+ * deadlock), its answer keeps the door's epoch, and every move under the old epoch is stale from then on */
+static int test_raise_epoch_from_a_job()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	mfd_tbar_answer a;
+	desk.call(
+		move_req(1),
+		[&desk](mfd_tbar_answer &ans) {
+			desk.raise_epoch();
+			ans.status = MFD_TBAR_STALE;
+		},
+		a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_STALE && a.epoch == 1 && desk.epoch() == 2);
+	std::atomic<int> ran{0};
+	desk.call(move_req(1), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_STALE && ran.load() == 0);
+	desk.call(read_req(false), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2);
+	desk.call(move_req(2), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && ran.load() == 2);
+	desk.close();
+	return 0;
+}
+
+/* At most 5 s for the test's own callers to reach the queue: a hang fails the test instead of the run */
+static bool wait_queued(FakeUiThread &ui, size_t n)
+{
+	const auto deadline = steady_clock::now() + seconds(5);
+	while (ui.queued() < n) {
+		if (steady_clock::now() > deadline) {
+			return false;
+		}
+		std::this_thread::yield();
+	}
+	return true;
+}
+
+/* Sonnet QA of 6f9f391, MUST: two moves queued under epoch E; the first starts the list of used names over (raises the
+ * epoch): the second, already past the door, answers tbar_stale when it starts and never runs its work. A fenced read
+ * does not do this (test_fence_races): only the list starting over refuses jobs already posted. */
+static int test_raise_epoch_refuses_queued_moves()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	ui.hold(true);
+	std::atomic<int> ran{0};
+	mfd_tbar_answer first, second, release;
+	mfd_tbar_request rel = move_req(1);
+	rel.kind = MFD_TBAR_RELEASE;
+	const std::function<void()> callers[] = {
+		[&]() {
+			desk.call(
+				move_req(1),
+				[&desk](mfd_tbar_answer &ans) {
+					desk.raise_epoch();
+					ans.status = MFD_TBAR_STALE;
+				},
+				first, ms(5000), ms(5000));
+		},
+		[&]() { desk.call(move_req(1), ok_work(&ran), second, ms(5000), ms(5000)); },
+		[&]() { desk.call(rel, ok_work(&ran), release, ms(5000), ms(5000)); },
+	};
+	std::vector<std::thread> workers;
+	bool queued_in_time = true;
+	for (const auto &caller : callers) {
+		workers.emplace_back(caller);
+		if (!wait_queued(ui, workers.size())) {
+			queued_in_time = false; /* let them go and wait for them before failing */
+			break;
+		}
+	}
+	ui.hold(false);
+	for (auto &w : workers) {
+		w.join();
+	}
+	REQUIRE(queued_in_time);
+	REQUIRE(first.status == MFD_TBAR_STALE && first.epoch == 1);
+	REQUIRE(second.status == MFD_TBAR_STALE && second.epoch == 1 && ran.load() == 0);
+	REQUIRE(release.status == MFD_TBAR_STALE && release.epoch == 1 && ran.load() == 0);
+	REQUIRE(desk.epoch() == 2);
+	/* a read gives the new epoch, and a move under it runs */
+	desk.call(read_req(false), ok_work(&ran), first, kStart, kDone);
+	REQUIRE(first.status == MFD_TBAR_OK && first.epoch == 2 && ran.load() == 1);
+	desk.call(move_req(2), ok_work(&ran), first, kStart, kDone);
+	REQUIRE(first.status == MFD_TBAR_OK && ran.load() == 2);
+	desk.close();
+	return 0;
+}
+
+/*
+ * Round 3 (Codex MUST and SHOULD): a job that would start while another one is still running (an event loop spun inside
+ * the outer job's call into OBS) does not run its work and answers tbar_nested, never tbar_busy (which Fadester's apps
+ * count as answered from OBS's thread): a fenced read there is not "ok" (it could not prove that the outer request is
+ * over), and a move under a fresh name takes nothing over. The outer job goes on and completes. `inner` is the request
+ * queued behind the outer job; `inner_work_ran` says whether its work ran.
+ */
+static int nested_job_case(const mfd_tbar_request &inner_req, mfd_tbar_answer &outer, mfd_tbar_answer &inner,
+			   bool &inner_work_ran, bool &nested_loop_ran)
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	ui.hold(true);
+	inner_work_ran = false;
+	nested_loop_ran = false;
+	bool outer_done = false;
+	std::vector<std::thread> workers;
+	workers.emplace_back([&]() {
+		desk.call(
+			move_req(1),
+			[&](mfd_tbar_answer &ans) {
+				nested_loop_ran = ui.run_one_now(); /* the inner job's turn comes here */
+				outer_done = true;
+				ans.status = MFD_TBAR_OK;
+				ans.has_tick = true;
+				ans.tick = 10;
+			},
+			outer, ms(5000), ms(5000));
+	});
+	bool queued_in_time = wait_queued(ui, 1);
+	if (queued_in_time) {
+		workers.emplace_back([&]() {
+			desk.call(
+				inner_req,
+				[&](mfd_tbar_answer &ans) {
+					inner_work_ran = true;
+					ans.status = MFD_TBAR_OK;
+				},
+				inner, ms(5000), ms(5000));
+		});
+		queued_in_time = wait_queued(ui, 2);
+	}
+	ui.hold(false);
+	for (auto &w : workers) {
+		w.join();
+	}
+	REQUIRE(queued_in_time && outer_done);
+	REQUIRE(!desk.current_job_fenced_out()); /* nothing running any more */
+	desk.close();
+	return 0;
+}
+
+static int test_nested_jobs_answer_nested()
+{
+	mfd_tbar_answer outer, inner;
+	bool ran = true, looped = false;
+	/* a fenced read inside the outer move's call: tbar_nested, not ok; its door step had raised the epoch (2) */
+	REQUIRE(nested_job_case(read_req(true), outer, inner, ran, looped) == 0);
+	REQUIRE(looped && !ran && inner.status == MFD_TBAR_NESTED && inner.epoch == 2 && !inner.has_state);
+	REQUIRE(outer.status == MFD_TBAR_OK && outer.tick == 10 && outer.epoch == 1);
+	/* a plain read too */
+	REQUIRE(nested_job_case(read_req(false), outer, inner, ran, looped) == 0);
+	REQUIRE(looped && !ran && inner.status == MFD_TBAR_NESTED && outer.status == MFD_TBAR_OK);
+	/* a move under a fresh name (a takeover from above 0): tbar_nested, its work never runs, so no record opens or ends */
+	mfd_tbar_request takeover = move_req(1);
+	takeover.from = 400;
+	takeover.to = 500;
+	std::snprintf(takeover.throw_name, sizeof(takeover.throw_name), "fresh-name-B");
+	REQUIRE(nested_job_case(takeover, outer, inner, ran, looped) == 0);
+	REQUIRE(looped && !ran && inner.status == MFD_TBAR_NESTED && outer.status == MFD_TBAR_OK);
+
+	/* defence in depth: the door never raises the epoch for the list starting over with two jobs running; run alone,
+	 * a move that raises it is fenced out from then on, a read is not */
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	bool fenced_after = false, read_fenced = true;
+	mfd_tbar_answer a;
+	desk.call(
+		move_req(1),
+		[&](mfd_tbar_answer &ans) {
+			const bool before = desk.current_job_fenced_out();
+			fenced_after = !before && desk.raise_epoch() == 2 && desk.current_job_fenced_out();
+			ans.status = MFD_TBAR_STALE;
+		},
+		a, kStart, kDone);
+	REQUIRE(fenced_after && a.status == MFD_TBAR_STALE);
+	desk.call(
+		read_req(false),
+		[&](mfd_tbar_answer &ans) {
+			read_fenced = desk.raise_epoch() != 3 || desk.current_job_fenced_out();
+			ans.status = MFD_TBAR_OK;
+		},
+		a, kStart, kDone);
+	REQUIRE(!read_fenced);
+	desk.close();
+	return 0;
+}
+
+/* Sonnet QA of 6f9f391, SHOULD: a read whose work started the list over answers with the raised epoch (its answer says
+ * so with epoch_raised), so the app's next move under it is not stale; an ordinary read keeps its door's epoch */
+static int test_read_that_raised_answers_the_new_epoch()
+{
+	FakeUiThread ui;
+	mfd::TbarDesk desk;
+	desk.open(poster(ui));
+	mfd_tbar_answer a;
+	desk.call(
+		read_req(false),
+		[&desk](mfd_tbar_answer &ans) {
+			ans.epoch = desk.raise_epoch();
+			ans.epoch_raised = true;
+			ans.status = MFD_TBAR_OK;
+		},
+		a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2 && desk.epoch() == 2);
+	std::atomic<int> ran{0};
+	desk.call(move_req(a.epoch), ok_work(&ran), a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2 && ran.load() == 1);
+	/* a work that sets an epoch without saying it raised one does not change the answer's */
+	desk.call(
+		read_req(false),
+		[](mfd_tbar_answer &ans) {
+			ans.epoch = 99;
+			ans.status = MFD_TBAR_OK;
+		},
+		a, kStart, kDone);
+	REQUIRE(a.status == MFD_TBAR_OK && a.epoch == 2);
+	desk.close();
+	return 0;
+}
+
 /* Sonnet [MUST]: a job's answer carries the epoch of its own door step, not one a later fence raised while it waited */
 static int test_answer_epoch_is_the_door_epoch()
 {
@@ -549,6 +790,10 @@ int main()
 	REQUIRE(test_fence_races() == 0);
 	REQUIRE(test_close_races() == 0);
 	REQUIRE(test_answer_epoch_is_the_door_epoch() == 0);
+	REQUIRE(test_raise_epoch_from_a_job() == 0);
+	REQUIRE(test_raise_epoch_refuses_queued_moves() == 0);
+	REQUIRE(test_read_that_raised_answers_the_new_epoch() == 0);
+	REQUIRE(test_nested_jobs_answer_nested() == 0);
 	REQUIRE(test_ref_scopes() == 0);
 	std::printf("test-tbar-jobs: PASS\n");
 	return 0;

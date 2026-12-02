@@ -69,6 +69,14 @@ static void remember_name(struct mfd_tbar_record *r, const char *name)
 	r->used[r->used_count++] = name_hash(name);
 }
 
+/* Takes back a name just reserved (the last one added), when nothing was left on air under it */
+static void unreserve_name(struct mfd_tbar_record *r, const char *name)
+{
+	if (r->used_count > 0 && r->used[r->used_count - 1] == name_hash(name)) {
+		--r->used_count;
+	}
+}
+
 void mfd_tbar_record_end(struct mfd_tbar_record *r, const struct mfd_tbar_host *h)
 {
 	if (!r || !r->open) {
@@ -77,6 +85,7 @@ void mfd_tbar_record_end(struct mfd_tbar_record *r, const struct mfd_tbar_host *
 	r->open = false;
 	r->name[0] = '\0';
 	r->source = NULL;
+	r->slider_gen = 0;
 	if (h && h->unwatch) {
 		h->unwatch(h->ctx);
 	}
@@ -164,12 +173,19 @@ bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w)
 	return w && !w->uncertain && w->starts == 0;
 }
 
+/* The generation of the slider this job works on (0 when the host has no such hook) */
+static uint64_t current_slider(const struct mfd_tbar_host *h)
+{
+	return h->slider_generation ? h->slider_generation(h->ctx) : 0;
+}
+
 /* False when its transition could not be watched: then the record is not opened. */
 static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name, const void *source)
 {
 	mfd_tbar_record_end(r, h);
 	snprintf(r->name, sizeof(r->name), "%s", name);
 	r->source = source;
+	r->slider_gen = current_slider(h);
 	r->open = true;
 	remember_name(r, name);
 	h->watch(h->ctx, source);
@@ -182,7 +198,8 @@ static bool record_open(struct mfd_tbar_record *r, const struct mfd_tbar_host *h
 
 static bool record_names(const struct mfd_tbar_record *r, const struct mfd_tbar_host *h, const char *name)
 {
-	return r->open && !h->watch_started(h->ctx) && !h->watch_stopped(h->ctx) && strcmp(r->name, name) == 0;
+	return r->open && !h->watch_started(h->ctx) && !h->watch_stopped(h->ctx) && strcmp(r->name, name) == 0 &&
+	       r->slider_gen == current_slider(h);
 }
 
 /* The checks of 3.3's last row, made at every request: the record ends when the slider is at 0, output 0 holds
@@ -195,7 +212,7 @@ static void record_check(struct mfd_tbar_record *r, const struct mfd_tbar_host *
 		return;
 	}
 	if (h->watch_started(h->ctx) || h->watch_stopped(h->ctx) || value == 0 || !o->present ||
-	    o->source != r->source || !o->active) {
+	    o->source != r->source || !o->active || r->slider_gen != current_slider(h)) {
 		mfd_tbar_record_end(r, h);
 	}
 }
@@ -243,6 +260,19 @@ static bool recheck(const struct mfd_tbar_host *h, const struct mfd_tbar_record 
 	if (r->foreign_seen || !h->slider_still_ok(h->ctx) || h->closed(h->ctx) || !h->studio_mode(h->ctx)) {
 		return false;
 	}
+	/* someone blocked the slider's signals during the call: OBS would not hear a further write, and its release would
+	 * unblock them (the same reason a slider blocked at the start is refused) */
+	if (h->slider_signals_blocked(h->ctx)) {
+		return false;
+	}
+	/* the list of used names started over during the call: this job's epoch is no longer one that may act */
+	if (h->job_fenced_out && h->job_fenced_out(h->ctx)) {
+		return false;
+	}
+	/* the slider was replaced during the call (also before a first move's record opens) */
+	if (current_slider(h) != r->job_slider_gen) {
+		return false;
+	}
 	if (h->slider_value(h->ctx) != expected) {
 		return false;
 	}
@@ -285,6 +315,73 @@ static void unconfirmed(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, co
 static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		       struct mfd_tbar_answer *a, const void *source_before);
 
+/*
+ * Just before the first write (or a release with nothing to write): the job's lookup, a record's end and the first
+ * write's watch release sources and can run other code, which could have reparented or changed the slider, turned
+ * Studio Mode off, or changed output 0, after the job looked. All of it is read again here: the requests open, Studio
+ * Mode on, the job's slider still OBS's T-bar (identity, class, shape, place) and enabled, this job's epoch not fenced
+ * out, the slider still at `from`, and output 0's transition as the step needs it (a move from 0: the same transition,
+ * not running; else the record's transition running, named by the request). MFD_TBAR_OK, or the refusal: nothing was
+ * written.
+ */
+static enum mfd_tbar_status pre_write(const struct mfd_tbar_host *h, const struct mfd_tbar_record *r,
+				      const struct mfd_tbar_request *req, const void *source_before, int *actual)
+{
+	if (h->closed(h->ctx)) {
+		return MFD_TBAR_SHUTTING_DOWN;
+	}
+	if (!h->studio_mode(h->ctx)) {
+		return MFD_TBAR_NO_STUDIO_MODE;
+	}
+	if (!h->slider_still_ok(h->ctx) || current_slider(h) != r->job_slider_gen) {
+		return MFD_TBAR_NO_SLIDER;
+	}
+	if (h->job_fenced_out && h->job_fenced_out(h->ctx)) {
+		return MFD_TBAR_STALE;
+	}
+	const int value = h->slider_value(h->ctx);
+	if (value != req->from || r->foreign_seen) {
+		*actual = value; /* moved, or moved and back: someone else's hand */
+		return MFD_TBAR_MOVED;
+	}
+	/* the step's own read-only checks, again: the MIDI path's throw, signals someone blocked, a parked command */
+	if (h->midi_throw_active(h->ctx) || h->slider_signals_blocked(h->ctx)) {
+		return MFD_TBAR_BUSY;
+	}
+	if (req->kind == MFD_TBAR_MOVE && req->from == 0 && h->midi_parked(h->ctx)) {
+		return MFD_TBAR_BUSY;
+	}
+	struct mfd_tbar_out0 o;
+	memset(&o, 0, sizeof(o));
+	h->output0(h->ctx, &o);
+	if (!o.present || !o.is_transition) {
+		return MFD_TBAR_BUSY;
+	}
+	if (req->kind == MFD_TBAR_MOVE && req->from == 0) {
+		return (o.active || o.source != source_before) ? MFD_TBAR_BUSY : MFD_TBAR_OK;
+	}
+	return (record_names(r, h, req->throw_name) && o.source == r->source && o.active) ? MFD_TBAR_OK
+											  : MFD_TBAR_NO_THROW;
+}
+
+/* A refusal from pre_write: nothing written; a record the step relied on ends (fail closed). */
+static void refuse_before_write(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, const struct mfd_tbar_host *h,
+				enum mfd_tbar_status status, int actual)
+{
+	mfd_tbar_record_end(r, h);
+	a->status = status;
+	if (status == MFD_TBAR_MOVED) {
+		a->has_actual = true;
+		a->actual = actual;
+	}
+	/* tbar_stale and shutting_down carry no state (docs/SCRIPTING.md), also when they come in the middle of a job */
+	if (status == MFD_TBAR_STALE || status == MFD_TBAR_SHUTTING_DOWN) {
+		a->has_state = false;
+		return;
+	}
+	refresh_state(a, r, h);
+}
+
 static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		      struct mfd_tbar_answer *a, const struct mfd_tbar_out0 *o)
 {
@@ -318,6 +415,10 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 		} else if (o->active && !mfd_tbar_record_name_used(r, req->throw_name)) {
 			/* a throw someone else opened, under a new name; a throw that ended (a hand, the MIDI path, another
 			 * transition) is not taken back under its old name */
+			/* Codex round 15: once the takeover's record has opened, its name is spent, also when the record cannot be
+			 * watched or the last checks refuse it: OBS can end the transition from its video or audio thread while
+			 * the step checks, and a move sent later under the same name must not take over a throw the operator
+			 * starts after that at the same tick */
 			if (!record_open(r, h, req->throw_name, o->source)) {
 				a->status = MFD_TBAR_NO_THROW; /* nothing written */
 				return;
@@ -358,6 +459,18 @@ static void work_move(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, 
 static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		       struct mfd_tbar_answer *a, const void *source_before)
 {
+	int actual = 0;
+	const enum mfd_tbar_status ready = pre_write(h, r, req, source_before, &actual);
+	if (ready != MFD_TBAR_OK) {
+		refuse_before_write(a, r, h, ready, actual); /* a takeover's name stays spent (Codex round 15) */
+		return;
+	}
+	if (req->from == 0) {
+		/* Codex round 12: the name is used from the moment the write can start a transition, not only once the record
+		 * opens: an answer that is not clean (tbar_unconfirmed) keeps it used, so a move sent earlier under it cannot
+		 * take over a throw the operator started in its place. Taken back only when OBS cleanly did not start. */
+		remember_name(r, req->throw_name);
+	}
 	/* 10. the write: a plain setValue, signals not blocked, as a hand would move it (A1.2) */
 	own_write(h, r, req->to, false);
 	if (!recheck(h, r, req->to, req->from > 0 ? req->throw_name : NULL)) {
@@ -402,6 +515,9 @@ static void move_write(const struct mfd_tbar_host *h, struct mfd_tbar_record *r,
 				return;
 			}
 			a->status = MFD_TBAR_NO_START;
+			unreserve_name(
+				r,
+				req->throw_name); /* OBS started nothing and the slider is back: the app may send it again */
 			refresh_state(a, r, h);
 			return;
 		}
@@ -480,6 +596,12 @@ static void work_release(const struct mfd_tbar_host *h, struct mfd_tbar_record *
 		a->status = MFD_TBAR_NO_THROW;
 		return;
 	}
+	int actual = 0;
+	const enum mfd_tbar_status ready = pre_write(h, r, req, NULL, &actual);
+	if (ready != MFD_TBAR_OK) {
+		refuse_before_write(a, r, h, ready, actual);
+		return;
+	}
 	/* 8. into the named zone first; then the re-check includes the zone */
 	if (!mfd_tbar_in_end_zone(value, req->end)) {
 		const int target = req->end == MFD_TBAR_END_TAKE ? MFD_TBAR_MAX_TICK : 1;
@@ -514,12 +636,52 @@ static void work_release(const struct mfd_tbar_host *h, struct mfd_tbar_record *
 	refresh_state(a, r, h);
 }
 
+static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
+		     struct mfd_tbar_answer *a);
+
 void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
 		   struct mfd_tbar_answer *a)
 {
 	if (!h || !r || !req || !a) {
 		return;
 	}
+	/* A job whose turn comes inside another one's call into OBS (a listener's event loop) does not run, as at the
+	 * door (obs/mfd-tbar-jobs.hpp): tbar_nested, and nothing of the record, the outer job's flags or the list of used
+	 * names changes. */
+	if (r->work_depth > 0) {
+		const uint64_t epoch = a->epoch;
+		memset(a, 0, sizeof(*a));
+		a->epoch = epoch;
+		a->status = MFD_TBAR_NESTED;
+		return;
+	}
+	++r->work_depth;
+	work_one(h, r, req, a);
+	--r->work_depth;
+}
+
+/* A refusal at the start of a job that ends the open record first: ending it releases its transition, and the code
+ * that runs then can change output 0, so the answer is read from output 0 again when a record was open. */
+static void end_and_refuse(struct mfd_tbar_answer *a, struct mfd_tbar_record *r, const struct mfd_tbar_host *h,
+			   struct mfd_tbar_out0 *o, enum mfd_tbar_status status)
+{
+	const bool was_open = r->open;
+	mfd_tbar_record_end(r, h);
+	if (was_open) {
+		if (h->closed(h->ctx)) {
+			a->status = MFD_TBAR_SHUTTING_DOWN; /* OBS began to close meanwhile: no state */
+			return;
+		}
+		memset(o, 0, sizeof(*o));
+		h->output0(h->ctx, o);
+	}
+	a->status = status;
+	fill_state(a, r, o);
+}
+
+static void work_one(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, const struct mfd_tbar_request *req,
+		     struct mfd_tbar_answer *a)
+{
 	const uint64_t epoch = a->epoch;
 	memset(a, 0, sizeof(*a));
 	a->epoch = epoch;
@@ -531,32 +693,91 @@ void mfd_tbar_work(const struct mfd_tbar_host *h, struct mfd_tbar_record *r, con
 		return;
 	}
 
+	/* The list of used names is full and no throw is open: it starts over, and the epoch is raised in the same step
+	 * (MFD_TBAR_USED_MAX). A move or release came through the door with the old epoch, so it is refused as stale,
+	 * before any name is compared with the empty list. A read answers with the raised epoch: nothing sent under the
+	 * old one can act any more, so the app can go on from this read. Never inside another job (work_depth): the outer
+	 * job is still in one of its calls into OBS, and names it compared would be forgotten under it; the list stays
+	 * full (every name refused) until a job runs alone. */
+	const uint64_t raised =
+		(r->used_full && !r->open && h->names_forgotten && r->work_depth == 1) ? h->names_forgotten(h->ctx) : 0;
+	if (raised != 0) { /* 0: the host did not raise it (another job is running there): the list stays full */
+		free(r->used);
+		r->used = NULL;
+		r->used_count = r->used_cap = 0;
+		r->used_full = false;
+		if (req->kind != MFD_TBAR_READ) {
+			a->status = MFD_TBAR_STALE;
+			return;
+		}
+		a->epoch = raised;
+		a->epoch_raised = true;
+	}
+
 	struct mfd_tbar_out0 o;
 	memset(&o, 0, sizeof(o));
 	h->output0(h->ctx, &o);
 
 	/* 1. */
 	if (!h->studio_mode(h->ctx)) {
-		mfd_tbar_record_end(r, h);
-		a->status = MFD_TBAR_NO_STUDIO_MODE;
-		fill_state(a, r, &o);
+		end_and_refuse(a, r, h, &o, MFD_TBAR_NO_STUDIO_MODE);
 		return;
 	}
 	/* 2. output 0 missing or not a transition (OBS changing collection, or closing) */
 	if (!o.present || !o.is_transition) {
-		mfd_tbar_record_end(r, h);
-		a->status = MFD_TBAR_BUSY;
-		fill_state(a, r, &o);
+		end_and_refuse(a, r, h, &o, MFD_TBAR_BUSY);
 		return;
 	}
-	/* 3. */
+	/* 3. The lookup can end an open record itself (another slider), and record_check below can: either releases the
+	 * record's transition, which can run other code. Whether a record was open is taken before both. */
+	const bool was_open = r->open;
 	if (!h->slider_find(h->ctx)) {
+		/* when the lookup (or this end) ended a record, the same checks as below come first: closing, Studio Mode;
+		 * otherwise no slider, answered from output 0 as it is after that */
 		mfd_tbar_record_end(r, h);
 		a->status = MFD_TBAR_NO_SLIDER;
+		if (was_open) {
+			if (h->closed(h->ctx)) {
+				a->status = MFD_TBAR_SHUTTING_DOWN; /* no state */
+				return;
+			}
+			memset(&o, 0, sizeof(o));
+			h->output0(h->ctx, &o);
+			if (!h->studio_mode(h->ctx)) {
+				a->status = MFD_TBAR_NO_STUDIO_MODE;
+			}
+		}
 		fill_state(a, r, &o);
 		return;
 	}
+	r->job_slider_gen = current_slider(h); /* the slider this job works on, for every re-check */
 	record_check(r, h, &o, h->slider_value(h->ctx));
+	if (was_open && !r->open) {
+		/* Ending the record released its transition, and the code that ran then may have closed the requests,
+		 * turned Studio Mode off, changed output 0 or the slider: read again before anything is answered or decided
+		 * (a read must not answer from the old state; a takeover must not use up its name and then be refused). */
+		if (h->closed(h->ctx)) {
+			a->status = MFD_TBAR_SHUTTING_DOWN;
+			return;
+		}
+		memset(&o, 0, sizeof(o));
+		h->output0(h->ctx, &o);
+		if (!h->studio_mode(h->ctx)) {
+			a->status = MFD_TBAR_NO_STUDIO_MODE;
+			fill_state(a, r, &o);
+			return;
+		}
+		if (!o.present || !o.is_transition) {
+			a->status = MFD_TBAR_BUSY;
+			fill_state(a, r, &o);
+			return;
+		}
+		if (!h->slider_still_ok(h->ctx) || current_slider(h) != r->job_slider_gen) {
+			a->status = MFD_TBAR_NO_SLIDER;
+			fill_state(a, r, &o);
+			return;
+		}
+	}
 	fill_state(a, r, &o);
 
 	switch (req->kind) {

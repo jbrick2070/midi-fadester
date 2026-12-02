@@ -356,10 +356,11 @@ typedef bool (*mfd_tbar_apply_fn)(enum mfd_tbar_state state, float t_norm, bool 
 				  bool *out_aborted_throw, char *out_err, size_t err_size);
 typedef void (*mfd_tbar_unlatch_fn)(void);
 /*
- * The T-bar driver's parked command (C-07). With run == false it only answers whether a command is parked and waits
- * for a retry: called from the video tick, so it must read an atomic and nothing else. With run == true it tries the
- * parked command again: called on the UI thread from mfd_engine_flush_pending_ui_work, no engine lock held. The engine
- * drives the retry from its tick; the driver has no timer.
+ * The T-bar driver's parked command (C-07), and its look for a missing slider. With run == false it only answers
+ * whether a command is parked (or a look is due) and waits for a retry: called from the video tick, so it reads
+ * atomics and the clock and nothing else. With run == true (OBS's thread, from mfd_engine_flush_pending_ui_work, no
+ * engine lock held) it tries the parked command again and posts the look for the slider when one is due. The engine
+ * drives both from its tick; the driver has no timer.
  */
 typedef bool (*mfd_tbar_deferred_fn)(bool run);
 typedef void (*mfd_filter_host_cb)(const char *source_name, bool is_scene, void *param);
@@ -979,6 +980,10 @@ void mfd_engine_set_tbar_deferred_fn(mfd_tbar_deferred_fn deferred_fn);
 #define MFD_TBAR_DEFERRED_RETRY_SEC 0.025f
 void mfd_engine_unlatch_tbar(struct mfd_engine *eng);
 void mfd_engine_on_external_tbar_reset(struct mfd_engine *eng);
+/* OBS's T-bar slider is recognised again (OBS's thread, after a lookup that found it): a T-bar error recorded while it
+ * was missing or ambiguous no longer holds. Clears it and evaluates the slots again, so a T-bar strip that the error
+ * made unavailable is writable again (MIDI, the dock and set_fader_value alike). Nothing happens when there is none. */
+void mfd_engine_clear_tbar_error(struct mfd_engine *eng);
 void mfd_engine_poll_midi_health_on_ui_thread(struct mfd_engine *eng);
 
 enum mfd_controller_profile mfd_engine_get_active_profile(const struct mfd_engine *eng);

@@ -6,6 +6,7 @@
 
 #include "obs/mfd-tbar-jobs.hpp"
 
+#include <algorithm>
 #include <cstring>
 #include <utility>
 
@@ -44,6 +45,27 @@ uint64_t TbarDesk::epoch()
 	return epoch_;
 }
 
+uint64_t TbarDesk::raise_epoch()
+{
+	std::lock_guard<std::mutex> lock(mutex_);
+	if (running_.size() > 1) {
+		return 0; /* a job inside another one's call: the outer one's epoch stays */
+	}
+	++epoch_;
+	forget_floor_ = epoch_;
+	return epoch_;
+}
+
+bool TbarDesk::current_job_fenced_out()
+{
+	std::lock_guard<std::mutex> lock(mutex_);
+	if (running_.empty()) {
+		return false;
+	}
+	const std::shared_ptr<Job> &job = running_.back();
+	return job->fenced_by_epoch && job->door_epoch < forget_floor_;
+}
+
 void TbarDesk::run(const std::shared_ptr<Job> &job)
 {
 	{
@@ -55,12 +77,49 @@ void TbarDesk::run(const std::shared_ptr<Job> &job)
 			cond_.notify_all();
 			return;
 		}
+		if (!running_.empty()) {
+			/* Another job is still in one of its calls into OBS, whose event loop runs this one (a listener's nested
+			 * loop). Its work does not run (no record change, no list-reset raise): a fenced read answered here could
+			 * not prove that the outer request is over, and a move or release could act under the outer one. A fenced
+			 * read's door step has still raised epoch_. tbar_nested is a code Fadester's apps do not count as answered
+			 * from OBS's thread (tbar_busy would prove their fence). */
+			job->answer.status = MFD_TBAR_NESTED;
+			job->state = State::Done;
+			jobs_dropped_.fetch_add(1);
+			cond_.notify_all();
+			return;
+		}
+		if (job->fenced_by_epoch && job->door_epoch < forget_floor_) {
+			/* posted before the list of used names started over: its throw name may no longer be in the list */
+			job->answer.status = MFD_TBAR_STALE;
+			job->state = State::Done;
+			jobs_dropped_.fetch_add(1);
+			cond_.notify_all();
+			return;
+		}
 		job->state = State::Started;
+		running_.push_back(job);
 		cond_.notify_all();
 	}
+	/* taken off the running list however the work ends, by identity */
+	struct RunningGuard {
+		TbarDesk *desk;
+		const Job *job;
+		~RunningGuard()
+		{
+			std::lock_guard<std::mutex> lock(desk->mutex_);
+			auto &list = desk->running_;
+			list.erase(std::remove_if(list.begin(), list.end(),
+						  [this](const std::shared_ptr<Job> &j) { return j.get() == job; }),
+				   list.end());
+		}
+	};
 	mfd_tbar_answer answer;
 	std::memset(&answer, 0, sizeof(answer));
-	job->work(answer);
+	{
+		RunningGuard guard{this, job.get()};
+		job->work(answer);
+	}
 	jobs_run_.fetch_add(1);
 	std::lock_guard<std::mutex> lock(mutex_);
 	job->answer = answer;
@@ -89,6 +148,8 @@ void TbarDesk::call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &ans
 	}
 	auto job = std::make_shared<Job>();
 	job->work = std::move(work);
+	job->fenced_by_epoch = req.kind != MFD_TBAR_READ;
+	job->door_epoch = door_epoch;
 	bool posted = false;
 	if (post_) {
 		posted = post_([this, job]() { run(job); });
@@ -112,7 +173,9 @@ void TbarDesk::call(const mfd_tbar_request &req, Work work, mfd_tbar_answer &ans
 	cond_.wait_until(lock, done_deadline, [&]() { return job->state == State::Done || closed_; });
 	if (job->state == State::Done) {
 		answer = job->answer;
-		answer.epoch = door_epoch;
+		if (!answer.epoch_raised) {
+			answer.epoch = door_epoch; /* a read that raised the epoch itself keeps the raised one */
+		}
 		return;
 	}
 	/* started and not done: still running, or closed meanwhile. It may have written. */

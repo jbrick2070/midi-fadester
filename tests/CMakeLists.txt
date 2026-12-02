@@ -102,6 +102,11 @@ midi_fadester_add_test(test-call-gate test-call-gate.c "${CMAKE_SOURCE_DIR}/src/
 # stand-in, the door and its jobs, and the slider rule against Qt widgets of the test's own
 midi_fadester_add_test(test-tbar-client test-tbar-client.c "${_core}/tbar-client.c")
 midi_fadester_add_test(test-tbar-work test-tbar-work.c "${_core}/tbar-work.c" "${_core}/tbar-client.c")
+# the same work with a list of used names of 128 (a full list reached through remember_name, then a reset)
+midi_fadester_add_test(test-tbar-work-small-list test-tbar-work.c "${_core}/tbar-work.c" "${_core}/tbar-client.c")
+target_compile_definitions(test-tbar-work-small-list PRIVATE MFD_TBAR_USED_MAX=128u MFD_TEST_SMALL_LIST)
+# the MIDI T-bar path's decisions on OBS's thread (obs/mfd-tbar.cpp): stale, no slider, disabled, the slider after the set
+midi_fadester_add_test(test-tbar-midi test-tbar-midi.c "${_core}/tbar-midi.c")
 midi_fadester_add_test(
   test-tbar-jobs
   test-tbar-jobs.cpp
@@ -296,6 +301,38 @@ foreach(
     "stopped|mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host())|OBS's transition stopped"
     "exit|g_tbar_desk.close()|collection change and exit"
     "ops|mfd_vendor_set_tbar_ops(&g_tbar_ops)|module load"
+    "disabled|midi_throw_left_to_operator_on_ui_thread(epoch)|the MIDI path's decision"
+    "hand-off|if (decision.hand_off) {|the MIDI path's decision"
+    "drivable-before|before.slider_drivable = before.slider_present && mfd_tbar_slider_drivable|the MIDI path's decision"
+    "set-release|if (do_set && !slider_still_ours()) {|the MIDI path's decision"
+    "same-slider|written.data() == g_tbar_slider.data()|the slider after the set"
+    "studio-after|after.studio_mode = obs_frontend_preview_program_mode_active()|the slider after the set"
+    "reset-guard|mfd_tbar_midi_engine_reset_applies(|a disabled slider on the MIDI path"
+    "midi-scan|mfd_tbar_slider_refresh(g_tbar_slider.data(), tbar_main_window(), true)|the MIDI path's decision"
+    "look-again|request_slider_reresolve(epoch)|the look again"
+    "refusal-hand-off|mfd_tbar_midi_refusal_hands_off(|the look again"
+    "survives|mfd_tbar_slider_survives(slider|the record's slider"
+    "found-again|mfd_engine_clear_tbar_error(mfd_engine_get())|the slider found again"
+    "relook|request_slider_reresolve(g_tbar_throw_epoch.load(std::memory_order_acquire))|the look while missing"
+    "refused-hand-off|post_refusal_hand_off(epoch)|the look again"
+    "refused-left|mfd_tbar_midi_refused_throw_left(|the refused throw"
+    "connect-seq|if (seq != g_record_connect_seq) {|the record's slider"
+    "connect-revalidate|!mfd_tbar_slider_passes(slider, tbar_main_window())|the record's slider"
+    "unwatch-local|obs_source_t *src = g_watch_source|the record's watch"
+    "out0-release-first|obs_source_release(out0_now)|the slider after the set"
+    "ui-throw-epoch|g_tbar_ui_throw_epoch = epoch|the MIDI path's decision"
+    "inner-revalidate|!mfd_tbar_slider_passes(inner, tbar_main_window())|the record's slider"
+    "relook-claim|!g_reresolve_state.compare_exchange_strong(seen, mfd_tbar_midi_reresolve_pack(now, true),|the look while missing"
+    "record-slider|mfd_tbar_record_end(&g_tbar_record, tbar_host())|the record's slider"
+    "output0-after|after.output0 = out0_now != nullptr|the slider after the set"
+    "released|mfd_tbar_midi_mark_released(&st, epoch)|the MIDI path's decision"
+    "leave-state|mfd_tbar_midi_leave_to_operator(&st, epoch)|a disabled slider on the MIDI path"
+    "host-generation|host_slider_generation,|the T-bar host"
+    "host-names|host_names_forgotten,|the T-bar host"
+    "host-fenced|host_job_fenced_out,|the T-bar host"
+    "find-drivable|mfd_tbar_slider_drivable(g_job_slider.data())|the slider rule in a job"
+    "find-shape|mfd_tbar_slider_shape_passes(g_job_slider.data(), main_win)|the slider rule in a job"
+    "still-drivable|mfd_tbar_slider_drivable(slider)|the slider rule in a job"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)

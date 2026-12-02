@@ -57,6 +57,10 @@ enum mfd_tbar_status {
 	MFD_TBAR_MISSING_PARAMETER, /* missing_parameter */
 	MFD_TBAR_INVALID_PARAMETER, /* invalid_parameter */
 	MFD_TBAR_UNCONFIRMED,       /* tbar_unconfirmed: a write was started and did not end cleanly */
+	/* tbar_nested: the job's turn came while another job was still in a call into OBS (an event loop spun there); its
+	 * work did not run. Never "answered from OBS's thread": a read answered so proves no fence. Nothing was written, but
+	 * clients may count a move or release answered so as unclear (it is no code they know as "nothing written"). */
+	MFD_TBAR_NESTED,
 	MFD_TBAR_STATUS_COUNT
 };
 

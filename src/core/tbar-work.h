@@ -68,6 +68,20 @@ struct mfd_tbar_host {
 	void (*first_watch_end)(void *ctx);
 	bool (*first_watch_one_start)(void *ctx, const void *source);
 	bool (*first_watch_no_start)(void *ctx); /* mfd_tbar_first_watch_no_start */
+	/* The list of used names starts over (see MFD_TBAR_USED_MAX): raises the door's epoch, so every move and release
+	 * sent before is refused as stale, also one already queued behind this job (the door checks it again when such a
+	 * job starts). Returns the epoch it raised to, or 0 when it did not raise it (another job is under way): then the
+	 * list stays full. Never called from a job running inside another one. NULL: the list never starts over (every
+	 * name stays used once it is full). */
+	uint64_t (*names_forgotten)(void *ctx);
+	/* The list of used names started over after this job came through the door (a move or release only): it may not
+	 * act any more. Checked at every re-check. NULL: never. */
+	bool (*job_fenced_out)(void *ctx);
+	/* The generation of the slider this job found (slider_find): a number that changes whenever the recognised slider
+	 * is another object (also one made at the same address after the old one was destroyed); 0 for none. A throw is
+	 * bound to the slider it opened on: when OBS's T-bar is replaced (even at the same tick, with the same transition
+	 * running), the record ends. NULL: not checked. */
+	uint64_t (*slider_generation)(void *ctx);
 };
 
 /*
@@ -94,32 +108,44 @@ bool mfd_tbar_first_watch_one_start(const struct mfd_tbar_first_watch *w, const 
 /* Nothing started at all, and every transition was watched: OBS really did not start (the write can be undone). */
 bool mfd_tbar_first_watch_no_start(const struct mfd_tbar_first_watch *w);
 
-/* The most names of earlier throws kept for one OBS run. Beyond it (or when memory runs out) every name counts as
- * used: no new throw opens, rather than an old name becoming free again. */
+/* The most names of earlier throws kept at once. When the list is full (or memory runs out) every name counts as used:
+ * no new throw opens, rather than an old name becoming free again. At the next request with no throw open, run when
+ * no other job is under way (never inside another job's call into OBS), the list starts over, and in the same step the
+ * door's epoch is raised (names_forgotten): every move and release an app sent before is refused as stale (that
+ * request included, any already queued behind it, and one still running fails its next re-check), so the app reads
+ * again and goes by what the read shows. A read that starts the list over answers with the raised epoch. A name stays refused
+ * for as long as the epoch it was used in can still act. */
+#ifndef MFD_TBAR_USED_MAX /* the tests build core/tbar-work.c with a small one */
 #define MFD_TBAR_USED_MAX (1u << 20)
+#endif
 
 /* The one throw Midi Fadester keeps: open or not, its name, and output 0's transition when it opened (3.3). */
 struct mfd_tbar_record {
 	bool open;
 	char name[MFD_TBAR_THROW_BUF];
 	const void *source;
+	uint64_t slider_gen;     /* the slider it opened on (mfd_tbar_host.slider_generation) */
+	uint64_t job_slider_gen; /* the slider the job under way found at its start */
 	/* The job's own write: the first valueChanged with the value it set is its own; any other is foreign. */
 	bool own_write;
 	int own_expected;
 	bool own_seen;
 	bool foreign_seen; /* a slider change that was not the job's own, since the job began */
-	/* every name that has been open in this OBS run (64-bit hashes: a collision only refuses) */
+	/* every name that has been open in this OBS run, since the list last started over (64-bit hashes: a collision
+	 * only refuses) */
 	uint64_t *used;
 	size_t used_count;
 	size_t used_cap;
 	bool used_full;
+	int work_depth; /* 1 while a job's work runs; a job arriving then (inside its call) answers tbar_nested */
 };
 
-/* The answer from OBS's thread; the door adds the epoch. */
+/* The answer from OBS's thread; the door adds the epoch, unless the work raised it (epoch_raised). */
 struct mfd_tbar_answer {
 	enum mfd_tbar_status status;
 	uint64_t epoch;
-	bool has_state; /* throw, active and cursor below were read on OBS's thread */
+	bool epoch_raised; /* a read that started the list of used names over: `epoch` is the raised one, kept */
+	bool has_state;    /* throw, active and cursor below were read on OBS's thread */
 	char throw_name[MFD_TBAR_THROW_BUF];
 	bool active;
 	float cursor;

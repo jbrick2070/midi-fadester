@@ -5660,6 +5660,20 @@ void mfd_engine_apply_slot_output(struct mfd_engine *eng, struct mfd_fader_slot 
 	mfd_engine_apply_slot_output_ex(eng, slot, norm_val, false);
 }
 
+void mfd_engine_clear_tbar_error(struct mfd_engine *eng)
+{
+	if (!eng) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	const bool had = eng->tbar_error[0] != '\0';
+	eng->tbar_error[0] = '\0';
+	mfd_engine_unlock(eng);
+	if (had) {
+		mfd_engine_reevaluate_slots(eng, true);
+	}
+}
+
 void mfd_engine_on_external_tbar_reset(struct mfd_engine *eng)
 {
 	if (!eng) {
@@ -6147,25 +6161,25 @@ static const char *vj_preview_locked(const struct mfd_engine *eng)
 	return eng->vj_preview_asked[0] != '\0' ? eng->vj_preview_asked : eng->cached_preview_scene;
 }
 
-/* Preview to Program with the current transition. Studio Mode only. */
-static void vj_take_locked(struct mfd_engine *eng)
+/* Preview to Program with the current transition. Studio Mode only. Returns whether a command was queued. */
+static bool vj_take_locked(struct mfd_engine *eng)
 {
 	const char *preview = vj_preview_locked(eng);
 	if (!mfd_engine_is_studio_mode_active(eng) || preview[0] == '\0') {
-		return;
+		return false;
 	}
 	if (strcmp(preview, eng->cached_program_scene) == 0) {
 		obs_log(LOG_INFO,
 			"Fadester Desk: \"%s\" is in Preview and on air already, so there is nothing to fade to",
 			preview);
-		return;
+		return false;
 	}
 	if (vj_tbar_busy_locked(eng)) {
 		obs_log(LOG_INFO, "Fadester Desk: a crossfader throw is under way, so the scene buttons wait for it");
-	} else {
-		/* names the scene meant, checked again on the UI thread before it goes on air */
-		vj_queue_cmd_locked(eng, MFD_VJ_CMD_TAKE, preview, NULL, 0);
+		return false;
 	}
+	/* names the scene meant, checked again on the UI thread before it goes on air */
+	return vj_queue_cmd_locked(eng, MFD_VJ_CMD_TAKE, preview, NULL, 0);
 }
 
 /* A top-row scene fade (pad 0..7) or, pad -1, a cut: Preview to Program at that length. Studio Mode only. */
@@ -6184,29 +6198,34 @@ static void vj_scene_fade_locked(struct mfd_engine *eng, int pad)
 }
 
 /* Scene Launch j: into Preview; pressed again while in Preview, taken. With Shift, or outside Studio Mode, straight
- * to Program. Both use the current transition: Midi Fadester never changes the user's transition. */
-static void vj_scene_locked(struct mfd_engine *eng, int j, bool direct)
+ * to Program. Both use the current transition: Midi Fadester never changes the user's transition. Returns whether a
+ * command was queued (false: the scene is on air already, a crossfader throw, no such scene, or a dropped command). */
+static bool vj_scene_locked(struct mfd_engine *eng, int j, bool direct)
 {
 	if (j < 0 || j >= eng->cached_scene_count || j >= (int)MFD_VJ_SCENES) {
-		return;
+		return false;
 	}
 	const char *name = eng->cached_scenes[j];
 	if (strcmp(name, eng->cached_program_scene) == 0) {
 		/* already on air: putting it in Preview too would leave nothing to fade to */
 		obs_log(LOG_INFO, "Fadester Desk: \"%s\" is on air already, so its scene button does nothing", name);
-		return;
+		return false;
 	}
 	if (vj_tbar_busy_locked(eng)) {
 		obs_log(LOG_INFO, "Fadester Desk: a crossfader throw is under way, so the scene buttons wait for it");
-	} else if (direct || !mfd_engine_is_studio_mode_active(eng)) {
-		vj_queue_cmd_locked(eng, MFD_VJ_CMD_PROGRAM, name, NULL, 0);
-	} else if (strcmp(name, vj_preview_locked(eng)) == 0 && strcmp(name, eng->cached_program_scene) != 0) {
-		vj_take_locked(eng);
-	} else {
-		if (vj_queue_cmd_locked(eng, MFD_VJ_CMD_PREVIEW, name, NULL, 0)) {
-			snprintf(eng->vj_preview_asked, sizeof(eng->vj_preview_asked), "%s", name);
-		}
+		return false;
 	}
+	if (direct || !mfd_engine_is_studio_mode_active(eng)) {
+		return vj_queue_cmd_locked(eng, MFD_VJ_CMD_PROGRAM, name, NULL, 0);
+	}
+	if (strcmp(name, vj_preview_locked(eng)) == 0 && strcmp(name, eng->cached_program_scene) != 0) {
+		return vj_take_locked(eng);
+	}
+	if (vj_queue_cmd_locked(eng, MFD_VJ_CMD_PREVIEW, name, NULL, 0)) {
+		snprintf(eng->vj_preview_asked, sizeof(eng->vj_preview_asked), "%s", name);
+		return true;
+	}
+	return false;
 }
 
 static void vj_run_locked(struct mfd_engine *eng, const struct mfd_vj_action *a)
@@ -7901,9 +7920,8 @@ enum mfd_desk_press_result mfd_engine_hotkey_scene(struct mfd_engine *eng, int s
 	/* never through the APC40's Scene Launch button: a strip that learned it, or Shift held on the desk, does not
 	 * change what a keyboard key does */
 	if (eng->frontend_finished_loading && scene < eng->cached_scene_count && !vj_tbar_busy_locked(eng)) {
-		uint32_t drops = eng->vj_cmd_drops;
-		vj_scene_locked(eng, scene, false);
-		if (eng->vj_cmd_drops == drops) { /* a dropped command did nothing */
+		/* accepted only when a command was queued: not for the scene already in Program, nor a dropped command */
+		if (vj_scene_locked(eng, scene, false)) {
 			r = MFD_DESK_ACCEPTED;
 		}
 		mfd_engine_mark_ui_dirty(eng, false); /* under the lock: the unlock wakes the UI thread */
@@ -9934,11 +9952,23 @@ static bool import_config_file_impl(struct mfd_engine *eng, const char *filepath
 		if (!user_file || obs_data_get_bool(data, "layout_chosen")) {
 			eng->layout_chosen = obs_data_get_bool(data, "layout_chosen");
 		}
-	} else if (prof && prof[0] != '\0' && strcmp(prof, MFD_DEFAULT_PROFILE_NAME) != 0 &&
-		   strcmp(prof, "generic") != 0) {
-		/* settings from before this key: a layout for a desk other than the default one was picked by someone
-		 * (Generic names no desk) */
-		eng->layout_chosen = true;
+	} else {
+		/* settings from before this key (1.5.1 and older): a layout for a desk other than the default one (Generic
+		 * names no desk) counts as picked only when it is not the one the saved port would have detected by itself.
+		 * Auto-Detect (no saved port) and a layout this version does not know leave it unpicked. Layouts are
+		 * compared by what they are, not by how the file spells them. The plugin's own file sets it either way; a
+		 * file the user imports only ever adds a choice. */
+		const struct mfd_controller_profile_def *def = mfd_profile_find_by_slug(prof);
+		const struct mfd_controller_profile_def *default_def =
+			mfd_profile_find_by_slug(MFD_DEFAULT_PROFILE_NAME);
+		const bool inferred = def && dev && dev[0] != '\0' && def->id != MFD_PROFILE_GENERIC &&
+				      (!default_def || def->id != default_def->id) &&
+				      def->id != mfd_profile_match_device_name(dev);
+		if (!user_file) {
+			eng->layout_chosen = inferred;
+		} else if (inferred) {
+			eng->layout_chosen = true;
+		}
 	}
 	if (obs_data_has_user_value(data, "smooth_tau_ms")) {
 		eng->smooth_tau_ms = clamp_smooth_tau_ms((float)obs_data_get_double(data, "smooth_tau_ms"));

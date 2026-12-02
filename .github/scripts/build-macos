@@ -146,7 +146,9 @@ build() {
   log_group "Testing ${product_name}..."
   # The shader compile test is the only check that the built-in shaders translate to GLSL and Metal: on CI a renderer
   # that cannot create its device fails it rather than skipping it (tests/vs/test-shader-gpu.c).
-  VS_GPU_REQUIRE_ALL=1 ctest --test-dir build_macos -C ${config} --output-on-failure --no-tests=error
+  # OBS's Metal renderer cannot create its device while the display is asleep (a self-hosted Mac): caffeinate -u wakes
+  # the display and -d keeps it awake while the tests run.
+  VS_GPU_REQUIRE_ALL=1 caffeinate -d -u ctest --test-dir build_macos -C ${config} --output-on-failure --no-tests=error
 
   log_group "Installing ${product_name}..."
   rm -rf "${project_root}/release/${config}"
