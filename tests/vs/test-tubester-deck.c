@@ -203,7 +203,7 @@ static void test_command_between_release_and_destroy(void)
 	obs_data_release(out);
 }
 
-/* OBS's Missing Files dialog (1.6.0): a local tape that is not there is offered for relocation, in either system's path
+/* OBS's Missing Files dialog (1.7.0): a local tape that is not there is offered for relocation, in either system's path
  * form; a tape that is there, a URL and a share are not. The callback moves the tape, clears it, or, when the file is
  * back at the path already saved, sends the tape to the page again. */
 extern struct obs_source_info tub_deck_filter_info;

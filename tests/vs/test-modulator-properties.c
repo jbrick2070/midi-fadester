@@ -548,7 +548,7 @@ static void test_rename_is_followed_to_the_renamed_filter_only(void)
 	obs_source_release(parent);
 }
 
-/* OBS's Missing Files dialog (1.6.0): a Shader Filter's custom shader file that is not there is offered for relocation,
+/* OBS's Missing Files dialog (1.7.0): a Shader Filter's custom shader file that is not there is offered for relocation,
  * only while the preset is a custom file, and never a URL or a share; the callback moves it or clears it. (Image
  * inputs need a compiled shader, so a GPU: not here.) */
 static size_t shader_missing_count(obs_source_t *f, obs_missing_files_t **out)

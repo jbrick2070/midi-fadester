@@ -6,7 +6,7 @@
 
 #pragma once
 
-/* The Fadester Desk's OBS hotkeys (1.6.0): which actions there are, the names OBS saves their keys under and the labels
+/* The Fadester Desk's OBS hotkeys (1.7.0): which actions there are, the names OBS saves their keys under and the labels
  * Settings > Hotkeys shows. Pure C17 with no OBS headers (R-TST-1): obs/mfd-hotkeys.cpp registers them, and
  * tests/test-desk-hotkeys.c checks this table. */
 

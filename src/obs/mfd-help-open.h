@@ -7,7 +7,7 @@
 #pragma once
 
 /*
- * The Help button of the filters' Properties (Fadester 1.6.0, help everywhere, design v2 A5): one plain button, the
+ * The Help button of the filters' Properties (Fadester 1.7.0, help everywhere, design v2 A5): one plain button, the
  * last row of every registered filter's Properties, that opens the filter's topic of Fadester Help's "obs-filters" page
  * in the language OBS runs in. The filters are C and the browser is opened by Qt, so the Qt side registers an opener at
  * UI start (mfd-desk-dock.cpp: mfd_help_open_page_qt, which shows the "No web browser opened" box). Without one (the

@@ -3014,7 +3014,7 @@ static int test_vj_fill_follow_and_desk(void)
 	mfd_engine_flush_pending_ui_work(eng);
 	REQUIRE(g_vj_cmd_count == 0);
 	mfd_engine_set_test_frontend_state(eng, true, true, "Scene A", "Scene B", true);
-	/* The scene-fade hotkeys (1.6.0): pad 0 cuts Preview on air, pads 1..7 fade it, with no desk press; no such pad
+	/* The scene-fade hotkeys (1.7.0): pad 0 cuts Preview on air, pads 1..7 fade it, with no desk press; no such pad
 	 * does nothing. */
 	g_vj_cmd_count = 0;
 	mfd_engine_desk_scene_fade(eng, 0);

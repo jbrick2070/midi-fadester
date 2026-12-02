@@ -51,7 +51,7 @@ Fadester for OBS (in the Stream Deck app or OpenDeck) and Fadester Companion tel
 
 ```json
 { "vendorName": "midi-fadester", "requestType": "presence",
-  "requestData": { "app": "streamdeck", "version": "1.6.0", "ttlMs": 10000 } }
+  "requestData": { "app": "streamdeck", "version": "1.7.0", "ttlMs": 10000 } }
 ```
 
 - `app` (required): `"streamdeck"`, `"opendeck"` or `"companion"`, exactly.
@@ -63,7 +63,7 @@ Fadester for OBS (in the Stream Deck app or OpenDeck) and Fadester Companion tel
 
 ## The T-bar
 
-Three requests let Fadester for OBS and Fadester Companion work OBS's Studio Mode T-bar from inside OBS, where Midi Fadester can see every way a throw ends. They are registered only from 1.6.0 on, and `presence` says `"tbar": 1` when they are.
+Three requests let Fadester for OBS and Fadester Companion work OBS's Studio Mode T-bar from inside OBS, where Midi Fadester can see every way a throw ends. They are registered only from 1.7.0 on, and `presence` says `"tbar": 1` when they are.
 
 Positions are whole slider ticks, 0 to 1023, as OBS's slider has them. Numbers must be whole (`5` or `5.0`, not `5.5`). A throw is named by the app that starts it: `throw` is a string of 1 to 64 characters, such as a UUID.
 

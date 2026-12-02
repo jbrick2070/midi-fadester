@@ -2440,7 +2440,7 @@ static char *shader_missing_key(struct vs_shader_filter *sf, const char *name)
 	return key;
 }
 
-/* A collection saved before the image inputs were saved with the filter (before 1.6.0) has no list: while no shader can
+/* A collection saved before the image inputs were saved with the filter (before 1.7.0) has no list: while no shader can
  * be read, every text setting that names a file of a type the image inputs take (Properties' own filter) stands in for
  * one, so a missing image is never left out of the dialog. */
 static bool shader_path_is_image(const char *path)
