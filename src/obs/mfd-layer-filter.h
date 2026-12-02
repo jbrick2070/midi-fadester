@@ -13,6 +13,8 @@ extern "C" {
 #endif
 
 #define MFD_LAYER_FILTER_ID "midi_fadester_opacity_filter"
+/* the Properties row that shows Midi Fadester's version, right above Help */
+#define MFD_LAYER_VERSION_PROPERTY "mfd_version"
 #define MFD_INTERNAL_OPACITY_FILTER_NAME "__midi_fadester_opacity__"
 
 void mfd_register_layer_filter(void);

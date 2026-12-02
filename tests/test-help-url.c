@@ -6,12 +6,13 @@
  * Fadester Help from the filters (help everywhere, design v2 A0 and A5): the language pick against the suite's shared
  * vector file (tests/vectors/help-lang.tsv, the same file in streamdeck-fadester and obs-playlister), the topic URL,
  * the opener hook (with none registered a click only logs the address), and the Help button as the last row of the
- * Midi Fadester fade filter's Properties, opening obs-filters.html#fade.
+ * Midi Fadester fade filter's Properties, opening obs-filters.html#fade, right under the version row.
  */
 
 #include "core/help-url.h"
 #include "obs/mfd-help-open.h"
 #include "obs/mfd-layer-filter.h"
+#include "plugin-support.h"
 
 #include <obs-module.h>
 #include <util/base.h>
@@ -137,6 +138,17 @@ static obs_property_t *last_property(obs_properties_t *props)
 	return last;
 }
 
+/* The row right before the last one. */
+static obs_property_t *second_last_property(obs_properties_t *props)
+{
+	obs_property_t *prev = NULL, *last = NULL;
+	for (obs_property_t *p = obs_properties_first(props); p; obs_property_next(&p)) {
+		prev = last;
+		last = p;
+	}
+	return prev;
+}
+
 /* With OBS's core in German: the fade filter's last row is the Help button, and a click opens its topic once. */
 static int test_fade_filter_help_button(void)
 {
@@ -155,6 +167,16 @@ static int test_fade_filter_help_button(void)
 	REQUIRE(obs_property_button_type(help) == OBS_BUTTON_DEFAULT); /* not OBS_BUTTON_URL: no "Open this link?" */
 	REQUIRE(strcmp(obs_property_description(help), "Dialog.Help") == 0);
 	REQUIRE(strcmp(obs_property_long_description(help), "Filter.HelpTip") == 0);
+	/* the version row right above Help, as on the other Midi Fadester filters: "Midi Fadester <version>" */
+	obs_property_t *version = second_last_property(props);
+	REQUIRE(version != NULL);
+	REQUIRE(strcmp(obs_property_name(version), MFD_LAYER_VERSION_PROPERTY) == 0);
+	REQUIRE(obs_property_get_type(version) == OBS_PROPERTY_TEXT);
+	REQUIRE(obs_property_text_type(version) == OBS_TEXT_INFO);
+	char expected_version[96];
+	snprintf(expected_version, sizeof(expected_version), "Midi Fadester %s", PLUGIN_VERSION);
+	REQUIRE(strcmp(obs_property_description(version), expected_version) == 0);
+	REQUIRE(strlen(PLUGIN_VERSION) >= 5U && strcmp(PLUGIN_VERSION, "0.0.0") != 0);
 	g_opened_count = 0;
 	REQUIRE(!obs_property_button_clicked(help, NULL)); /* false: the window is not rebuilt */
 	REQUIRE(g_opened_count == 1);

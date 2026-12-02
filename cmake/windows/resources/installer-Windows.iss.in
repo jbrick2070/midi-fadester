@@ -17,6 +17,11 @@
 AppId={{@UUID_APP@}
 AppName={#MyAppDisplayName}
 AppVersion={#MyAppVersion}
+; The setup file's own version (Explorer's Details and Properties), else 0.0.0.0
+VersionInfoVersion={#MyAppVersion}
+VersionInfoProductVersion={#MyAppVersion}
+VersionInfoTextVersion={#MyAppVersion}
+VersionInfoProductTextVersion={#MyAppVersion}
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}

@@ -10,6 +10,7 @@
 
 #include "obs/vendor-api.h"
 #include "obs/mfd-module-pin.h"
+#include "plugin-support.h"
 #include "tubester/command.h"
 #include "tubester/deck-filter.h"
 #include "tubester/speed.h"
@@ -90,7 +91,7 @@ static size_t g_fake_deck_count = 0;
 void tub_decks_describe(obs_data_t *out)
 {
 	obs_data_set_bool(out, "success", true);
-	obs_data_set_string(out, "version", "0.6.0");
+	obs_data_set_string(out, "version", PLUGIN_VERSION);
 	obs_data_set_int(out, "api_version", 1);
 	obs_data_array_t *arr = obs_data_array_create();
 	for (size_t i = 0; i < g_fake_deck_count; i++) {

@@ -131,6 +131,7 @@ add_executable(
   "${_core}/help-url.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-help-open.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-layer-filter.c"
+  "${_core}/mfd-text.c"
 )
 target_include_directories(test-help-url PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_compile_definitions(
