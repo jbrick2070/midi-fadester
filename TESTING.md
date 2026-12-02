@@ -39,9 +39,9 @@ The table lists 15 of Midi Fadester's 102 tests (as counted on Windows; Visual S
 
 ---
 
-## 2. Dialog State Screenshot Gallery (1.5.0)
+## 2. Dialog State Screenshot Gallery (1.7.0)
 
-All 13 screenshots below are rendered deterministically by `test-ui-dialog` on the real Windows `qwindows` Qt6 platform plugin (`1380x660` main dialog, `Qt::WA_DontShowOnScreen`). The descriptions follow the 1.5.0 code. The PNG files in `docs/screenshots/` were regenerated for 1.5.0 (2026-11-20); the commit shown on the Advanced tab is the build they were made from. They do not yet show what 1.7.0 added: the **Help** button, *No MIDI controller selected*, the line naming a connected Stream Deck, OpenDeck or Fadester Companion, and the 1.7.0 version in the titles. To regenerate them into `docs/screenshots/`:
+All 13 screenshots below are rendered deterministically by `test-ui-dialog` on the real Windows `qwindows` Qt6 platform plugin (`1380x660` main dialog, `Qt::WA_DontShowOnScreen`). The PNG files in `docs/screenshots/` were regenerated for 1.7.0 (2026-12-01); the commit shown on the Advanced tab is the build they were made from. The descriptions below were written for 1.5.0 and do not name everything 1.7.0 added (the **Help** button, OBS's words Preview and Program). To regenerate them into `docs/screenshots/`:
 
 ```powershell
 ctest --preset windows-x64 -C RelWithDebInfo -R test-ui-dialog --output-on-failure
@@ -131,7 +131,7 @@ Choosing **`Filter or effect setting`** on any fader or FX strip opens Step 2's 
 
 ### State 13: Fadester Desk dock
 
-The dock with an APC40 mkII connected: the title carries the version (`APC40 mkII connected · Midi Fadester 1.5.0`) beside the **?** and gear buttons; `ON AIR Red` and `PREVIEW Blue` are the largest text; under them the scene buttons (`Red`, `Blue`, `Green`), then the `Fade, beats` row with the yellow cut pad and the seven greens from 32 beats down to ½; the pad rows `Show / hide`, `Fade out`, `Flash`, `Blend` and `Reset` over the eight fader bars (fader 1 amber: it waits to pick up); and `Reset all`, `Shift`, the green `Fade` and `Blackout` at the bottom.
+The dock with an APC40 mkII connected: the title carries the version (`APC40 mkII connected · Midi Fadester 1.7.0`) beside the **?** and gear buttons; `PROGRAM Red` and `PREVIEW Blue` are the largest text; under them the scene buttons (`Red`, `Blue`, `Green`), then the `Fade, beats` row with the yellow cut pad and the seven greens from 32 beats down to ½; the pad rows `Show / hide`, `Fade out`, `Flash`, `Blend` and `Reset` over the eight fader bars (fader 1 amber: it waits to pick up); and `Reset all`, `Shift`, the green `Fade` and `Blackout` at the bottom.
 
 ![State 13: Fadester Desk dock](docs/screenshots/13-desk-dock.png)
 
