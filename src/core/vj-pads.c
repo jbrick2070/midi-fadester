@@ -183,7 +183,8 @@ static void feed_hold(struct mfd_vj_pads *p, bool note_on, int s, struct mfd_vj_
 static void feed_transport(struct mfd_vj_pads *p, uint8_t note, struct mfd_vj_action *out, size_t max, size_t *count)
 {
 	if (note == MFD_VJ_NOTE_PLAY) {
-		push(out, max, count, MFD_VJ_ACTION_PLAY_PAUSE, -1, MFD_VJ_BLEND_NORMAL);
+		push(out, max, count, p->shift ? MFD_VJ_ACTION_VIDEO_LOOP : MFD_VJ_ACTION_PLAY_PAUSE, -1,
+		     MFD_VJ_BLEND_NORMAL);
 	} else if (note == MFD_VJ_NOTE_TAP_TEMPO) {
 		push(out, max, count, p->shift ? MFD_VJ_ACTION_VS_RESYNC : MFD_VJ_ACTION_SPEED_RESET, -1,
 		     MFD_VJ_BLEND_NORMAL);

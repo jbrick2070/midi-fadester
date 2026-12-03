@@ -60,7 +60,7 @@ No internet connection, account or other software is needed. Only Fadester Help 
 
 ## Install
 
-> **Which version is this page about?** Version 1.7.0, the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest). See [Releases](#releases).
+> **Which version is this page about?** Version 1.8.0, the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest). See [Releases](#releases).
 
 Download one file from the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest):
 

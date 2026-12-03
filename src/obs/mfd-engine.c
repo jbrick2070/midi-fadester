@@ -165,6 +165,9 @@ bool mfd_engine_init_mutex(struct mfd_engine *eng)
 		return true;
 	}
 	mfd_vj_pads_init(&eng->vj);
+	eng->vj_speed_actions = 0U;
+	eng->vj_loop_presses = 0U;
+	eng->vj_speed_steps = 0;
 	memset(eng->vj_led_sent, 255, sizeof(eng->vj_led_sent));
 	eng->vj_refresh_pending = true;
 	if (pthread_mutex_init_recursive(&eng->state_mutex) != 0) {
@@ -251,6 +254,7 @@ void mfd_engine_unlock(struct mfd_engine *eng)
 	struct mfd_pending_fader_emit fader_emits[MFD_MAX_FADER_SLOTS];
 	size_t fader_emit_count = 0U;
 	unsigned speed_actions = 0U;
+	unsigned loop_presses = 0U;
 	int speed_steps = 0;
 	double speed_rate = 0.0;
 
@@ -268,9 +272,12 @@ void mfd_engine_unlock(struct mfd_engine *eng)
 			}
 		}
 
-		/* APC40 video speed: Tap Tempo and Play at once, Tempo steps added up and sent at most every 50 ms. */
+		/* APC40 video speed: Tap Tempo, Play and Shift + Play at once, Tempo steps added up and sent at most
+		 * every 50 ms. */
 		speed_actions = eng->vj_speed_actions;
 		eng->vj_speed_actions = 0U;
+		loop_presses = eng->vj_loop_presses;
+		eng->vj_loop_presses = 0U;
 		speed_rate = eng->vj_speed_set_rate;
 		if (eng->vj_speed_steps != 0) {
 			uint64_t now = os_gettime_ns();
@@ -288,7 +295,7 @@ void mfd_engine_unlock(struct mfd_engine *eng)
 		os_atomic_store_long(&eng->lock_owner, 0);
 	}
 
-	bool speed_work = speed_actions != 0U || speed_steps != 0;
+	bool speed_work = speed_actions != 0U || loop_presses != 0U || speed_steps != 0;
 	uint64_t ticket = 0U;
 	if (speed_work) {
 		pthread_mutex_lock(
@@ -315,6 +322,9 @@ void mfd_engine_unlock(struct mfd_engine *eng)
 	}
 	if (speed_actions & MFD_VJ_SPEED_PLAY_BIT) {
 		mfd_vendor_emit_vjster_action("vjster.playPause", 0);
+	}
+	for (unsigned k = 0U; k < loop_presses; ++k) {
+		mfd_vendor_emit_vjster_action("vjster.loop.video", 0);
 	}
 	if (speed_steps != 0) {
 		mfd_vendor_emit_vjster_action("vjster.speed.step", speed_steps);
@@ -461,7 +471,7 @@ void mfd_engine_flush_pending_ui_work(struct mfd_engine *eng)
 			/* A later press on the same strip is still queued: its eye is not settled yet. */
 			if (eng->vj_cmds[i].kind == MFD_VJ_CMD_SET_VISIBLE && eng->vj_cmds[i].strip >= 0 &&
 			    eng->vj_cmds[i].strip < (int)MFD_VJ_STRIPS) {
-				eyes_done &= (uint8_t) ~(1U << (unsigned)eng->vj_cmds[i].strip);
+				eyes_done &= (uint8_t)~(1U << (unsigned)eng->vj_cmds[i].strip);
 			}
 		}
 		eng->vj_eye_hold &= (uint8_t)~eyes_done; /* those eyes are set: read them from OBS again */
@@ -6238,12 +6248,12 @@ static void vj_run_locked(struct mfd_engine *eng, const struct mfd_vj_action *a)
 	case MFD_VJ_ACTION_FLASH_ON:
 		/* An override on top of the strip: its value, smoothing, fade and takeover carry on underneath. */
 		if (!vj_hold_on_locked(eng, s, 1.0f, "flash needs a Layer Opacity strip")) {
-			eng->vj.flashing &= (uint8_t) ~(1U << (unsigned)s);
+			eng->vj.flashing &= (uint8_t)~(1U << (unsigned)s);
 		}
 		break;
 	case MFD_VJ_ACTION_BLACKOUT_ON:
 		if (!vj_hold_on_locked(eng, s, 0.0f, "blackout needs a Layer Opacity strip")) {
-			eng->vj.blackout &= (uint8_t) ~(1U << (unsigned)s);
+			eng->vj.blackout &= (uint8_t)~(1U << (unsigned)s);
 		}
 		break;
 	case MFD_VJ_ACTION_FLASH_OFF:
@@ -6290,8 +6300,8 @@ static void vj_run_locked(struct mfd_engine *eng, const struct mfd_vj_action *a)
 			mfd_vj_pads_set_hidden(&eng->vj, s, false);
 			eng->vj_eye_hold |= (uint8_t)(1U << (unsigned)s);
 		}
-		eng->vj.flashing &= (uint8_t) ~(1U << (unsigned)s);
-		eng->vj.blackout &= (uint8_t) ~(1U << (unsigned)s);
+		eng->vj.flashing &= (uint8_t)~(1U << (unsigned)s);
+		eng->vj.blackout &= (uint8_t)~(1U << (unsigned)s);
 		vj_hold_off_locked(eng, s);
 		vj_set_blend_locked(eng, s, eng->vj.home[s]); /* its own blend in the scene */
 		struct mfd_fader_slot *slot = vj_slot(eng, s);
@@ -6334,8 +6344,8 @@ static void vj_run_locked(struct mfd_engine *eng, const struct mfd_vj_action *a)
 		break;
 	}
 	case MFD_VJ_ACTION_COLUMN_CLEAN:
-		eng->vj.flashing &= (uint8_t) ~(1U << (unsigned)s);
-		eng->vj.blackout &= (uint8_t) ~(1U << (unsigned)s);
+		eng->vj.flashing &= (uint8_t)~(1U << (unsigned)s);
+		eng->vj.blackout &= (uint8_t)~(1U << (unsigned)s);
 		vj_hold_off_locked(eng, s);
 		vj_set_blend_locked(eng, s, eng->vj.home[s]); /* its own blend in the scene */
 		eng->vj_state_dirty = true;
@@ -6444,6 +6454,11 @@ static void vj_run_locked(struct mfd_engine *eng, const struct mfd_vj_action *a)
 		break;
 	case MFD_VJ_ACTION_PLAY_PAUSE:
 		eng->vj_speed_actions ^= MFD_VJ_SPEED_PLAY_BIT; /* two presses before they are sent cancel out */
+		break;
+	case MFD_VJ_ACTION_VIDEO_LOOP:
+		if (eng->vj_loop_presses < MFD_VJ_LOOP_PRESS_CAP) {
+			eng->vj_loop_presses++;
+		}
 		break;
 	case MFD_VJ_ACTION_NONE:
 	default:
@@ -7961,6 +7976,18 @@ void mfd_engine_desk_vjster_rate(struct mfd_engine *eng, double rate)
 	eng->vj_speed_steps = 0; /* the preset is where the video should be: steps and a 1x before it are overtaken */
 	eng->vj_speed_actions = (eng->vj_speed_actions & ~MFD_VJ_SPEED_RESET_BIT) | MFD_VJ_SPEED_SET_BIT;
 	eng->vj_speed_set_rate = rate;
+	mfd_engine_unlock(eng); /* sent at the unlock, with no lock held */
+}
+
+void mfd_engine_desk_vjster_loop(struct mfd_engine *eng)
+{
+	if (!eng) {
+		return;
+	}
+	mfd_engine_lock(eng);
+	if (eng->vj_loop_presses < MFD_VJ_LOOP_PRESS_CAP) {
+		eng->vj_loop_presses++;
+	}
 	mfd_engine_unlock(eng); /* sent at the unlock, with no lock held */
 }
 

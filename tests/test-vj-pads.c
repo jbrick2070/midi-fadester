@@ -167,6 +167,11 @@ int main(void)
 	REQUIRE(feed(&t, true, 0, 99) && n == 1 && acts[0].kind == MFD_VJ_ACTION_SPEED_RESET);
 	REQUIRE(feed(&t, true, 0, 91) && n == 1 && acts[0].kind == MFD_VJ_ACTION_PLAY_PAUSE);
 	REQUIRE(feed(&t, false, 0, 91) && n == 0);
+	REQUIRE(feed(&t, true, 0, 98) && n == 0);
+	REQUIRE(feed(&t, true, 0, 91) && n == 1 && acts[0].kind == MFD_VJ_ACTION_VIDEO_LOOP && acts[0].strip == -1);
+	REQUIRE(feed(&t, false, 0, 91) && n == 0);
+	REQUIRE(feed(&t, false, 0, 98) && !t.shift);
+	REQUIRE(feed(&t, true, 0, 91) && n == 1 && acts[0].kind == MFD_VJ_ACTION_PLAY_PAUSE);
 	REQUIRE(!feed(&t, true, 1, 91) && !feed(&t, true, 0, 92)); /* Play on another channel; Stop */
 
 	/* 11. Row 4, the top row's scene fades, Clip Stop (Shift: pin), blackout and snap. */

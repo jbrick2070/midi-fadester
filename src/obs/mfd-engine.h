@@ -644,16 +644,18 @@ struct mfd_engine {
 	int vj_cue_ms;            /* Cue Level turns not sent yet, in ms of transition length */
 	struct mfd_vj_command vj_cmds[MFD_VJ_CMD_MAX];
 	int vj_cmd_count;
-	/* APC40 video speed for Fadester Companion: Tempo / Nudge steps added up, and Tap Tempo / Play pressed, sent as
-	 * vendor events by mfd_engine_unlock after the lock is let go (steps at most every 50 ms). */
+	/* APC40 video speed for Fadester Companion: Tempo / Nudge steps added up, and Tap Tempo / Play / Shift + Play
+	 * pressed, sent as vendor events by mfd_engine_unlock after the lock is let go (steps at most every 50 ms). */
 #define MFD_VJ_SPEED_RESET_BIT 1U
 #define MFD_VJ_SPEED_PLAY_BIT 2U
 #define MFD_VJ_SPEED_SET_BIT 4U          /* a preset speed from the dock: vj_speed_set_rate */
 #define MFD_VJ_SPEED_MAX_STEPS 80        /* 0.25x..4x is 75 steps of 0.05x */
 #define MFD_VJ_SPEED_SEND_NS 50000000ULL /* 20 sends a second at most */
-	double vj_speed_set_rate;        /* the preset the dock asked for (MFD_VJ_SPEED_SET_BIT) */
+#define MFD_VJ_LOOP_PRESS_CAP 8U
+	double vj_speed_set_rate; /* the preset the dock asked for (MFD_VJ_SPEED_SET_BIT) */
 	int vj_speed_steps;
-	unsigned vj_speed_actions; /* MFD_VJ_SPEED_RESET_BIT | MFD_VJ_SPEED_PLAY_BIT */
+	unsigned vj_speed_actions; /* MFD_VJ_SPEED_RESET_BIT | MFD_VJ_SPEED_PLAY_BIT | MFD_VJ_SPEED_SET_BIT */
+	unsigned vj_loop_presses;
 	uint64_t vj_speed_sent_ns;
 
 	bool signals_connected;
@@ -899,6 +901,10 @@ void mfd_engine_desk_vjster(struct mfd_engine *eng, int steps, bool reset, bool 
 /* A preset speed button on the dock (0.25..4): one vjster_action {"action":"vjster.speed.set","rate":r}, which
  * overtakes steps and a 1x still waiting (Fadester Companion 0.1.17 or later; older ones ignore it). */
 void mfd_engine_desk_vjster_rate(struct mfd_engine *eng, double rate);
+
+/* The dock's Loop button: one vjster_action {"action":"vjster.loop.video"}, counted up to MFD_VJ_LOOP_PRESS_CAP and
+ * sent in order at the unlock. Works without the APC40; nothing answers back. */
+void mfd_engine_desk_vjster_loop(struct mfd_engine *eng);
 
 /* The dock is shown or hidden: while shown, Visual Sidechain's panic state is asked every 2 s (at once on show). */
 void mfd_engine_set_desk_visible(struct mfd_engine *eng, bool visible);
