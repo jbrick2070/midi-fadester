@@ -68,6 +68,31 @@ if(NOT _error AND NOT _os_arch MATCHES "${EXPECT_OS_ARCH_REGEX}")
   list(APPEND _faults "os_arch is ${_os_arch}, expected ${EXPECT_OS_ARCH_REGEX}")
 endif()
 
+if(DEFINED README AND NOT "${README}" STREQUAL "")
+  if(NOT EXISTS "${README}")
+    list(APPEND _faults "README ${README} is missing")
+  else()
+    file(READ "${README}" _readme)
+    if(NOT _readme MATCHES "Version ${EXPECT_VERSION}[^0-9]")
+      list(APPEND _faults "README does not name Version ${EXPECT_VERSION}")
+    endif()
+    string(
+      REGEX MATCHALL "\\*\\*[0-9]+\\.[0-9]+\\.[0-9]+\\*\\* \\([^)]+\\) is the current release"
+      _current_matches
+      "${_readme}"
+    )
+    list(LENGTH _current_matches _current_count)
+    if(NOT _current_count EQUAL 1)
+      list(APPEND _faults "README must name exactly 1 current release, found ${_current_count}")
+    else()
+      list(GET _current_matches 0 _current_line)
+      if(NOT _current_line MATCHES "^\\*\\*${EXPECT_VERSION}\\*\\*")
+        list(APPEND _faults "README current release is '${_current_line}', expected ${EXPECT_VERSION}")
+      endif()
+    endif()
+  endif()
+endif()
+
 if(_faults)
   list(JOIN _faults "; " _report)
   message(FATAL_ERROR "manifest: ${_report}")

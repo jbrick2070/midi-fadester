@@ -60,7 +60,7 @@ No internet connection, account or other software is needed. Only Fadester Help 
 
 ## Install
 
-> **Which version is this page about?** Version 1.8.0, the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest). See [Releases](#releases).
+> **Which version is this page about?** Version 1.8.0 (see [Releases](#releases); downloads are on the [latest published release](https://github.com/jbrick2070/midi-fadester/releases/latest)).
 
 Download one file from the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest):
 
@@ -204,7 +204,11 @@ These are planned phases 2 to 5 in [PLAN.md](PLAN.md).
 
 ## Releases
 
-**1.7.0** (2026-12-02) is the current release: easier to start, easier to understand. Setup, the plugin and the help now walk you from install to your first fade, whatever controller you use — or none — with Help one click away in 13 languages, and every label matching what OBS shows. Every Fadester product moves to 1.7.0 together.
+**1.8.0** (2026-12-03) is the current release: adds VJster clip looping across the APC40 mkII and Fadester Desk dock, moving to 1.8.0 together with the rest of the Fadester suite.
+
+- **APC40 mkII and Fadester Desk dock:** **Shift + Play** on the APC40 mkII and the **Loop** button on the dock's **Video speed** row loop or unloop the current VJster clip through Fadester Companion 1.8.0 (`vjster.loop.video`), with ordered delivery for rapid toggles and all 13 languages updated. Visual Sidechain's Tape Deck is unchanged.
+
+**1.7.0** (2026-12-02): easier to start, easier to understand. Setup, the plugin and the help now walk you from install to your first fade, whatever controller you use — or none — with Help one click away in 13 languages, and every label matching what OBS shows. Every Fadester product moved to 1.7.0 together.
 
 - **Any controller, or none:** the Fadester Desk dock, the controller window and the settings show the MIDI controller that is really open, or a grey *No MIDI controller selected*; a missing controller is a yellow warning only when it is expected (you chose it, or it was open before). A quiet line says when Stream Deck, OpenDeck or Fadester Companion is connected (the new `presence` request).
 - **Help one click away:** a **Help** button in the settings opens Fadester Help in OBS's language; the dock's **?** opens its built-in guide, which works offline.

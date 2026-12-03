@@ -555,7 +555,8 @@ add_test(
   NAME check-manifest
   COMMAND
     "${CMAKE_COMMAND}" "-DMANIFEST=${CMAKE_BINARY_DIR}/manifest.json" "-DEXPECT_VERSION=${PLUGIN_VERSION}"
-    "-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+    "-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}" "-DREADME=${CMAKE_SOURCE_DIR}/README.md" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
 )
 add_test(
   NAME check-manifest-catches-unfilled
