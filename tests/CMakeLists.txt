@@ -573,7 +573,17 @@ add_test(
     "-DEXPECT=urls.support is missing|||has_icon is not true or false|||version is 0.0.1, expected 0.0.2|||os_arch is windows-x64"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
-foreach(_readme_bad IN ITEMS readme-duplicate-current.md readme-bold-current.md readme-italic-release.md)
+foreach(
+  _readme_bad
+  IN
+  ITEMS
+    readme-duplicate-current.md
+    readme-bold-current.md
+    readme-italic-release.md
+    readme-paren-link-current.md
+    readme-shortcut-entity-current.md
+    readme-nbsp-current.md
+)
   add_test(
     NAME check-manifest-catches-${_readme_bad}
     COMMAND
