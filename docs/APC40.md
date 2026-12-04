@@ -24,7 +24,7 @@ With an APC40 mkII connected, the desk is a VJ deck.
 | Tempo knob | The speed dial | **Video speed** 0.05x faster or slower per click; with Shift held, 0.25x. |
 | Nudge − / Nudge + | | **Video speed** 0.25x slower / faster. |
 | Tap Tempo | **1x** | **Video speed back to 1x.** With Shift, **Beat 1**: Visual Sidechain counts from beat 1 now. |
-| Play | **Play / Pause**, **Loop** | **Play or pause the video.** With Shift: **loop or unloop the video**. |
+| Play | **Play / Pause**, **Loop** | **Play or pause the video.** With Shift: **loop or unloop the video** (needs Companion 1.8.0 or later). |
 | Record | **Panic**, then **Restore** | Visual Sidechain **Panic**: all its effects off; press again to **Restore**. Blinks while panicked. |
 | Metronome | **Tap** | Visual Sidechain **tap tempo**. With Shift, **Hold BPM**: hold its BPM, or let it follow the music again. |
 
@@ -50,7 +50,7 @@ A source's own blend is the one it had in the scene when it came onto its column
 
 ## Video speed and Visual Sidechain on the desk
 
-- The video speed controls drive VJster (the Chrome extension or the OBS video page) through [Fadester Companion](https://github.com/jbrick2070/streamdeck-fadester) 0.1.15 or later with its controls and VJster on. (An OBS media source restarts its clip when its speed changes, so live speed is VJster's.)
+- The video speed controls drive VJster (the Chrome extension or the OBS video page) through [Fadester Companion](https://github.com/jbrick2070/streamdeck-fadester) 0.1.15 or later with its controls and VJster on (clip looping needs Companion 1.8.0 or later). (An OBS media source restarts its clip when its speed changes, so live speed is VJster's.)
 - Midi Fadester adds the clicks up and sends them at most 20 times a second as the obs-websocket vendor event `vjster_action` (`{"action": "vjster.speed.step", "steps": n}`, n × 0.05x, or `{"action": "vjster.speed.reset"}` / `{"action": "vjster.playPause"}` / `{"action": "vjster.loop.video"}`). Without the Companion nothing happens. The Companion keeps the speed between 0.25x and 4x.
 - Record, Metronome and Shift + Tap Tempo call Visual Sidechain through obs-websocket (`panic` / `restore`, `tap_tempo`, `lock_bpm`, `resync_downbeat`); without it they do nothing and the log says so.
 
@@ -82,6 +82,6 @@ Using it:
 - Click a button and it does what the APC40's button does, while the APC40 mkII is connected: hold a Flash pad for as long as you hold the mouse; **Ctrl-click** (Cmd on a Mac) a scene to put it straight in Program; **Escape** lets go of anything held from the dock.
 - Without an APC40, with the pads switched off or on another controller's layout, the pad grid is hidden; the five scene buttons, Fade, Blackout and the tempo buttons stay. A scene button only sets Preview and Program, so it works from the mouse with no desk at all (while the APC40's pads are on, a scene button that a strip has learned stays that strip's).
 - The dock's text follows OBS's font size.
-- **Video speed** rows are hidden until you tick **Show video speed controls on the dock** on the **Advanced** tab (an installation that already had settings keeps them). They drive the video speed through [Fadester Companion](https://github.com/jbrick2070/streamdeck-fadester): an endless speed dial (0.05x per notch, like the Tempo knob; click it first to use the scroll wheel or arrow keys), preset speeds 0.5x, 0.75x, **1x**, 1.25x, 1.5x and 2x (the presets other than 1x need Companion 0.1.17 or later), Play / Pause and **Loop**. They work without the APC40. Midi Fadester does not hear back from the video, so the dock shows only the last request it sent, marked unconfirmed.
+- **Video speed** rows are hidden until you tick **Show video speed controls on the dock** on the **Advanced** tab (an installation that already had settings keeps them). They drive the video speed through [Fadester Companion](https://github.com/jbrick2070/streamdeck-fadester): an endless speed dial (0.05x per notch, like the Tempo knob; click it first to use the scroll wheel or arrow keys), preset speeds 0.5x, 0.75x, **1x**, 1.25x, 1.5x and 2x (the presets other than 1x need Companion 0.1.17 or later), Play / Pause and **Loop** (**Loop** needs Companion 1.8.0 or later). They work without the APC40. Midi Fadester does not hear back from the video, so the dock shows only the last request it sent, marked unconfirmed.
 
 ![The Fadester Desk dock](screenshots/13-desk-dock.png)

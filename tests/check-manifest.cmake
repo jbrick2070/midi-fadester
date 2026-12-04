@@ -73,22 +73,29 @@ if(DEFINED README AND NOT "${README}" STREQUAL "")
     list(APPEND _faults "README ${README} is missing")
   else()
     file(READ "${README}" _readme)
-    if(NOT _readme MATCHES "Version ${EXPECT_VERSION}[^0-9]")
+    string(REPLACE "." "\\." _expect_version_re "${EXPECT_VERSION}")
+    if(NOT _readme MATCHES "(^|[^0-9.])Version ${_expect_version_re}[^0-9.]")
       list(APPEND _faults "README does not name Version ${EXPECT_VERSION}")
     endif()
-    string(
-      REGEX MATCHALL "\\*\\*[0-9]+\\.[0-9]+\\.[0-9]+\\*\\* \\([^)]+\\) is the current release"
-      _current_matches
-      "${_readme}"
+    string(TOLOWER "${_readme}" _readme_lower)
+    string(REGEX MATCHALL "current release" _all_current_markers "${_readme_lower}")
+    list(LENGTH _all_current_markers _all_current_count)
+    if(NOT _all_current_count EQUAL 1)
+      list(
+        APPEND _faults
+        "README must declare 'current release' exactly once across all Markdown/plain-text forms, found ${_all_current_count}"
+      )
+    endif()
+    if(
+      NOT
+        _readme
+          MATCHES
+          "\\*\\*${_expect_version_re}\\*\\* \\([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\\) is the current release:"
     )
-    list(LENGTH _current_matches _current_count)
-    if(NOT _current_count EQUAL 1)
-      list(APPEND _faults "README must name exactly 1 current release, found ${_current_count}")
-    else()
-      list(GET _current_matches 0 _current_line)
-      if(NOT _current_line MATCHES "^\\*\\*${EXPECT_VERSION}\\*\\*")
-        list(APPEND _faults "README current release is '${_current_line}', expected ${EXPECT_VERSION}")
-      endif()
+      list(
+        APPEND _faults
+        "README current release entry does not match **${EXPECT_VERSION}** (YYYY-MM-DD) is the current release:"
+      )
     endif()
   endif()
 endif()
