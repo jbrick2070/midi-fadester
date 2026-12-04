@@ -4,4 +4,4 @@
 
 **1.8.0** (2026-12-03) is the current release: adds loop controls.
 
-1.7.0 is the [current](https://example.invalid/release_(old)) release.
+1.7.0 is the [current](https://example.invalid/release_(old_(stable_(v1)))) release.
