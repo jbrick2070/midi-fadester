@@ -471,7 +471,7 @@ void mfd_engine_flush_pending_ui_work(struct mfd_engine *eng)
 			/* A later press on the same strip is still queued: its eye is not settled yet. */
 			if (eng->vj_cmds[i].kind == MFD_VJ_CMD_SET_VISIBLE && eng->vj_cmds[i].strip >= 0 &&
 			    eng->vj_cmds[i].strip < (int)MFD_VJ_STRIPS) {
-				eyes_done &= (uint8_t)~(1U << (unsigned)eng->vj_cmds[i].strip);
+				eyes_done &= (uint8_t) ~(1U << (unsigned)eng->vj_cmds[i].strip);
 			}
 		}
 		eng->vj_eye_hold &= (uint8_t)~eyes_done; /* those eyes are set: read them from OBS again */
@@ -6248,12 +6248,12 @@ static void vj_run_locked(struct mfd_engine *eng, const struct mfd_vj_action *a)
 	case MFD_VJ_ACTION_FLASH_ON:
 		/* An override on top of the strip: its value, smoothing, fade and takeover carry on underneath. */
 		if (!vj_hold_on_locked(eng, s, 1.0f, "flash needs a Layer Opacity strip")) {
-			eng->vj.flashing &= (uint8_t)~(1U << (unsigned)s);
+			eng->vj.flashing &= (uint8_t) ~(1U << (unsigned)s);
 		}
 		break;
 	case MFD_VJ_ACTION_BLACKOUT_ON:
 		if (!vj_hold_on_locked(eng, s, 0.0f, "blackout needs a Layer Opacity strip")) {
-			eng->vj.blackout &= (uint8_t)~(1U << (unsigned)s);
+			eng->vj.blackout &= (uint8_t) ~(1U << (unsigned)s);
 		}
 		break;
 	case MFD_VJ_ACTION_FLASH_OFF:
@@ -6300,8 +6300,8 @@ static void vj_run_locked(struct mfd_engine *eng, const struct mfd_vj_action *a)
 			mfd_vj_pads_set_hidden(&eng->vj, s, false);
 			eng->vj_eye_hold |= (uint8_t)(1U << (unsigned)s);
 		}
-		eng->vj.flashing &= (uint8_t)~(1U << (unsigned)s);
-		eng->vj.blackout &= (uint8_t)~(1U << (unsigned)s);
+		eng->vj.flashing &= (uint8_t) ~(1U << (unsigned)s);
+		eng->vj.blackout &= (uint8_t) ~(1U << (unsigned)s);
 		vj_hold_off_locked(eng, s);
 		vj_set_blend_locked(eng, s, eng->vj.home[s]); /* its own blend in the scene */
 		struct mfd_fader_slot *slot = vj_slot(eng, s);
@@ -6344,8 +6344,8 @@ static void vj_run_locked(struct mfd_engine *eng, const struct mfd_vj_action *a)
 		break;
 	}
 	case MFD_VJ_ACTION_COLUMN_CLEAN:
-		eng->vj.flashing &= (uint8_t)~(1U << (unsigned)s);
-		eng->vj.blackout &= (uint8_t)~(1U << (unsigned)s);
+		eng->vj.flashing &= (uint8_t) ~(1U << (unsigned)s);
+		eng->vj.blackout &= (uint8_t) ~(1U << (unsigned)s);
 		vj_hold_off_locked(eng, s);
 		vj_set_blend_locked(eng, s, eng->vj.home[s]); /* its own blend in the scene */
 		eng->vj_state_dirty = true;

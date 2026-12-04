@@ -231,7 +231,8 @@ if(DEFINED README AND NOT "${README}" STREQUAL "")
     endwhile()
     string(REGEX REPLACE "<[^>]*>" "" _readme_norm "${_readme_norm}")
     string(
-      REGEX REPLACE "&(nbsp|ensp|emsp|thinsp);|&#0*(9|10|13|32|160);|&#x0*(9|a|d|20|a0);"
+      REGEX REPLACE
+      "&(nbsp|ensp|emsp|thinsp);|&#0*(9|10|13|32|160);|&#x0*(9|a|d|20|a0);"
       " "
       _readme_norm
       "${_readme_norm}"
@@ -242,7 +243,8 @@ if(DEFINED README AND NOT "${README}" STREQUAL "")
     list(LENGTH _all_current_markers _all_current_count)
     if(NOT _all_current_count EQUAL 1)
       list(
-        APPEND _faults
+        APPEND
+        _faults
         "README must declare 'current release' exactly once across all Markdown/plain-text forms, found ${_all_current_count}"
       )
     endif()
@@ -253,7 +255,8 @@ if(DEFINED README AND NOT "${README}" STREQUAL "")
           "\\*\\*${_expect_version_re}\\*\\* \\([0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]\\) is the current release:"
     )
       list(
-        APPEND _faults
+        APPEND
+        _faults
         "README current release entry does not match **${EXPECT_VERSION}** (YYYY-MM-DD) is the current release:"
       )
     endif()
