@@ -583,6 +583,7 @@ foreach(
     readme-paren-link-current.md
     readme-shortcut-entity-current.md
     readme-nbsp-current.md
+    readme-apostrophe-url-current.md
 )
   add_test(
     NAME check-manifest-catches-${_readme_bad}
