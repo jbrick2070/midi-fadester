@@ -555,7 +555,8 @@ add_test(
   NAME check-manifest
   COMMAND
     "${CMAKE_COMMAND}" "-DMANIFEST=${CMAKE_BINARY_DIR}/manifest.json" "-DEXPECT_VERSION=${PLUGIN_VERSION}"
-    "-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+    "-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}" "-DREADME=${CMAKE_SOURCE_DIR}/README.md" -P
+    "${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
 )
 add_test(
   NAME check-manifest-catches-unfilled
@@ -572,3 +573,24 @@ add_test(
     "-DEXPECT=urls.support is missing|||has_icon is not true or false|||version is 0.0.1, expected 0.0.2|||os_arch is windows-x64"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
+foreach(
+  _readme_bad
+  IN
+  ITEMS
+    readme-duplicate-current.md
+    readme-bold-current.md
+    readme-italic-release.md
+    readme-paren-link-current.md
+    readme-shortcut-entity-current.md
+    readme-nbsp-current.md
+    readme-apostrophe-url-current.md
+)
+  add_test(
+    NAME check-manifest-catches-${_readme_bad}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-manifest.cmake"
+      "-DSCRIPT_ARGS=-DMANIFEST=${CMAKE_BINARY_DIR}/manifest.json|||-DEXPECT_VERSION=${PLUGIN_VERSION}|||-DEXPECT_OS_ARCH_REGEX=${_manifest_os_arch}|||-DREADME=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/${_readme_bad}"
+      "-DEXPECT=README must declare 'current release' exactly once" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+  )
+endforeach()

@@ -3096,6 +3096,9 @@ int main(int argc, char **argv)
 						->text()
 						.contains(QStringLiteral("Blackout (Session)")));
 				REQUIRE(help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpSpeed")) != nullptr);
+				REQUIRE(help->findChild<QLabel *>(QStringLiteral("mfdDeskHelpSpeed"))
+						->text()
+						.contains(QStringLiteral("Shift + Play")));
 				/* the web link: at the top of the guide, above the pads text, its whole text shown */
 				auto *web = help->findChild<QPushButton *>(QStringLiteral("mfdDeskHelpWeb"));
 				REQUIRE(web && web->isVisible());
@@ -3469,6 +3472,11 @@ int main(int argc, char **argv)
 				again();
 				REQUIRE(video->isVisible());
 				REQUIRE(sd->findChild<QWidget *>(QStringLiteral("mfdDeskSpeedDial"))->isVisible());
+				auto *loop_btn = sd->findChild<QPushButton *>(QStringLiteral("mfdDeskVjsterLoop"));
+				REQUIRE(loop_btn && loop_btn->isVisible());
+				REQUIRE(loop_btn->text() == QStringLiteral("Loop"));
+				REQUIRE(loop_btn->toolTip() ==
+					QStringLiteral("Loop or unloop the video. On the APC40: Shift + Play."));
 				eng.desk_video_controls = was_video;
 			}
 
@@ -3609,6 +3617,36 @@ int main(int argc, char **argv)
 				again();
 			}
 			eng.midi_dev.is_open = true;
+
+			/* 1.8.0: the dock's Loop button emits vjster.loop.video and shows unconfirmed status feedback */
+			{
+				const bool was_video = eng.desk_video_controls;
+				mfd_engine_set_desk_video_controls(&eng, true);
+				again();
+				auto *loop_btn = sd->findChild<QPushButton *>(QStringLiteral("mfdDeskVjsterLoop"));
+				REQUIRE(loop_btn && loop_btn->isVisible() && loop_btn->isEnabled());
+				struct LoopCapture {
+					int count = 0;
+					QString last_action;
+				} cap;
+				mfd_vendor_set_event_sink(
+					[](const char *event_name, obs_data_t *event_data, void *ud) {
+						auto *c = static_cast<LoopCapture *>(ud);
+						if (event_name && std::strcmp(event_name, "vjster_action") == 0) {
+							++c->count;
+							c->last_action = QString::fromUtf8(
+								obs_data_get_string(event_data, "action"));
+						}
+					},
+					&cap);
+				loop_btn->click();
+				pump_ui();
+				mfd_vendor_set_event_sink(nullptr, nullptr);
+				REQUIRE(cap.count == 1 && cap.last_action == QStringLiteral("vjster.loop.video"));
+				REQUIRE(status->text() ==
+					QStringLiteral("Last request from this dock: Loop (unconfirmed)"));
+				eng.desk_video_controls = was_video;
+			}
 
 			sd->hide();
 			delete sd;

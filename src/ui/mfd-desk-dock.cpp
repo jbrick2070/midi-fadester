@@ -518,6 +518,7 @@ private:
 	QPushButton *vs_downbeat_ = nullptr;
 	MfdSpeedDial *speed_dial_ = nullptr;
 	QPushButton *vj_play_ = nullptr;
+	QPushButton *vj_loop_ = nullptr;
 	QPushButton *vj_presets_[6] = {};
 	QWidget *vj_box_ = nullptr; /* the video speed rows: shown only when switched on (the Advanced tab) */
 	void vjSteps(int steps);
@@ -930,13 +931,14 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	root->addLayout(vs_buttons);
 
 	/* VJster: the video's speed through Fadester Companion. A dial for fine changes (the desk's Tempo knob), a row of
-	 * preset speeds with 1x (the desk's Tap Tempo), and Play / Pause. */
+	 * preset speeds with 1x (the desk's Tap Tempo), Play / Pause and Loop. */
 	vj_box_ = new QWidget(this);
 	vj_box_->setObjectName(QStringLiteral("mfdDeskVideoBox"));
 	auto *vj_col = new QVBoxLayout(vj_box_);
 	vj_col->setContentsMargins(0, 0, 0, 0);
 	vj_col->setSpacing(6);
 	auto *vj_row = new QHBoxLayout();
+	vj_row->setSpacing(4);
 	auto *vj_name = new QLabel(mfdText("Desk.VjsterTitle", "Video speed"), this);
 	vj_name->setToolTip(mfdText("Desk.VjsterNote",
 				    "Video speed in VJster (Chrome or the OBS video page), through Fadester "
@@ -960,6 +962,18 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 		}
 	});
 	vj_row->addWidget(vj_play_);
+	vj_loop_ = makeButton(mfdText("Desk.VjsterLoopTip", "Loop or unloop the video. On the APC40: Shift + Play."),
+			      48, kButtonHeight);
+	vj_loop_->setObjectName(QStringLiteral("mfdDeskVjsterLoop"));
+	vj_loop_->setText(mfdText("Desk.VjsterLoop", "Loop"));
+	connect(vj_loop_, &QPushButton::pressed, this, [this]() {
+		if (physical(vj_loop_)) {
+			mfd_engine_desk_vjster_loop(eng_);
+			sayStatus(mfdFill(mfdText("Desk.VjsterAsked", "Last request from this dock: %1 (unconfirmed)"),
+					  {vj_loop_->text()}));
+		}
+	});
+	vj_row->addWidget(vj_loop_);
 	vj_col->addLayout(vj_row);
 	auto *preset_row = new QHBoxLayout();
 	preset_row->setSpacing(3);
@@ -1110,8 +1124,8 @@ void MfdDeskDock::showHelp()
 		 mfdText("Desk.Help.Speed",
 			 "Video speed (with Fadester Companion and VJster running): the Tempo knob makes the video 0.05x faster "
 			 "or slower per click (Shift + Tempo: 0.25x), Nudge \xE2\x88\x92 / + 0.25x slower or faster, Tap Tempo "
-			 "back to 1x, Play plays or pauses it. It goes through VJster because an OBS media source restarts when "
-			 "its speed changes.")},
+			 "back to 1x, Play plays or pauses it (Shift + Play: loop or unloop it). It goes through VJster because "
+			 "an OBS media source restarts when its speed changes.")},
 	};
 	for (const auto &part : parts) {
 		auto *text = new QLabel(part.second, dlg);
@@ -1641,6 +1655,7 @@ void MfdDeskDock::refresh()
 		vj_box_->setVisible(view_.video_controls);
 	}
 	paintButton(vj_play_, 0x334155U, true); /* always: VJster does not need the desk */
+	paintButton(vj_loop_, 0x334155U, true);
 	for (int k = 0; k < 6; ++k) {
 		paintButton(vj_presets_[k], k == 2 ? 0x64748BU : 0x334155U, true); /* 1x stands out */
 	}

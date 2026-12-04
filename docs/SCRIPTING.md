@@ -21,7 +21,7 @@ Midi Fadester registers an obs-websocket 5 vendor API. Call it with `CallVendorR
 
 | Event | When |
 |---|---|
-| `vjster_action` | The APC40's video speed controls (see [APC40 mkII pads](APC40.md)). |
+| `vjster_action` | The APC40's and Fadester Desk dock's video speed, play / pause and loop controls (`vjster.speed.step`, `vjster.speed.reset`, `vjster.speed.set`, `vjster.playPause`, `vjster.loop.video`; see [APC40 mkII pads](APC40.md)). |
 | `fader_changed` | A value changes, at most 30 times a second per slot. Fields: `slot`, `value`, `display_value` and `origin` (`midi`, `ui`, `api`, `auto_fade` or `obs`). |
 | `state_changed` | A job, device, layout or Studio Mode changes. |
 

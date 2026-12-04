@@ -47,7 +47,7 @@
  *   Tempo knob (CC 13, relative)            each detent 0.05x faster or slower; with Shift held 0.25x
  *   Nudge - / Nudge + (notes 100 / 101)     0.25x slower / faster
  *   Tap Tempo (note 99)                     back to 1x (with Shift: Visual Sidechain downbeat resync)
- *   Play (note 91)                          play or pause the video
+ *   Play (note 91)                          play or pause the video (with Shift: loop or unloop the video)
  *
  * Darken is left out of the punch modes: fading a Darken layer down turns its rectangle black.
  *
@@ -132,6 +132,7 @@ enum mfd_vj_action_kind {
 	MFD_VJ_ACTION_BLACKOUT_TOGGLE, /* Program to black, or back (Session) */
 	MFD_VJ_ACTION_SCENE_FADE,      /* strip = top-row pad 1..7: Preview to Program at that pad's length */
 	MFD_VJ_ACTION_SCENE_CUT,       /* top-row pad 0 (yellow): Preview to Program at once */
+	MFD_VJ_ACTION_VIDEO_LOOP,      /* loop or unloop the video */
 };
 
 /* What a Scene Launch button shows. */

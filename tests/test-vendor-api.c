@@ -2472,7 +2472,7 @@ static void vj_layer_slot(struct mfd_engine *eng, int idx, const char *source)
 struct vj_speed_log {
 	int events;
 	int steps;
-	char actions[256];
+	char actions[512];
 };
 
 static void on_vj_speed_event(const char *event_name, obs_data_t *event_data, void *user_data)
@@ -2549,6 +2549,43 @@ static int test_vj_speed_events(void)
 	eng->vj_speed_sent_ns = 0;
 	mfd_engine_tick(eng, 0.016f);
 	REQUIRE(log.events == 6 && log.steps == 3);
+
+	/* Shift + Play: video loop toggle. Ordered bounded counter: two presses emit 2 events (no XOR cancel), and a
+	 * burst of 12 caps cleanly at MFD_VJ_LOOP_PRESS_CAP (8). */
+	{
+		struct vj_speed_log loop_log;
+		memset(&loop_log, 0, sizeof(loop_log));
+		mfd_vendor_set_event_sink(on_vj_speed_event, &loop_log);
+
+		push_midi_note(eng, true, 0, 98);
+		push_midi_note(eng, true, 0, 91);
+		push_midi_note(eng, false, 0, 91);
+		push_midi_note(eng, false, 0, 98);
+		mfd_engine_tick(eng, 0.016f);
+		REQUIRE(loop_log.events == 1 && strcmp(loop_log.actions, "vjster.loop.video;") == 0);
+
+		memset(&loop_log, 0, sizeof(loop_log));
+		push_midi_note(eng, true, 0, 98);
+		push_midi_note(eng, true, 0, 91);
+		push_midi_note(eng, false, 0, 91);
+		push_midi_note(eng, true, 0, 91);
+		push_midi_note(eng, false, 0, 91);
+		push_midi_note(eng, false, 0, 98);
+		mfd_engine_tick(eng, 0.016f);
+		REQUIRE(loop_log.events == 2 && strcmp(loop_log.actions, "vjster.loop.video;vjster.loop.video;") == 0);
+
+		memset(&loop_log, 0, sizeof(loop_log));
+		push_midi_note(eng, true, 0, 98);
+		for (int k = 0; k < 12; ++k) {
+			push_midi_note(eng, true, 0, 91);
+			push_midi_note(eng, false, 0, 91);
+		}
+		push_midi_note(eng, false, 0, 98);
+		mfd_engine_tick(eng, 0.016f);
+		REQUIRE(loop_log.events == (int)MFD_VJ_LOOP_PRESS_CAP && eng->vj_loop_presses == 0U);
+
+		mfd_vendor_set_event_sink(on_vj_speed_event, &log);
+	}
 
 	/* A strip learned on the Tempo knob keeps it; so do pads turned off. */
 	struct mfd_fader_slot *s = &eng->fader_slots[3];
@@ -3717,6 +3754,23 @@ static int test_vj_fill_follow_and_desk(void)
 		REQUIRE(eng->vj_speed_steps == 0 && eng->vj_speed_actions == 0U && eng->vj_speed_set_rate == 1.5);
 		mfd_engine_desk_vjster_rate(eng, 9.0); /* outside 0.25..4: refused */
 		REQUIRE(eng->vj_speed_set_rate == 1.5);
+		{
+			struct vj_speed_log desk_loop_log;
+			memset(&desk_loop_log, 0, sizeof(desk_loop_log));
+			mfd_vendor_set_event_sink(on_vj_speed_event, &desk_loop_log);
+			mfd_engine_desk_vjster_loop(eng);
+			REQUIRE(desk_loop_log.events == 1 && strcmp(desk_loop_log.actions, "vjster.loop.video;") == 0 &&
+				eng->vj_loop_presses == 0U);
+			memset(&desk_loop_log, 0, sizeof(desk_loop_log));
+			mfd_engine_lock(eng);
+			for (int k = 0; k < 12; ++k) {
+				mfd_engine_desk_vjster_loop(eng);
+			}
+			REQUIRE(eng->vj_loop_presses == MFD_VJ_LOOP_PRESS_CAP && desk_loop_log.events == 0);
+			mfd_engine_unlock(eng);
+			REQUIRE(desk_loop_log.events == (int)MFD_VJ_LOOP_PRESS_CAP && eng->vj_loop_presses == 0U);
+			mfd_vendor_set_event_sink(NULL, NULL);
+		}
 		eng->vj_speed_sent_ns = 0U;
 		eng->midi_dev.is_open = true;
 

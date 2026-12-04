@@ -4,7 +4,14 @@ Every release, newest first. [Back to the README](../README.md).
 
 Releases are built by GitHub Actions from a version tag as a draft, then published on the [Releases](https://github.com/jbrick2070/midi-fadester/releases) page with checksums.
 
-## 1.7.0 — 2026-12-02, the current release
+## 1.8.0 — 2026-12-03, the current release
+
+Every product of the Fadester suite moves to 1.8.0 together, adding VJster clip looping across every controller surface.
+
+- **APC40 mkII and Fadester Desk dock:** **Shift + Play** on the APC40 mkII and the new **Loop** button on the Fadester Desk dock's **Video speed** row loop or unloop the current VJster video through Fadester Companion 1.8.0 (the obs-websocket vendor event `vjster_action` with `{"action": "vjster.loop.video"}`). Rapid toggle bursts are delivered in order up to a bounded queue (cap 8) so double-toggles stay in sync.
+- **Built-in guide and translations:** the dock's **Loop** button, its tooltip, and the *What the pads do* guide (**?**) are updated in all 13 languages. Visual Sidechain's Tape Deck is unchanged.
+
+## 1.7.0 — 2026-12-02
 
 Midi Fadester 1.7.0: easier to start, easier to understand. Setup, the plugin and the help now walk you from install to your first fade, whatever controller you use — or none — with Help one click away in 13 languages, and every label matching what OBS shows.
 
