@@ -611,12 +611,14 @@ struct mfd_engine {
 	struct mfd_vj_pads vj;
 	float vj_fade_restore[MFD_VJ_STRIPS];  /* the level a Clip Stop faded out from */
 	uint16_t vj_led_sent[MFD_VJ_MAX_LEDS]; /* channel << 8 | velocity last sent per LED index; 0xFFFF = unknown */
-	bool vj_refresh_pending;               /* re-read the strips' layers and blend modes on the next tick */
-	bool vj_was_active;                    /* the pads applied last tick (to turn the lights off when they stop) */
-	bool vj_state_dirty;                   /* a pad changed something: tell obs-websocket clients once */
-	char vj_said[MFD_VJ_STRIPS][96];       /* the last "why not" line per strip, said once */
-	float vj_blink_sec;                    /* Record blinks in software: the desk's Record lamp is on or off only */
-	int cached_transition_ms;              /* OBS's transition length, read on the UI thread (Blackout's fade) */
+	uint32_t vj_led_gen; /* bumped when the lights are turned off: a batch collected before is dropped */
+	volatile bool vj_led_send_failed; /* a send after the unlock failed: send everything again */
+	bool vj_refresh_pending;          /* re-read the strips' layers and blend modes on the next tick */
+	bool vj_was_active;               /* the pads applied last tick (to turn the lights off when they stop) */
+	bool vj_state_dirty;              /* a pad changed something: tell obs-websocket clients once */
+	char vj_said[MFD_VJ_STRIPS][96];  /* the last "why not" line per strip, said once */
+	float vj_blink_sec;               /* Record blinks in software: the desk's Record lamp is on or off only */
+	int cached_transition_ms;         /* OBS's transition length, read on the UI thread (Blackout's fade) */
 	char vj_home_key[MFD_VJ_STRIPS][2 * MFD_SOURCE_NAME_MAX + 2]; /* scene + source the home blend was read for */
 	/* Punched sources saved with the scene collection (home blend per scene + source), put back once it has loaded:
 	 * OBS saves the scenes before Midi Fadester hears that it is closing, and an autosave or a crash keeps a punch. */

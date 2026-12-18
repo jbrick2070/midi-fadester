@@ -356,6 +356,31 @@ add_test(
     "-DEXPECT=reads g_main_win off OBS's thread" -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
 )
 
+add_test(
+  NAME check-thread-rules
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-thread-rules.cmake"
+)
+foreach(
+  _case
+  IN
+  ITEMS
+    "led-send|vj_send_leds_unlocked(eng,|the LED send after the unlock"
+    "out-lock|pthread_mutex_lock(&g_midi_out_mutex)|the MIDI Out lock"
+)
+  string(REPLACE "|" ";" _parts "${_case}")
+  list(GET _parts 0 _name)
+  list(GET _parts 1 _remove)
+  list(GET _parts 2 _expected)
+  add_test(
+    NAME check-thread-rules-catches-${_name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-thread-rules.cmake"
+      "-DSCRIPT_ARGS=-DSOURCE_DIR=${CMAKE_SOURCE_DIR}|||-DREMOVE=${_remove}" "-DEXPECT=${_expected}" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+  )
+endforeach()
+
 # Every source file of the plugin, by pattern, so that a new file is covered without anyone adding it here (H-11): the
 # hand-kept list had left out mfd-tbar.cpp, the one file that used a timer, and nearly all of src/vs. The live
 # self-test harness inside "#ifdef MFD_ENABLE_SELF_TEST" is the test's only exception, and it skips just that text.

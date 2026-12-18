@@ -7,6 +7,7 @@ Releases are built by GitHub Actions from a version tag as a draft, then publish
 ## Unreleased
 
 - **Closing OBS:** a crossfader move that arrives while OBS closes no longer reaches OBS's main window after it is gone.
+- **APC40 mkII lights:** the pad lights are sent after the video frame's work, outside the engine's lock, so a slow MIDI driver no longer holds up OBS's video thread.
 
 ## 1.8.0 — 2026-12-03, the current release
 

@@ -4,3 +4,6 @@ Baseline Round 1: all pass
 INFO Round 1 start commit bb9ade50914275c7fefcb796c169172cb5719296
 RUNNING 2026-12-18T22:56Z
 INFO Sprint 1 fail-first check-tbar-wiring failed as expected: mfd_tbar_driver_apply reads g_main_win off OBS's thread
+RUNNING 2026-12-18T23:00Z
+INFO Sprint 2 fail-first check-thread-rules failed as expected: vj_collect_leds_locked and g_midi_out_mutex missing
+WARN Sprint 2: midi_detach_handles_locked also bumps vj_led_gen and resets vj_led_sent so an in-flight batch for an old device is dropped on reopen and pads re-light cleanly

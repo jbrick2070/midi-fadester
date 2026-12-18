@@ -169,6 +169,8 @@ bool mfd_engine_init_mutex(struct mfd_engine *eng)
 	eng->vj_loop_presses = 0U;
 	eng->vj_speed_steps = 0;
 	memset(eng->vj_led_sent, 255, sizeof(eng->vj_led_sent));
+	eng->vj_led_gen = 0U;
+	os_atomic_store_bool(&eng->vj_led_send_failed, false);
 	eng->vj_refresh_pending = true;
 	if (pthread_mutex_init_recursive(&eng->state_mutex) != 0) {
 		return false;
@@ -559,6 +561,9 @@ static void midi_port_list_read(struct mfd_midi_port_list *ports)
  * inside it for short state updates only, never the other way round. */
 static pthread_mutex_t g_midi_io_mutex = PTHREAD_MUTEX_INITIALIZER;
 
+/* Guards midi_dev.out_handle and every MIDI Out send. Taken after the engine lock, never before it. */
+static pthread_mutex_t g_midi_out_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 static void refresh_apc40_detected_locked(struct mfd_engine *eng, const struct mfd_midi_port_list *ports)
 {
 	if (!eng) {
@@ -593,7 +598,11 @@ static void midi_detach_handles_locked(struct mfd_engine *eng, struct mfd_winmm_
 	*old = eng->midi_dev;
 	old->callback_owner = NULL;
 	eng->midi_dev.handle = NULL;
+	pthread_mutex_lock(&g_midi_out_mutex);
 	eng->midi_dev.out_handle = NULL;
+	++eng->vj_led_gen;
+	pthread_mutex_unlock(&g_midi_out_mutex);
+	memset(eng->vj_led_sent, 255, sizeof(eng->vj_led_sent));
 	/* Closing a port raises device_closed_unexpectedly through its callback; the tick must not read that as an
 	 * unplug. Cleared again under the lock by midi_io_done_locked once the flag is back down. */
 	eng->midi_io_busy = true;
@@ -615,7 +624,9 @@ static void midi_install_device_locked(struct mfd_engine *eng, const struct mfd_
 {
 	struct mfd_winmm_device *dst = &eng->midi_dev;
 	dst->handle = fresh->handle;
+	pthread_mutex_lock(&g_midi_out_mutex);
 	dst->out_handle = fresh->out_handle;
+	pthread_mutex_unlock(&g_midi_out_mutex);
 	dst->is_open = fresh->is_open;
 	dst->error_kind = fresh->error_kind;
 	dst->error_operation = fresh->error_operation;
@@ -6803,17 +6814,29 @@ static void vj_tidy_locked(struct mfd_engine *eng)
 	}
 }
 
-/* Sends the LEDs that changed (a dirty table, so a quiet tick sends nothing). */
-static void vj_flush_leds_locked(struct mfd_engine *eng)
+struct vj_led_msg {
+	uint8_t status;
+	uint8_t data1;
+	uint8_t data2;
+};
+
+#define VJ_LED_BATCH_MAX 50
+
+/* Collects the LEDs that changed (a dirty table, so a quiet tick collects nothing). Sent after the engine unlock. */
+static size_t vj_collect_leds_locked(struct mfd_engine *eng, struct vj_led_msg *out, size_t cap, uint32_t *out_gen)
 {
+	*out_gen = eng->vj_led_gen;
 	if (!vj_active(eng) || !mfd_winmm_has_output(&eng->midi_dev) ||
 	    os_atomic_load_bool(&eng->midi_dev.device_closed_unexpectedly)) {
-		return;
+		return 0U;
+	}
+	if (os_atomic_exchange_bool(&eng->vj_led_send_failed, false)) {
+		memset(eng->vj_led_sent, 255, sizeof(eng->vj_led_sent));
 	}
 	struct mfd_vj_led leds[MFD_VJ_MAX_LEDS];
 	size_t n = mfd_vj_pads_leds(&eng->vj, leds, MFD_VJ_MAX_LEDS);
-	unsigned sent = 0U;
-	for (size_t i = 0; i < n && sent < 48U; ++i) {
+	size_t count = 0U;
+	for (size_t i = 0; i < n && count < 48U; ++i) {
 		uint16_t key = (uint16_t)(((unsigned)leds[i].channel << 8) | leds[i].velocity);
 		if (eng->vj_led_sent[i] == key) {
 			continue;
@@ -6821,21 +6844,47 @@ static void vj_flush_leds_locked(struct mfd_engine *eng)
 		/* A pulse or blink runs between the pad's primary colour (channel 1) and this one: the dim end goes first,
 		 * so the pad stays lit if the desk does not animate it. */
 		bool animated = leds[i].rgb && leds[i].channel != 0U;
-		if (animated && !mfd_winmm_send_short(&eng->midi_dev, 0x90U, leds[i].note, leds[i].primary)) {
+		size_t need = animated ? 2U : 1U;
+		if (count + need > cap) {
 			break;
 		}
-		if (!mfd_winmm_send_short(&eng->midi_dev, (uint8_t)(0x90U | leds[i].channel), leds[i].note,
-					  leds[i].velocity)) {
-			break; /* the desk is going away: try again next tick, not 55 times now */
+		if (animated) {
+			out[count].status = 0x90U;
+			out[count].data1 = leds[i].note;
+			out[count].data2 = leds[i].primary;
+			++count;
 		}
+		out[count].status = (uint8_t)(0x90U | leds[i].channel);
+		out[count].data1 = leds[i].note;
+		out[count].data2 = leds[i].velocity;
+		++count;
 		eng->vj_led_sent[i] = key;
-		sent += animated ? 2U : 1U;
 	}
+	return count;
+}
+
+static void vj_send_leds_unlocked(struct mfd_engine *eng, const struct vj_led_msg *msgs, size_t count, uint32_t gen)
+{
+	if (count == 0U) {
+		return;
+	}
+	pthread_mutex_lock(&g_midi_out_mutex);
+	if (eng->vj_led_gen == gen) {
+		for (size_t i = 0; i < count; ++i) {
+			if (!mfd_winmm_send_short(&eng->midi_dev, msgs[i].status, msgs[i].data1, msgs[i].data2)) {
+				os_atomic_set_bool(&eng->vj_led_send_failed, true);
+				break; /* the desk is going away: try again next tick, not 55 times now */
+			}
+		}
+	}
+	pthread_mutex_unlock(&g_midi_out_mutex);
 }
 
 /* Turns off every LED the pads lit (pads turned off, OBS closing). */
 static void vj_leds_off_locked(struct mfd_engine *eng)
 {
+	pthread_mutex_lock(&g_midi_out_mutex);
+	++eng->vj_led_gen;
 	if (mfd_winmm_has_output(&eng->midi_dev)) {
 		struct mfd_vj_led leds[MFD_VJ_MAX_LEDS];
 		size_t n = mfd_vj_pads_leds(&eng->vj, leds, MFD_VJ_MAX_LEDS);
@@ -6848,6 +6897,7 @@ static void vj_leds_off_locked(struct mfd_engine *eng)
 			}
 		}
 	}
+	pthread_mutex_unlock(&g_midi_out_mutex);
 	memset(eng->vj_led_sent, 255, sizeof(eng->vj_led_sent));
 }
 
@@ -8447,7 +8497,9 @@ void mfd_engine_tick(struct mfd_engine *eng, float seconds)
 	}
 	vj_tidy_locked(eng);
 	vj_hold_epoch_sync_locked(eng);
-	vj_flush_leds_locked(eng);
+	struct vj_led_msg leds[VJ_LED_BATCH_MAX];
+	uint32_t led_gen = 0U;
+	const size_t nleds = vj_collect_leds_locked(eng, leds, VJ_LED_BATCH_MAX, &led_gen);
 	if (eng->tbar_deferred && eng->tbar_deferred(false)) {
 		/* A T-bar command is parked behind a transition that is still ending (C-07): the tick is the clock that
 		 * asks the UI thread to try it again, about every 25 ms. No timer. */
@@ -8475,6 +8527,7 @@ void mfd_engine_tick(struct mfd_engine *eng, float seconds)
 		mfd_engine_notify_state_changed(eng);
 	}
 	mfd_engine_unlock(eng);
+	vj_send_leds_unlocked(eng, leds, nleds, led_gen);
 	for (int k = 0; k < mix_count; ++k) {
 		mfd_vendor_send_mix_set(eng, mix_slots[k], mix_revs[k], mix_dbs[k]);
 	}

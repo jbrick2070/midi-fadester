@@ -1,0 +1,107 @@
+# Midi Fadester: thread and locking rules across src/
+# Copyright (C) 2026 Jeffrey A. Brick
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# Checks structural thread and locking invariants in src/obs/mfd-engine.c (and other sources added in later sprints).
+# Run with:
+#   cmake -DSOURCE_DIR=<repo> [-DREMOVE=<text>] -P check-thread-rules.cmake
+# REMOVE takes a text out of the read source first (the negative tests: each removal must be caught).
+
+cmake_minimum_required(VERSION 3.28)
+
+if(NOT DEFINED SOURCE_DIR OR NOT EXISTS "${SOURCE_DIR}/src/obs/mfd-engine.c")
+  message(FATAL_ERROR "SOURCE_DIR is required and must contain src/obs/mfd-engine.c")
+endif()
+
+file(READ "${SOURCE_DIR}/src/obs/mfd-engine.c" _engine)
+string(REPLACE "\r\n" "\n" _engine "${_engine}")
+if(DEFINED REMOVE AND NOT "${REMOVE}" STREQUAL "")
+  string(REPLACE "${REMOVE}" "" _engine "${_engine}")
+endif()
+
+set(_faults "")
+
+# The text of one function: from "\n<prefix>" to the first "\n}\n" after it (works for wrapped signatures).
+function(function_body_from text prefix out)
+  string(FIND "${text}" "\n${prefix}" _at)
+  if(_at EQUAL -1)
+    set(${out} "" PARENT_SCOPE)
+    return()
+  endif()
+  string(SUBSTRING "${text}" ${_at} -1 _rest)
+  string(FIND "${_rest}" "\n}\n" _end)
+  if(_end EQUAL -1)
+    set(${out} "${_rest}" PARENT_SCOPE)
+    return()
+  endif()
+  string(SUBSTRING "${_rest}" 0 ${_end} _body)
+  set(${out} "${_body}" PARENT_SCOPE)
+endfunction()
+
+# Fails unless every text is in body, in this order.
+function(require_in_order what body)
+  set(_pos 0)
+  foreach(_text IN LISTS ARGN)
+    string(SUBSTRING "${body}" ${_pos} -1 _tail)
+    string(FIND "${_tail}" "${_text}" _found)
+    if(_found EQUAL -1)
+      set(_faults "${_faults}\n  ${what}: '${_text}' is missing (or out of order)" PARENT_SCOPE)
+      return()
+    endif()
+    math(EXPR _pos "${_pos} + ${_found} + 1")
+  endforeach()
+endfunction()
+
+function_body_from("${_engine}" "void mfd_engine_tick(struct mfd_engine *eng, float seconds)" _tick)
+require_in_order(
+  "the LED send after the unlock"
+  "${_tick}"
+  "vj_collect_leds_locked(eng,"
+  "mfd_engine_unlock(eng);"
+  "vj_send_leds_unlocked(eng,"
+)
+string(FIND "${_tick}" "mfd_winmm_send_short(" _tick_send)
+if(NOT _tick_send EQUAL -1)
+  set(_faults "${_faults}\n  mfd_engine_tick sends MIDI under the engine lock")
+endif()
+
+function_body_from("${_engine}" "static void vj_send_leds_unlocked(" _send)
+require_in_order(
+  "the MIDI Out lock"
+  "${_send}"
+  "pthread_mutex_lock(&g_midi_out_mutex);"
+  "mfd_winmm_send_short("
+  "pthread_mutex_unlock(&g_midi_out_mutex);"
+)
+
+function_body_from("${_engine}" "static void midi_detach_handles_locked(" _detach)
+require_in_order(
+  "the MIDI Out lock"
+  "${_detach}"
+  "pthread_mutex_lock(&g_midi_out_mutex);"
+  "eng->midi_dev.out_handle = NULL;"
+  "pthread_mutex_unlock(&g_midi_out_mutex);"
+)
+
+function_body_from("${_engine}" "static void midi_install_device_locked(" _install)
+require_in_order(
+  "the MIDI Out lock"
+  "${_install}"
+  "pthread_mutex_lock(&g_midi_out_mutex);"
+  "dst->out_handle = fresh->out_handle;"
+  "pthread_mutex_unlock(&g_midi_out_mutex);"
+)
+
+function_body_from("${_engine}" "static void vj_leds_off_locked(" _off)
+require_in_order(
+  "the MIDI Out lock"
+  "${_off}"
+  "pthread_mutex_lock(&g_midi_out_mutex);"
+  "++eng->vj_led_gen;"
+  "pthread_mutex_unlock(&g_midi_out_mutex);"
+)
+
+if(NOT "${_faults}" STREQUAL "")
+  message(FATAL_ERROR "Thread rules:${_faults}")
+endif()
+message(STATUS "Thread rules: every rule holds")
