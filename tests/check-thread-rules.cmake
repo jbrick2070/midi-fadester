@@ -9,14 +9,21 @@
 
 cmake_minimum_required(VERSION 3.28)
 
-if(NOT DEFINED SOURCE_DIR OR NOT EXISTS "${SOURCE_DIR}/src/obs/mfd-engine.c")
-  message(FATAL_ERROR "SOURCE_DIR is required and must contain src/obs/mfd-engine.c")
+if(
+  NOT DEFINED SOURCE_DIR
+  OR NOT EXISTS "${SOURCE_DIR}/src/obs/mfd-engine.c"
+  OR NOT EXISTS "${SOURCE_DIR}/src/obs/mfd-layer-filter.c"
+)
+  message(FATAL_ERROR "SOURCE_DIR is required and must contain src/obs/mfd-engine.c and src/obs/mfd-layer-filter.c")
 endif()
 
 file(READ "${SOURCE_DIR}/src/obs/mfd-engine.c" _engine)
 string(REPLACE "\r\n" "\n" _engine "${_engine}")
+file(READ "${SOURCE_DIR}/src/obs/mfd-layer-filter.c" _layer_filter)
+string(REPLACE "\r\n" "\n" _layer_filter "${_layer_filter}")
 if(DEFINED REMOVE AND NOT "${REMOVE}" STREQUAL "")
   string(REPLACE "${REMOVE}" "" _engine "${_engine}")
+  string(REPLACE "${REMOVE}" "" _layer_filter "${_layer_filter}")
 endif()
 
 set(_faults "")
@@ -99,6 +106,16 @@ require_in_order(
   "pthread_mutex_lock(&g_midi_out_mutex);"
   "++eng->vj_led_gen;"
   "pthread_mutex_unlock(&g_midi_out_mutex);"
+)
+
+function_body_from("${_layer_filter}" "obs_source_t *mfd_ensure_layer_opacity_filter(obs_source_t *target_source)" _ensure)
+require_in_order(
+  "the fade filter lock"
+  "${_ensure}"
+  "pthread_mutex_lock(&g_opacity_filter_mutex);"
+  "obs_source_get_filter_by_name("
+  "obs_source_filter_add(target_source, created);"
+  "pthread_mutex_unlock(&g_opacity_filter_mutex);"
 )
 
 if(NOT "${_faults}" STREQUAL "")

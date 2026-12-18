@@ -447,6 +447,8 @@ struct mfd_scene_graph_ops {
 	void (*run_vj_command)(const struct mfd_vj_command *cmd, void *user_data);
 	/* Optional: a source's level as the layer filter holds it now, 0..1 (headless tests). */
 	bool (*get_opacity)(const char *source_name, float *out_alpha_01, void *user_data);
+	void (*ensure_opacity_filter)(const char *source_name,
+				      void *user_data); /* tests: the private fade filter is asked for; NULL: nothing */
 };
 
 /*
@@ -531,6 +533,7 @@ struct mfd_engine {
 	/* A-03: a re-check on the video thread found a Filter Setting strip whose filter properties must be read
 	 * again; the UI thread's flush does it. */
 	bool filter_meta_refresh_pending;
+	bool opacity_filters_pending;    /* a strip's layers changed: make their fade filters on the UI thread */
 	bool filter_meta_defer_for_test; /* tests: behave as on the video thread (never read properties in a re-check) */
 	bool midi_disconnect_handled;
 

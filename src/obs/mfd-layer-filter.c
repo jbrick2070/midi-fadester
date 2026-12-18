@@ -224,6 +224,10 @@ float mfd_layer_filter_get_opacity(obs_source_t *filter)
 	return f ? clamp01(f->opacity_01) : 1.0f;
 }
 
+/* The find, create and add of the fade filter are one step: the UI flush and the tick both ask for it; taken after
+ * the engine lock, never before it. */
+static pthread_mutex_t g_opacity_filter_mutex = PTHREAD_MUTEX_INITIALIZER;
+
 obs_source_t *mfd_ensure_layer_opacity_filter(obs_source_t *target_source)
 {
 	if (!target_source) {
@@ -235,8 +239,10 @@ obs_source_t *mfd_ensure_layer_opacity_filter(obs_source_t *target_source)
 		return NULL;
 	}
 
+	pthread_mutex_lock(&g_opacity_filter_mutex);
 	obs_source_t *existing = obs_source_get_filter_by_name(target_source, MFD_INTERNAL_OPACITY_FILTER_NAME);
 	if (existing) {
+		pthread_mutex_unlock(&g_opacity_filter_mutex);
 		return existing;
 	}
 
@@ -247,11 +253,13 @@ obs_source_t *mfd_ensure_layer_opacity_filter(obs_source_t *target_source)
 	obs_data_release(settings);
 
 	if (!created) {
+		pthread_mutex_unlock(&g_opacity_filter_mutex);
 		obs_log(LOG_ERROR, "Failed to create internal layer opacity filter on source '%s'",
 			obs_source_get_name(target_source));
 		return NULL;
 	}
 
 	obs_source_filter_add(target_source, created);
+	pthread_mutex_unlock(&g_opacity_filter_mutex);
 	return created;
 }

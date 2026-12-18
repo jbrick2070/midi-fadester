@@ -358,6 +358,7 @@ void mfd_engine_mark_ui_dirty(struct mfd_engine *eng, bool is_topology)
 	}
 	if (is_topology) {
 		++eng->config_topology_rev;
+		eng->opacity_filters_pending = true;
 	} else {
 		++eng->telemetry_rev;
 	}
@@ -400,6 +401,7 @@ static void vj_hold_epoch_sync_locked(struct mfd_engine *eng);
 static bool vj_active(const struct mfd_engine *eng);
 static bool midi_closed_unexpectedly_locked(struct mfd_engine *eng);
 static void refresh_filter_meta_on_ui_thread(struct mfd_engine *eng);
+static void prepare_opacity_filters_on_ui_thread(struct mfd_engine *eng);
 
 void mfd_engine_flush_pending_ui_work(struct mfd_engine *eng)
 {
@@ -512,6 +514,7 @@ void mfd_engine_flush_pending_ui_work(struct mfd_engine *eng)
 		mfd_engine_save_global_config(eng);
 	}
 	refresh_filter_meta_on_ui_thread(eng);
+	prepare_opacity_filters_on_ui_thread(eng);
 	if (check_health) {
 		mfd_engine_poll_midi_health_on_ui_thread(eng);
 	}
@@ -2596,6 +2599,81 @@ static void refresh_filter_meta_on_ui_thread(struct mfd_engine *eng)
 		mfd_engine_unlock(eng);
 	}
 	bfree(jobs);
+}
+
+/*
+ * Ensures the private fade filter exists on every active Layer or Two-Source strip's sources, on OBS's main thread
+ * and outside the engine lock, so the first fader move never loads the effect on the video thread (OPT-3).
+ */
+static void prepare_opacity_filters_on_ui_thread(struct mfd_engine *eng)
+{
+	char(*names)[MFD_SOURCE_NAME_MAX] = NULL;
+	int n = 0;
+	const struct mfd_scene_graph_ops *ops = NULL;
+	void *ops_ud = NULL;
+
+	mfd_engine_lock(eng);
+	if (!eng->opacity_filters_pending) {
+		mfd_engine_unlock(eng);
+		return;
+	}
+	eng->opacity_filters_pending = false;
+	names = bzalloc(sizeof(*names) * (2U * MFD_MAX_FADER_SLOTS));
+	for (int i = 0; i < MFD_MAX_FADER_SLOTS; ++i) {
+		const struct mfd_fader_slot *s = &eng->fader_slots[i];
+		if (!s->enabled || !s->cached_available) {
+			continue;
+		}
+		const char *candidates[2] = {NULL, NULL};
+		if (s->target_type == MFD_TARGET_SINGLE_LAYER) {
+			candidates[0] = s->source_a_name;
+		} else if (s->target_type == MFD_TARGET_TWO_SOURCE_MIX) {
+			candidates[0] = s->source_a_name;
+			candidates[1] = s->source_b_name;
+		} else {
+			continue;
+		}
+		for (int c = 0; c < 2; ++c) {
+			const char *nm = candidates[c];
+			if (!nm || nm[0] == '\0') {
+				continue;
+			}
+			bool dup = false;
+			for (int j = 0; j < n; ++j) {
+				if (strcmp(names[j], nm) == 0) {
+					dup = true;
+					break;
+				}
+			}
+			if (!dup && n < 2 * MFD_MAX_FADER_SLOTS) {
+				snprintf(names[n], sizeof(names[n]), "%s", nm);
+				++n;
+			}
+		}
+	}
+	ops = eng->scene_graph_ops;
+	ops_ud = eng->scene_graph_user_data;
+	mfd_engine_unlock(eng);
+
+	for (int k = 0; k < n; ++k) {
+		if (ops) {
+			if (ops->ensure_opacity_filter) {
+				ops->ensure_opacity_filter(names[k], ops_ud);
+			}
+		} else if (obs_initialized()) {
+			obs_source_t *src = obs_get_source_by_name(names[k]);
+			if (src) {
+				if (!obs_source_removed(src)) {
+					obs_source_t *filter = mfd_ensure_layer_opacity_filter(src);
+					if (filter) {
+						obs_source_release(filter);
+					}
+				}
+				obs_source_release(src);
+			}
+		}
+	}
+	bfree(names);
 }
 
 static void refresh_filter_slot_metadata_locked(struct mfd_engine *eng, int slot_index, bool *out_avail,

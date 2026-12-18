@@ -200,6 +200,7 @@ struct fake_sg_source {
 	float last_volume_mul;
 	int opacity_writes;
 	int volume_writes;
+	int ensure_calls;
 };
 
 struct fake_sg_scene {
@@ -546,6 +547,15 @@ static void fake_op_apply_opacity(const char *source_name, float alpha_01, bool 
 	if (src) {
 		src->last_opacity = alpha_01;
 		++src->opacity_writes;
+	}
+}
+
+static void fake_op_ensure_opacity_filter(const char *source_name, void *user_data)
+{
+	struct fake_scene_graph *sg = (struct fake_scene_graph *)user_data;
+	struct fake_sg_source *src = sg ? fake_sg_find_source(sg, source_name) : NULL;
+	if (src) {
+		++src->ensure_calls;
 	}
 }
 
@@ -4926,6 +4936,87 @@ static int test_tbar_registration(void)
 	return 0;
 }
 
+static int test_opacity_filter_precreate(void)
+{
+	static struct fake_scene_graph sg;
+	memset(&sg, 0, sizeof(sg));
+	fake_sg_add_source(&sg, "Cam", false);
+	fake_sg_add_source(&sg, "Loop A", false);
+	fake_sg_add_source(&sg, "Loop B", false);
+	fake_sg_add_scene(&sg, "Red");
+	fake_sg_scene_add_item(&sg, "Red", "Cam");
+	fake_sg_scene_add_item(&sg, "Red", "Loop A");
+	fake_sg_scene_add_item(&sg, "Red", "Loop B");
+
+	struct mfd_scene_graph_ops ops = g_fake_sg_ops;
+	ops.ensure_opacity_filter = fake_op_ensure_opacity_filter;
+	signal_handler_t *sh = NULL;
+	struct mfd_engine *eng = graph_test_engine(&sg, &ops, &sg, &sh);
+	REQUIRE(eng != NULL);
+
+	struct mfd_fader_slot *s1 = &eng->fader_slots[1];
+	snprintf(s1->id, sizeof(s1->id), "fader_1");
+	s1->enabled = true;
+	s1->cached_available = true;
+	s1->target_type = MFD_TARGET_SINGLE_LAYER;
+	snprintf(s1->scene_name, sizeof(s1->scene_name), "Red");
+	snprintf(s1->source_a_name, sizeof(s1->source_a_name), "Cam");
+
+	lock_order_mix_slot(eng, 2, "fader_2", "Red", "Loop A", "Loop B");
+	eng->fader_slots[2].cached_available = true;
+
+	/* Duplicate source on another strip must be requested only once per flush. */
+	struct mfd_fader_slot *s3 = &eng->fader_slots[3];
+	snprintf(s3->id, sizeof(s3->id), "fader_3");
+	s3->enabled = true;
+	s3->cached_available = true;
+	s3->target_type = MFD_TARGET_SINGLE_LAYER;
+	snprintf(s3->scene_name, sizeof(s3->scene_name), "Red");
+	snprintf(s3->source_a_name, sizeof(s3->source_a_name), "Cam");
+
+	struct fake_sg_source *cam = fake_sg_find_source(&sg, "Cam");
+	struct fake_sg_source *la = fake_sg_find_source(&sg, "Loop A");
+	struct fake_sg_source *lb = fake_sg_find_source(&sg, "Loop B");
+	REQUIRE(cam != NULL && la != NULL && lb != NULL);
+
+	mfd_engine_lock(eng);
+	mfd_engine_mark_ui_dirty(eng, true);
+	mfd_engine_unlock(eng);
+	mfd_engine_flush_pending_ui_work(eng);
+	REQUIRE(cam->ensure_calls == 1);
+	REQUIRE(la->ensure_calls == 1);
+	REQUIRE(lb->ensure_calls == 1);
+	REQUIRE(sg.total_opacity_writes == 0);
+
+	/* Second flush without another topology dirty does nothing. */
+	mfd_engine_flush_pending_ui_work(eng);
+	REQUIRE(cam->ensure_calls == 1);
+	REQUIRE(la->ensure_calls == 1);
+	REQUIRE(lb->ensure_calls == 1);
+
+	/* Telemetry-only dirty does not re-ensure. */
+	mfd_engine_lock(eng);
+	mfd_engine_mark_ui_dirty(eng, false);
+	mfd_engine_unlock(eng);
+	mfd_engine_flush_pending_ui_work(eng);
+	REQUIRE(cam->ensure_calls == 1);
+	REQUIRE(la->ensure_calls == 1);
+	REQUIRE(lb->ensure_calls == 1);
+
+	/* Another topology dirty asks once more. */
+	mfd_engine_lock(eng);
+	mfd_engine_mark_ui_dirty(eng, true);
+	mfd_engine_unlock(eng);
+	mfd_engine_flush_pending_ui_work(eng);
+	REQUIRE(cam->ensure_calls == 2);
+	REQUIRE(la->ensure_calls == 2);
+	REQUIRE(lb->ensure_calls == 2);
+	REQUIRE(sg.total_opacity_writes == 0);
+
+	graph_test_engine_free(eng, sh);
+	return 0;
+}
+
 int main(void)
 {
 	obs_module_lookup = text_lookup_create(MFD_TEST_LOCALE_FILE);
@@ -4960,6 +5051,7 @@ int main(void)
 	REQUIRE(test_pass2_layer_bindings() == 0);
 	REQUIRE(test_b07_bulk_paths_release_layers() == 0);
 	REQUIRE(test_blackout_logic() == 0);
+	REQUIRE(test_opacity_filter_precreate() == 0);
 	struct fake_scene_graph fake_sg;
 	memset(&fake_sg, 0, sizeof(fake_sg));
 	fake_sg_add_source(&fake_sg, "Cam 1", true);
