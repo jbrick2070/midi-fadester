@@ -5,20 +5,10 @@
  */
 
 #include "core/mixer-math.h"
+#include "core/mfd-clamp.h"
 #include <math.h>
 
 #define MFD_HALF_PI 1.5707963267948966f
-
-static float clamp01(float v)
-{
-	if (!isfinite(v) || v <= 0.0f) {
-		return 0.0f;
-	}
-	if (v >= 1.0f) {
-		return 1.0f;
-	}
-	return v;
-}
 
 void mfd_crossfade_eval(enum mfd_crossfade_curve curve, float t, float *out_alpha_a, float *out_alpha_b)
 {
@@ -26,7 +16,7 @@ void mfd_crossfade_eval(enum mfd_crossfade_curve curve, float t, float *out_alph
 		return;
 	}
 
-	float x = clamp01(t);
+	float x = mfd_clamp01(t);
 
 	switch (curve) {
 	case MFD_CURVE_DIP_FREE:
@@ -41,13 +31,13 @@ void mfd_crossfade_eval(enum mfd_crossfade_curve curve, float t, float *out_alph
 		break;
 
 	case MFD_CURVE_FULL_CENTER:
-		*out_alpha_a = clamp01(2.0f * (1.0f - x));
-		*out_alpha_b = clamp01(2.0f * x);
+		*out_alpha_a = mfd_clamp01(2.0f * (1.0f - x));
+		*out_alpha_b = mfd_clamp01(2.0f * x);
 		break;
 
 	case MFD_CURVE_COSINE:
-		*out_alpha_a = clamp01(cosf(x * MFD_HALF_PI));
-		*out_alpha_b = clamp01(sinf(x * MFD_HALF_PI));
+		*out_alpha_a = mfd_clamp01(cosf(x * MFD_HALF_PI));
+		*out_alpha_b = mfd_clamp01(sinf(x * MFD_HALF_PI));
 		break;
 
 	case MFD_CURVE_CUT:
@@ -74,7 +64,7 @@ void mfd_crossfade_eval_stacked(enum mfd_crossfade_curve curve, float t, bool a_
 		return;
 	}
 
-	float x = clamp01(t);
+	float x = mfd_clamp01(t);
 	switch (curve) {
 	case MFD_CURVE_DIP_FREE:
 		/*
@@ -103,14 +93,14 @@ void mfd_crossfade_eval_stacked(enum mfd_crossfade_curve curve, float t, bool a_
 
 float mfd_porter_duff_over_coverage(float alpha_bottom, float alpha_top)
 {
-	float a = clamp01(alpha_bottom);
-	float b = clamp01(alpha_top);
+	float a = mfd_clamp01(alpha_bottom);
+	float b = mfd_clamp01(alpha_top);
 	return b + (1.0f - b) * a;
 }
 
 float mfd_deflection_to_mul(float def)
 {
-	float d = clamp01(def);
+	float d = mfd_clamp01(def);
 	if (d <= 0.0f) {
 		return 0.0f;
 	}
@@ -122,7 +112,7 @@ float mfd_deflection_to_mul(float def)
 
 float mfd_mul_to_deflection(float mul)
 {
-	float m = clamp01(mul);
+	float m = mfd_clamp01(mul);
 	if (m <= 0.0f) {
 		return 0.0f;
 	}
@@ -134,7 +124,7 @@ float mfd_mul_to_deflection(float mul)
 
 float mfd_deflection_to_db(float def)
 {
-	float d = clamp01(def);
+	float d = mfd_clamp01(def);
 	if (d <= 0.0f) {
 		return -INFINITY;
 	}

@@ -9,8 +9,8 @@
 # write watches every transition OBS could put on output 0; the frontend events end the record (Studio Mode, collection, exit) or hand OBS's stop to the record's own rule; exit closes the
 # door; a job releases its output-0 references; module load hands the functions to the vendor file. The live checks
 # L3, L4 and L6 (TESTING.md) show that OBS really calls them. Run with:
-#   cmake -DSOURCE=<mfd-tbar.cpp> [-DREMOVE=<text>] -P check-tbar-wiring.cmake
-# REMOVE takes a text out of the file first (the negative tests: each removal must be caught).
+#   cmake -DSOURCE=<mfd-tbar.cpp> [-DREMOVE=<text>] [-DSWAP_FROM=<text> -DSWAP_TO=<text>] -P check-tbar-wiring.cmake
+# REMOVE takes a text out of the file first; SWAP_FROM/SWAP_TO replaces text (the negative tests).
 
 cmake_minimum_required(VERSION 3.28)
 
@@ -21,6 +21,9 @@ file(READ "${SOURCE}" _src)
 string(REPLACE "\r\n" "\n" _src "${_src}")
 if(DEFINED REMOVE AND NOT "${REMOVE}" STREQUAL "")
   string(REPLACE "${REMOVE}" "" _src "${_src}")
+endif()
+if(DEFINED SWAP_FROM AND NOT "${SWAP_FROM}" STREQUAL "")
+  string(REPLACE "${SWAP_FROM}" "${SWAP_TO}" _src "${_src}")
 endif()
 
 set(_faults "")
@@ -167,6 +170,19 @@ require_in_order(
   "request_slider_reresolve(epoch);"
   "post_refusal_hand_off(epoch);"
 )
+string(FIND "${_drv}" "g_main_win" _drv_main_win)
+if(NOT _drv_main_win EQUAL -1)
+  set(_faults "${_faults}\n  mfd_tbar_driver_apply reads g_main_win off OBS's thread")
+endif()
+function_body("bool mfd_tbar_is_studio_mode_active(void)" _studio)
+if("${_studio}" STREQUAL "")
+  set(_faults "${_faults}\n  mfd_tbar_is_studio_mode_active is missing")
+else()
+  string(FIND "${_studio}" "g_main_win" _studio_main_win)
+  if(NOT _studio_main_win EQUAL -1)
+    set(_faults "${_faults}\n  mfd_tbar_is_studio_mode_active reads g_main_win off OBS's thread")
+  endif()
+endif()
 # A refusal lets the refused throw go on OBS's thread, once per epoch, whether or not the slider is back (agy round 9)
 function_body("static void post_refusal_hand_off(uint64_t epoch)" _refused)
 require_in_order(
@@ -345,6 +361,38 @@ require_in_order(
   "const size_t refs_mark = g_job_refs.mark();"
   "mfd_tbar_record_on_transition_stopped(&g_tbar_record, tbar_host());"
   "g_job_refs.release_since(refs_mark);"
+)
+require_in_order(
+  "the T-bar's exit guard"
+  "${_drv}"
+  "QCoreApplication *app = QCoreApplication::instance();"
+  "if (!app || g_tbar_after_exit.load(std::memory_order_acquire)) {"
+  "if (QThread::currentThread() == app->thread()) {"
+  "if (!g_tbar_receiver || g_tbar_after_exit.load(std::memory_order_acquire)) {"
+  "Qt::QueuedConnection"
+)
+require_in_order(
+  "the T-bar's exit guard"
+  "${_events}"
+  "if (event == OBS_FRONTEND_EVENT_EXIT) {"
+  "g_tbar_after_exit.store(true, std::memory_order_release);"
+  "g_tbar_desk.close();"
+)
+require_in_order(
+  "the T-bar's exit guard"
+  "${_refused}"
+  "if (g_tbar_after_exit.load(std::memory_order_acquire)) {"
+  "QMetaObject::invokeMethod("
+  "if (!g_tbar_receiver) {"
+  "if (g_tbar_after_exit.load(std::memory_order_acquire)) {"
+)
+require_in_order(
+  "the T-bar's exit guard"
+  "${_rr}"
+  "if (g_tbar_after_exit.load(std::memory_order_acquire)) {"
+  "QMetaObject::invokeMethod("
+  "if (!g_tbar_receiver) {"
+  "if (g_tbar_after_exit.load(std::memory_order_acquire)) {"
 )
 
 function_body("static void tbar_ops_call(const mfd_tbar_request *req, mfd_tbar_answer *answer)" _call)

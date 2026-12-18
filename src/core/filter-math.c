@@ -5,22 +5,12 @@
  */
 
 #include "core/filter-math.h"
+#include "core/mfd-clamp.h"
 #include "core/mfd-text.h"
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-
-static float clamp01f(float v)
-{
-	if (!isfinite(v) || v <= 0.0f) {
-		return 0.0f;
-	}
-	if (v >= 1.0f) {
-		return 1.0f;
-	}
-	return v;
-}
 
 double mfd_filter_clamp_bound(double raw_bound, bool is_max)
 {
@@ -75,7 +65,7 @@ bool mfd_filter_range_is_valid(double from_val, double to_val, double prop_min, 
 double mfd_filter_map_value(float norm_01, double from_val, double to_val, double prop_min, double prop_max,
 			    bool is_int)
 {
-	float t = clamp01f(norm_01);
+	float t = mfd_clamp01(norm_01);
 	double pmin = 0.0;
 	double pmax = 1.0;
 	mfd_filter_normalize_bounds(prop_min, prop_max, &pmin, &pmax);
@@ -141,7 +131,7 @@ bool mfd_filter_should_write_mapped(bool has_prev, bool is_int, int64_t prev_int
 	if (diff >= eps) {
 		return true;
 	}
-	float t = clamp01f(new_norm_01);
+	float t = mfd_clamp01(new_norm_01);
 	if ((t <= 0.0005f || t >= 0.9995f) && diff > 1e-9) {
 		return true;
 	}
@@ -178,7 +168,7 @@ void mfd_filter_format_display_value_ex(float norm_01, double from_val, double t
 	}
 	out[0] = '\0';
 
-	float t = clamp01f(norm_01);
+	float t = mfd_clamp01(norm_01);
 	double mapped = mfd_filter_map_value(t, from_val, to_val, prop_min, prop_max, is_int);
 	const char *sfx = suffix ? suffix : "";
 	const bool off = bypass_at_zero && t <= MFD_FILTER_BYPASS_ZERO_THRESHOLD;

@@ -59,6 +59,7 @@
 static QPointer<QWidget> g_main_win;
 static QPointer<QSlider> g_tbar_slider;
 static std::atomic<bool> g_studio_mode_active{false};
+static std::atomic<bool> g_tbar_after_exit{false}; /* OBS's EXIT has run: nothing more is posted to OBS's thread */
 static std::atomic<bool> g_slider_tbar_found{false};
 static std::atomic<bool> g_logged_missing_error{false};
 static std::atomic<bool> g_logged_disabled_warning{false}; /* once per stretch of the slider being disabled */
@@ -3539,6 +3540,7 @@ static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)
 		 * nothing reaches OBS's T-bar code without a transition (C-02). */
 		mfd_tbar_record_end(&g_tbar_record, tbar_host());
 		if (event == OBS_FRONTEND_EVENT_EXIT) {
+			g_tbar_after_exit.store(true, std::memory_order_release);
 			g_tbar_desk.close(); /* every T-bar request waiting is woken; new ones are refused */
 		}
 		const bool was_throwing = g_tbar_ui_throw_active;
@@ -3601,8 +3603,8 @@ static void on_tbar_frontend_event(enum obs_frontend_event event, void *unused)
 
 bool mfd_tbar_is_studio_mode_active(void)
 {
-	QWidget *main_win = g_main_win.data();
-	if (main_win && QThread::currentThread() == main_win->thread()) {
+	QCoreApplication *app = QCoreApplication::instance();
+	if (app && !g_tbar_after_exit.load(std::memory_order_acquire) && QThread::currentThread() == app->thread()) {
 		bool active = obs_frontend_preview_program_mode_active();
 		g_studio_mode_active.store(active, std::memory_order_relaxed);
 		if (active && g_tbar_slider.isNull()) {
@@ -3630,6 +3632,9 @@ static std::atomic<uint64_t> g_reresolve_state{0ULL};
 
 static void request_slider_reresolve(uint64_t refused_epoch)
 {
+	if (g_tbar_after_exit.load(std::memory_order_acquire)) {
+		return; /* OBS is closing */
+	}
 	QCoreApplication *app = QCoreApplication::instance();
 	if (!app) {
 		return;
@@ -3651,6 +3656,9 @@ static void request_slider_reresolve(uint64_t refused_epoch)
 			g_reresolve_state.fetch_and(~1ULL, std::memory_order_acq_rel); /* no longer queued */
 			if (!g_tbar_receiver) {
 				return; /* shut down */
+			}
+			if (g_tbar_after_exit.load(std::memory_order_acquire)) {
+				return; /* OBS is closing */
 			}
 			refresh_studio_mode_state_on_ui_thread();
 			if (mfd_tbar_midi_refusal_hands_off(g_tbar_ui_throw_active,
@@ -3677,6 +3685,9 @@ static std::atomic<uint64_t> g_refused_hand_off_epoch{0ULL};
 
 static void post_refusal_hand_off(uint64_t epoch)
 {
+	if (g_tbar_after_exit.load(std::memory_order_acquire)) {
+		return; /* OBS is closing */
+	}
 	QCoreApplication *app = QCoreApplication::instance();
 	if (!app || g_refused_hand_off_epoch.exchange(epoch, std::memory_order_acq_rel) == epoch) {
 		return;
@@ -3686,6 +3697,9 @@ static void post_refusal_hand_off(uint64_t epoch)
 		[epoch]() {
 			if (!g_tbar_receiver) {
 				return; /* shut down */
+			}
+			if (g_tbar_after_exit.load(std::memory_order_acquire)) {
+				return; /* OBS is closing */
 			}
 			if (mfd_tbar_midi_refused_throw_left(g_tbar_ui_throw_active,
 							     g_pending_deferred_tbar.active &&
@@ -3839,8 +3853,8 @@ bool mfd_tbar_driver_apply(enum mfd_tbar_state state, float t_norm, bool force_c
 	}
 #endif
 
-	QWidget *main_win = g_main_win.data();
-	if (!main_win) {
+	QCoreApplication *app = QCoreApplication::instance();
+	if (!app || g_tbar_after_exit.load(std::memory_order_acquire)) {
 		return true;
 	}
 
@@ -3848,12 +3862,17 @@ bool mfd_tbar_driver_apply(enum mfd_tbar_state state, float t_norm, bool force_c
 	const bool do_set = act.call_set_tbar;
 	const bool do_rel = act.call_release_tbar;
 
-	if (QThread::currentThread() == main_win->thread()) {
+	if (QThread::currentThread() == app->thread()) {
 		execute_tbar_on_ui_thread(pos, do_set, do_rel, epoch);
 	} else {
 		QMetaObject::invokeMethod(
-			main_win,
-			[pos, do_set, do_rel, epoch]() { execute_tbar_on_ui_thread(pos, do_set, do_rel, epoch); },
+			app,
+			[pos, do_set, do_rel, epoch]() {
+				if (!g_tbar_receiver || g_tbar_after_exit.load(std::memory_order_acquire)) {
+					return; /* shut down, or OBS is closing */
+				}
+				execute_tbar_on_ui_thread(pos, do_set, do_rel, epoch);
+			},
 			Qt::QueuedConnection);
 	}
 
@@ -3864,6 +3883,7 @@ void mfd_tbar_init(void)
 {
 	g_main_win = static_cast<QWidget *>(obs_frontend_get_main_window());
 	g_studio_mode_active.store(false, std::memory_order_relaxed);
+	g_tbar_after_exit.store(false, std::memory_order_release);
 	g_slider_tbar_found.store(false, std::memory_order_relaxed);
 	g_logged_missing_error.store(false, std::memory_order_relaxed);
 	g_logged_disabled_warning.store(false, std::memory_order_relaxed);

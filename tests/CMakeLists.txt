@@ -334,6 +334,7 @@ foreach(
     "find-drivable|mfd_tbar_slider_drivable(g_job_slider.data())|the slider rule in a job"
     "find-shape|mfd_tbar_slider_shape_passes(g_job_slider.data(), main_win)|the slider rule in a job"
     "still-drivable|mfd_tbar_slider_drivable(slider)|the slider rule in a job"
+    "after-exit|g_tbar_after_exit.store(true, std::memory_order_release)|the T-bar's exit guard"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)
@@ -344,6 +345,41 @@ foreach(
     COMMAND
       "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-tbar-wiring.cmake"
       "-DSCRIPT_ARGS=-DSOURCE=${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar.cpp|||-DREMOVE=${_remove}" "-DEXPECT=${_expected}" -P
+      "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+  )
+endforeach()
+add_test(
+  NAME check-tbar-wiring-catches-main-win-on-tick
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-tbar-wiring.cmake"
+    "-DSCRIPT_ARGS=-DSOURCE=${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar.cpp|||-DSWAP_FROM=QThread::currentThread() == app->thread()|||-DSWAP_TO=QThread::currentThread() == g_main_win.data()->thread()"
+    "-DEXPECT=reads g_main_win off OBS's thread" -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+)
+
+add_test(
+  NAME check-thread-rules
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-thread-rules.cmake"
+)
+foreach(
+  _case
+  IN
+  ITEMS
+    "led-send|vj_send_leds_unlocked(eng,|the LED send after the unlock"
+    "out-lock|pthread_mutex_lock(&g_midi_out_mutex)|the MIDI Out lock"
+    "tap-live|tap_live_remove_locked(tap)|the audio tap's live list"
+    "blackout-wake|if (mfd_blackout_tick(seconds)) {|the Blackout release wake"
+    "tap-ready|tap->analysis_ready = true|the audio tap's ready guard"
+)
+  string(REPLACE "|" ";" _parts "${_case}")
+  list(GET _parts 0 _name)
+  list(GET _parts 1 _remove)
+  list(GET _parts 2 _expected)
+  add_test(
+    NAME check-thread-rules-catches-${_name}
+    COMMAND
+      "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-thread-rules.cmake"
+      "-DSCRIPT_ARGS=-DSOURCE_DIR=${CMAKE_SOURCE_DIR}|||-DREMOVE=${_remove}" "-DEXPECT=${_expected}" -P
       "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
   )
 endforeach()
@@ -387,6 +423,16 @@ foreach(_fixture IN ITEMS guard-timer-outside guard-comment-trap)
     PROPERTIES PASS_REGULAR_EXPRESSION "forbidden token 'QTimer' found in .*${_fixture}\\.c"
   )
 endforeach()
+add_test(
+  NAME test-shader-syntax-guard-sleep-outside
+  COMMAND
+    test-shader-syntax "${CMAKE_SOURCE_DIR}/data/effects/mfd_layer_mixer.effect"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fixtures/guard-sleep-outside.c"
+)
+set_tests_properties(
+  test-shader-syntax-guard-sleep-outside
+  PROPERTIES PASS_REGULAR_EXPRESSION "forbidden token 'os_sleep_ms\\(' found in .*guard-sleep-outside\\.c"
+)
 
 add_test(
   NAME check-locale-keys

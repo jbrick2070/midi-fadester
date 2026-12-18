@@ -66,6 +66,46 @@ static void blank_self_test_blocks(char *buf)
 	}
 }
 
+struct wait_allowance {
+	const char *path_suffix;
+	const char *token;
+	size_t count;
+};
+
+static const struct wait_allowance k_wait_allowances[] = {
+	{"src/vs/obs/modulator-filter.c", "os_sleep_ms(", 1U},
+	{"src/vs/tubester/listener.c", "os_sleep_ms(", 1U},
+	{"src/obs/mfd-tbar-jobs.cpp", "wait_until(", 2U},
+};
+
+static size_t count_token(const char *buf, const char *token)
+{
+	const size_t tlen = strlen(token);
+	if (tlen == 0U) {
+		return 0U;
+	}
+	size_t count = 0U;
+	const char *p = buf;
+	while ((p = strstr(p, token)) != NULL) {
+		++count;
+		p += tlen;
+	}
+	return count;
+}
+
+static bool path_has_suffix(const char *norm_path, const char *suffix)
+{
+	const size_t plen = strlen(norm_path);
+	const size_t slen = strlen(suffix);
+	if (plen < slen) {
+		return false;
+	}
+	if (plen > slen && norm_path[plen - slen - 1U] != '/') {
+		return false;
+	}
+	return strcmp(norm_path + plen - slen, suffix) == 0;
+}
+
 static bool check_production_source_file(const char *src_path)
 {
 	FILE *fp = fopen(src_path, "rb");
@@ -115,6 +155,44 @@ static bool check_production_source_file(const char *src_path)
 		}
 	}
 
+	const size_t path_len = strlen(src_path);
+	char *norm_path = (char *)malloc(path_len + 1U);
+	if (!norm_path) {
+		free(buf);
+		return false;
+	}
+	for (size_t i = 0U; i <= path_len; ++i) {
+		norm_path[i] = (src_path[i] == '\\') ? '/' : src_path[i];
+	}
+
+	const char *wait_tokens[] = {"os_sleep_ms(", "wait_until(", "wait_for("};
+	for (size_t i = 0U; i < sizeof(wait_tokens) / sizeof(wait_tokens[0]); ++i) {
+		const char *tok = wait_tokens[i];
+		size_t allowed = 0U;
+		for (size_t j = 0U; j < sizeof(k_wait_allowances) / sizeof(k_wait_allowances[0]); ++j) {
+			if (strcmp(k_wait_allowances[j].token, tok) == 0 &&
+			    path_has_suffix(norm_path, k_wait_allowances[j].path_suffix)) {
+				allowed = k_wait_allowances[j].count;
+				break;
+			}
+		}
+		const size_t found = count_token(buf, tok);
+		if (found > allowed) {
+			fprintf(stderr, "FAIL: forbidden token '%s' found in %s\n", tok, src_path);
+			free(norm_path);
+			free(buf);
+			return false;
+		}
+		if (found < allowed) {
+			fprintf(stderr, "FAIL: allow-list for '%s' in %s says %zu, found %zu\n", tok, src_path, allowed,
+				found);
+			free(norm_path);
+			free(buf);
+			return false;
+		}
+	}
+
+	free(norm_path);
 	free(buf);
 	return true;
 }

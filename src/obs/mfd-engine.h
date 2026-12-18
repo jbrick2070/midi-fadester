@@ -447,6 +447,8 @@ struct mfd_scene_graph_ops {
 	void (*run_vj_command)(const struct mfd_vj_command *cmd, void *user_data);
 	/* Optional: a source's level as the layer filter holds it now, 0..1 (headless tests). */
 	bool (*get_opacity)(const char *source_name, float *out_alpha_01, void *user_data);
+	void (*ensure_opacity_filter)(const char *source_name,
+				      void *user_data); /* tests: the private fade filter is asked for; NULL: nothing */
 };
 
 /*
@@ -508,6 +510,8 @@ struct mfd_engine {
 	struct mfd_pending_fader_emit pending_fader_emits[MFD_MAX_FADER_SLOTS];
 	/* Paces mix requests; each mix-master slot keeps its own latest one. The OBS call runs outside the slot lock. */
 	float mix_send_wait;
+	bool mix_send_due;          /* the tick saw mix requests to send: the UI flush sends them */
+	bool state_event_from_tick; /* the tick changed the state: the UI flush emits state_changed */
 	char mix_provider_id[64];
 	char last_mix_sent_id[64];
 	uint64_t last_mix_sent_ns;
@@ -531,6 +535,7 @@ struct mfd_engine {
 	/* A-03: a re-check on the video thread found a Filter Setting strip whose filter properties must be read
 	 * again; the UI thread's flush does it. */
 	bool filter_meta_refresh_pending;
+	bool opacity_filters_pending;    /* a strip's layers changed: make their fade filters on the UI thread */
 	bool filter_meta_defer_for_test; /* tests: behave as on the video thread (never read properties in a re-check) */
 	bool midi_disconnect_handled;
 
@@ -611,12 +616,14 @@ struct mfd_engine {
 	struct mfd_vj_pads vj;
 	float vj_fade_restore[MFD_VJ_STRIPS];  /* the level a Clip Stop faded out from */
 	uint16_t vj_led_sent[MFD_VJ_MAX_LEDS]; /* channel << 8 | velocity last sent per LED index; 0xFFFF = unknown */
-	bool vj_refresh_pending;               /* re-read the strips' layers and blend modes on the next tick */
-	bool vj_was_active;                    /* the pads applied last tick (to turn the lights off when they stop) */
-	bool vj_state_dirty;                   /* a pad changed something: tell obs-websocket clients once */
-	char vj_said[MFD_VJ_STRIPS][96];       /* the last "why not" line per strip, said once */
-	float vj_blink_sec;                    /* Record blinks in software: the desk's Record lamp is on or off only */
-	int cached_transition_ms;              /* OBS's transition length, read on the UI thread (Blackout's fade) */
+	uint32_t vj_led_gen; /* bumped when the lights are turned off: a batch collected before is dropped */
+	volatile bool vj_led_send_failed; /* a send after the unlock failed: send everything again */
+	bool vj_refresh_pending;          /* re-read the strips' layers and blend modes on the next tick */
+	bool vj_was_active;               /* the pads applied last tick (to turn the lights off when they stop) */
+	bool vj_state_dirty;              /* a pad changed something: tell obs-websocket clients once */
+	char vj_said[MFD_VJ_STRIPS][96];  /* the last "why not" line per strip, said once */
+	float vj_blink_sec;               /* Record blinks in software: the desk's Record lamp is on or off only */
+	int cached_transition_ms;         /* OBS's transition length, read on the UI thread (Blackout's fade) */
 	char vj_home_key[MFD_VJ_STRIPS][2 * MFD_SOURCE_NAME_MAX + 2]; /* scene + source the home blend was read for */
 	/* Punched sources saved with the scene collection (home blend per scene + source), put back once it has loaded:
 	 * OBS saves the scenes before Midi Fadester hears that it is closing, and an autosave or a crash keeps a punch. */

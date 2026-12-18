@@ -6,6 +6,7 @@
 
 #include "obs/mfd-vendor-api.h"
 #include "core/midi-parser.h"
+#include "core/mfd-clamp.h"
 #include "core/mfd-text.h"
 #include "core/tbar-logic.h"
 #include "core/presence.h"
@@ -275,17 +276,6 @@ void mfd_vendor_send_mix_set(struct mfd_engine *eng, int slot_index, uint64_t re
 		mfd_engine_unlock(eng);
 	}
 	bfree(id);
-}
-
-static float clamp01(float v)
-{
-	if (!isfinite(v) || v <= 0.0f) {
-		return 0.0f;
-	}
-	if (v >= 1.0f) {
-		return 1.0f;
-	}
-	return v;
 }
 
 /* A request number taken into [lo, hi] while it is still a double. A double beyond float's range becomes +inf or -inf
@@ -609,7 +599,7 @@ void mfd_vendor_emit_fader_changed_ex(const char *slot_id, float value, const ch
 	if (!slot_id || !*slot_id || os_atomic_load_bool(&g_vendor_shutting_down)) {
 		return;
 	}
-	float clamped = clamp01(value);
+	float clamped = mfd_clamp01(value);
 	const char *orig = (origin && *origin) ? origin : "api";
 	char fallback_disp[32] = {0};
 	const char *disp = (display_value && *display_value) ? display_value : fallback_disp;
@@ -1171,7 +1161,7 @@ void mfd_vendor_handle_nudge_fader(obs_data_t *request_data, obs_data_t *respons
 			} else if (slot->takeover.dial_reversed) {
 				eff_delta = -delta;
 			}
-			float val = clamp01(slot->last_applied_val + eff_delta);
+			float val = mfd_clamp01(slot->last_applied_val + eff_delta);
 			if (mfd_tbar_is_in_target_rail_zone(val, false)) {
 				if (slot->tbar_state == MFD_TBAR_IDLE) {
 					mfd_engine_unlatch_tbar(eng);
@@ -1204,7 +1194,7 @@ void mfd_vendor_handle_nudge_fader(obs_data_t *request_data, obs_data_t *respons
 		}
 	} else {
 		slot->takeover.dial_reversed = false;
-		float val = clamp01(slot->last_applied_val + delta);
+		float val = mfd_clamp01(slot->last_applied_val + delta);
 		mfd_takeover_unpark_from_api(&slot->takeover, val);
 		mfd_smoother_reset(&slot->smoother, val);
 		mfd_engine_apply_slot_output(eng, slot, val);

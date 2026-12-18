@@ -23,6 +23,47 @@
 #define S_TAP_STATUS_WARNING "tap_status_warning"
 #define S_TAP_REFRESH_STATUS "tap_refresh_status"
 
+/* Guards the live tap list so a late source audio callback cannot touch a tap being destroyed (BUG-5).
+ * Taken inside source_audio_capture_callback (under OBS's audio-callback lock); never held across libobs calls. */
+static pthread_mutex_t g_tap_live_mutex = PTHREAD_MUTEX_INITIALIZER;
+static struct vs_audio_tap *g_tap_live_head = NULL;
+
+static void tap_live_add(struct vs_audio_tap *tap)
+{
+	if (!tap)
+		return;
+	pthread_mutex_lock(&g_tap_live_mutex);
+	if (!tap->live_listed) {
+		tap->live_next = g_tap_live_head;
+		g_tap_live_head = tap;
+		tap->live_listed = true;
+	}
+	pthread_mutex_unlock(&g_tap_live_mutex);
+}
+
+static bool tap_live_contains_locked(const struct vs_audio_tap *tap)
+{
+	for (const struct vs_audio_tap *cur = g_tap_live_head; cur; cur = cur->live_next) {
+		if (cur == tap)
+			return true;
+	}
+	return false;
+}
+
+static void tap_live_remove_locked(struct vs_audio_tap *tap)
+{
+	struct vs_audio_tap **pp = &g_tap_live_head;
+	while (*pp) {
+		if (*pp == tap) {
+			*pp = tap->live_next;
+			break;
+		}
+		pp = &(*pp)->live_next;
+	}
+	tap->live_next = NULL;
+	tap->live_listed = false;
+}
+
 static void sync_tap_status_atomics(struct vs_audio_tap *tap)
 {
 	if (!tap)
@@ -57,9 +98,13 @@ static void source_audio_capture_callback(void *param, obs_source_t *source, con
 	if (!tap || !audio_data || audio_data->frames == 0)
 		return;
 
-	vs_analyzer_push_planar(&tap->analyzer, (const float *const *)audio_data->data, tap->channels,
-				audio_data->frames, muted, os_atomic_load_bool(&tap->react_when_muted),
-				audio_data->timestamp);
+	pthread_mutex_lock(&g_tap_live_mutex);
+	if (tap_live_contains_locked(tap)) {
+		vs_analyzer_push_planar(&tap->analyzer, (const float *const *)audio_data->data, tap->channels,
+					audio_data->frames, muted, os_atomic_load_bool(&tap->react_when_muted),
+					audio_data->timestamp);
+	}
+	pthread_mutex_unlock(&g_tap_live_mutex);
 }
 
 static void detach_tap_callbacks(struct vs_audio_tap *tap)
@@ -203,6 +248,8 @@ bool vs_audio_tap_init(struct vs_audio_tap *tap, bool upload_gpu_textures)
 		tap->current_frame.waveform[i] = 0.5f;
 
 	sync_tap_status_atomics(tap);
+	tap->analysis_ready = true;
+	tap_live_add(tap);
 	return true;
 }
 
@@ -210,6 +257,10 @@ void vs_audio_tap_destroy(struct vs_audio_tap *tap)
 {
 	if (!tap)
 		return;
+
+	pthread_mutex_lock(&g_tap_live_mutex);
+	tap_live_remove_locked(tap);
+	pthread_mutex_unlock(&g_tap_live_mutex);
 
 	detach_tap_callbacks(tap);
 
@@ -232,7 +283,7 @@ void vs_audio_tap_destroy(struct vs_audio_tap *tap)
 void vs_audio_tap_configure(struct vs_audio_tap *tap, obs_source_t *filter_source, enum vs_tap_mode mode,
 			    const char *source_name, bool react_when_muted, const struct vs_analyzer_config *ana_cfg)
 {
-	if (!tap)
+	if (!tap || !tap->analysis_ready)
 		return;
 
 	const char *safe_name = source_name ? source_name : "";
@@ -348,7 +399,7 @@ void vs_audio_tap_release_named_lookup(struct vs_audio_tap_named_lookup *lookup)
 static void tap_tick(struct vs_audio_tap *tap, obs_source_t *filter_source, float seconds,
 		     const struct vs_audio_tap_named_lookup *lookup)
 {
-	if (!tap)
+	if (!tap || !tap->analysis_ready)
 		return;
 
 	/* A removed source leaves only our weak reference. Clear the old attachment
@@ -415,7 +466,7 @@ void vs_audio_tap_tick(struct vs_audio_tap *tap, obs_source_t *filter_source, fl
 
 void vs_audio_tap_upload_if_stale(struct vs_audio_tap *tap)
 {
-	if (!tap || !tap->textures_stale)
+	if (!tap || !tap->analysis_ready || !tap->textures_stale)
 		return;
 	const bool paused = tap->upload_paused;
 	tap->upload_paused = false;

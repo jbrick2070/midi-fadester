@@ -77,6 +77,7 @@ target_sources(
     src/core/apc40-palette.c
     src/core/filter-math.h
     src/core/filter-math.c
+    src/core/mfd-clamp.h
     src/core/ui-sentences.h
     src/core/ui-sentences.c
     src/core/slot-messages.h

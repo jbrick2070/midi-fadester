@@ -7,6 +7,7 @@
 #include "obs/mfd-layer-filter.h"
 #include "obs/mfd-help-open.h"
 #include "plugin-support.h"
+#include "core/mfd-clamp.h"
 #include "core/mfd-text.h"
 #include <util/threading.h>
 #include <math.h>
@@ -22,17 +23,6 @@ struct mfd_layer_filter_data {
 	volatile float opacity_01;
 };
 
-static float clamp01(float v)
-{
-	if (!isfinite(v) || v <= 0.0f) {
-		return 0.0f;
-	}
-	if (v >= 1.0f) {
-		return 1.0f;
-	}
-	return v;
-}
-
 static const char *mfd_layer_filter_get_name(void *unused)
 {
 	UNUSED_PARAMETER(unused);
@@ -46,7 +36,7 @@ static void mfd_layer_filter_update(void *data, obs_data_t *settings)
 		return;
 	}
 	double pct = obs_data_get_double(settings, PROP_OPACITY);
-	f->opacity_01 = clamp01((float)(pct / 100.0));
+	f->opacity_01 = mfd_clamp01((float)(pct / 100.0));
 }
 
 static void *mfd_layer_filter_create(obs_data_t *settings, obs_source_t *source)
@@ -144,7 +134,7 @@ static void mfd_layer_filter_render(void *data, gs_effect_t *unused_effect)
 		return;
 	}
 
-	float alpha = clamp01(f->opacity_01);
+	float alpha = mfd_clamp01(f->opacity_01);
 	if (alpha >= MFD_BYPASS_THRESHOLD || !f->effect) {
 		obs_source_skip_video_filter(f->context);
 		return;
@@ -208,7 +198,7 @@ void mfd_layer_filter_set_opacity(obs_source_t *filter, float opacity_01)
 	if (!f) {
 		return;
 	}
-	f->opacity_01 = clamp01(opacity_01);
+	f->opacity_01 = mfd_clamp01(opacity_01);
 }
 
 float mfd_layer_filter_get_opacity(obs_source_t *filter)
@@ -221,8 +211,12 @@ float mfd_layer_filter_get_opacity(obs_source_t *filter)
 		return 1.0f;
 	}
 	struct mfd_layer_filter_data *f = obs_obj_get_data(filter);
-	return f ? clamp01(f->opacity_01) : 1.0f;
+	return f ? mfd_clamp01(f->opacity_01) : 1.0f;
 }
+
+/* The find, create and add of the fade filter are one step: the UI flush and the tick both ask for it; taken after
+ * the engine lock, never before it. */
+static pthread_mutex_t g_opacity_filter_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 obs_source_t *mfd_ensure_layer_opacity_filter(obs_source_t *target_source)
 {
@@ -235,8 +229,10 @@ obs_source_t *mfd_ensure_layer_opacity_filter(obs_source_t *target_source)
 		return NULL;
 	}
 
+	pthread_mutex_lock(&g_opacity_filter_mutex);
 	obs_source_t *existing = obs_source_get_filter_by_name(target_source, MFD_INTERNAL_OPACITY_FILTER_NAME);
 	if (existing) {
+		pthread_mutex_unlock(&g_opacity_filter_mutex);
 		return existing;
 	}
 
@@ -247,11 +243,13 @@ obs_source_t *mfd_ensure_layer_opacity_filter(obs_source_t *target_source)
 	obs_data_release(settings);
 
 	if (!created) {
+		pthread_mutex_unlock(&g_opacity_filter_mutex);
 		obs_log(LOG_ERROR, "Failed to create internal layer opacity filter on source '%s'",
 			obs_source_get_name(target_source));
 		return NULL;
 	}
 
 	obs_source_filter_add(target_source, created);
+	pthread_mutex_unlock(&g_opacity_filter_mutex);
 	return created;
 }

@@ -35,6 +35,8 @@ enum mfd_blackout_failure mfd_blackout_last_failure(void);
  * level per second; and the level one step later, on its way to black (1) or to clear (0), never past it. */
 float mfd_blackout_rate_for_ms(int fade_ms);
 float mfd_blackout_next_level(float level, bool to_black, float rate_per_sec, float seconds);
+/* True once per fade back, when !to_black && level <= 0.0f && held && !asked. */
+bool mfd_blackout_release_due(bool to_black, float level, bool held, bool asked);
 
 void mfd_blackout_init(void);
 void mfd_blackout_shutdown(void); /* UI thread, module unload */
@@ -49,8 +51,9 @@ bool mfd_blackout_is_on(void);
 /* 0 = clear, 1 = fully black. */
 float mfd_blackout_level(void);
 
-/* Video tick, no engine lock held: moves the opacity on and writes it to the source. */
-void mfd_blackout_tick(float seconds);
+/* Video tick, no engine lock held: moves the opacity on and writes it to the source. True once per fade back, when
+ * the black source can be let go: the caller wakes the UI thread, where mfd_blackout_ui lets it go. */
+bool mfd_blackout_tick(float seconds);
 
 /* UI thread, no engine lock held: creates and attaches the source when a blackout is asked for, detaches and releases it
  * once clear again, and re-attaches it when OBS or another plugin cleared its channel. */

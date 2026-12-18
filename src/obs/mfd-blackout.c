@@ -26,6 +26,7 @@ static struct {
 	enum mfd_blackout_failure failure; /* why the last request could not go on air */
 	obs_source_t *source;              /* the private black source, a reference of ours */
 	int channel;                       /* the output channel it is on, -1 none */
+	bool release_asked;                /* the tick already asked the UI thread to let the source go */
 	uint32_t width, height;            /* canvas size last written */
 } g_bo = {.channel = -1, .written = -1.0f};
 
@@ -57,6 +58,11 @@ float mfd_blackout_next_level(float level, bool to_black, float rate_per_sec, fl
 	return goal;
 }
 
+bool mfd_blackout_release_due(bool to_black, float level, bool held, bool asked)
+{
+	return !to_black && level <= 0.0f && held && !asked;
+}
+
 enum mfd_blackout_failure mfd_blackout_last_failure(void)
 {
 	if (!g_bo.ready) {
@@ -76,6 +82,7 @@ void mfd_blackout_toggle(int fade_ms)
 	int ms = fade_ms < BLACKOUT_MIN_MS ? BLACKOUT_MIN_MS : fade_ms;
 	pthread_mutex_lock(&g_bo.lock);
 	g_bo.target = !g_bo.target;
+	g_bo.release_asked = false;
 	g_bo.rate = mfd_blackout_rate_for_ms(fade_ms);
 	g_bo.failure = MFD_BLACKOUT_OK; /* a new press: the last refusal is no longer the news */
 	bool on = g_bo.target;
@@ -117,10 +124,10 @@ static void write_source(obs_source_t *src, float level, uint32_t w, uint32_t h)
 	obs_data_release(settings);
 }
 
-void mfd_blackout_tick(float seconds)
+bool mfd_blackout_tick(float seconds)
 {
 	if (!g_bo.ready || !obs_initialized()) {
-		return;
+		return false;
 	}
 	struct obs_video_info ovi;
 	bool have_video = obs_get_video_info(&ovi);
@@ -142,11 +149,16 @@ void mfd_blackout_tick(float seconds)
 			src = obs_source_get_ref(g_bo.source);
 		}
 	}
+	bool release = mfd_blackout_release_due(g_bo.target, g_bo.level, g_bo.source != NULL, g_bo.release_asked);
+	if (release) {
+		g_bo.release_asked = true;
+	}
 	pthread_mutex_unlock(&g_bo.lock);
 	if (src) {
 		write_source(src, level, w, h);
 		obs_source_release(src);
 	}
+	return release;
 }
 
 /* Whether this channel holds this source; releases the reference obs_get_output_source gives. */
@@ -251,6 +263,7 @@ void mfd_blackout_ui(void)
 		if (!g_bo.target && g_bo.level <= 0.0f && g_bo.source == src) {
 			mine = g_bo.source;
 			g_bo.source = NULL;
+			g_bo.release_asked = false;
 			g_bo.channel = -1;
 			g_bo.written = -1.0f;
 		}
@@ -272,6 +285,7 @@ void mfd_blackout_reset(void)
 	}
 	pthread_mutex_lock(&g_bo.lock);
 	g_bo.target = false;
+	g_bo.release_asked = false;
 	g_bo.level = 0.0f;
 	g_bo.failure = MFD_BLACKOUT_OK;
 	obs_source_t *mine = g_bo.source;
