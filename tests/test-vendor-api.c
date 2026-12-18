@@ -4077,6 +4077,12 @@ static int test_blackout_logic(void)
 	REQUIRE(mfd_blackout_next_level(0.4f, true, rate, 0.0f) == 0.4f);
 	REQUIRE(mfd_blackout_next_level(0.4f, true, rate, -1.0f) == 0.4f);
 
+	REQUIRE(mfd_blackout_release_due(false, 0.0f, true, false));
+	REQUIRE(!mfd_blackout_release_due(true, 0.0f, true, false));
+	REQUIRE(!mfd_blackout_release_due(false, 0.2f, true, false));
+	REQUIRE(!mfd_blackout_release_due(false, 0.0f, false, false));
+	REQUIRE(!mfd_blackout_release_due(false, 0.0f, true, true));
+
 	/* The press. Outside OBS nothing is attached, so the level stays 0, but "on" is what was asked for: the
 	 * Session lamp and the dock's bar follow it. A second press asks for clear again. */
 	mfd_blackout_init();

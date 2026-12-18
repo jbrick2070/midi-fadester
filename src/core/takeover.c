@@ -5,19 +5,9 @@
  */
 
 #include "core/takeover.h"
+#include "core/mfd-clamp.h"
 #include <math.h>
 #include <stdio.h>
-
-static float clamp01(float v)
-{
-	if (!isfinite(v) || v <= 0.0f) {
-		return 0.0f;
-	}
-	if (v >= 1.0f) {
-		return 1.0f;
-	}
-	return v;
-}
 
 static enum mfd_takeover_hint compute_hint(float fader_val, float target_val, float threshold)
 {
@@ -34,17 +24,17 @@ static float compute_rescaled_effective(const struct mfd_takeover *t, float raw_
 	}
 	if (t->two_rail_mode) {
 		if (raw_clamped <= t->lower_rescale_origin) {
-			return clamp01(t->lower_rescale_val);
+			return mfd_clamp01(t->lower_rescale_val);
 		}
 		if (raw_clamped >= t->upper_rescale_origin) {
-			return clamp01(t->upper_rescale_val);
+			return mfd_clamp01(t->upper_rescale_val);
 		}
 		float span = t->upper_rescale_origin - t->lower_rescale_origin;
 		if (span <= 1e-5f) {
 			return raw_clamped;
 		}
 		float u = (raw_clamped - t->lower_rescale_origin) / span;
-		return clamp01(t->lower_rescale_val + u * (t->upper_rescale_val - t->lower_rescale_val));
+		return mfd_clamp01(t->lower_rescale_val + u * (t->upper_rescale_val - t->lower_rescale_val));
 	}
 	if (!t->bidirectional_flip) {
 		return raw_clamped;
@@ -54,13 +44,13 @@ static float compute_rescaled_effective(const struct mfd_takeover *t, float raw_
 		if (span <= 1e-5f) {
 			return 1.0f;
 		}
-		return clamp01((raw_clamped - t->rescale_origin) / span);
+		return mfd_clamp01((raw_clamped - t->rescale_origin) / span);
 	} else {
 		float span = t->rescale_origin;
 		if (span <= 1e-5f) {
 			return 1.0f;
 		}
-		return clamp01((t->rescale_origin - raw_clamped) / span);
+		return mfd_clamp01((t->rescale_origin - raw_clamped) / span);
 	}
 }
 
@@ -72,7 +62,7 @@ void mfd_takeover_init(struct mfd_takeover *t, float initial_obs_val, float pick
 	t->state = MFD_TAKEOVER_WAITING;
 	t->last_fader = 0.0f;
 	t->last_raw_fader = 0.0f;
-	t->target_obs = clamp01(initial_obs_val);
+	t->target_obs = mfd_clamp01(initial_obs_val);
 	t->hint = (t->target_obs >= 0.5f) ? MFD_HINT_MOVE_UP : MFD_HINT_MOVE_DOWN;
 	t->pickup_threshold = (isfinite(pickup_threshold) && pickup_threshold > 0.0f) ? pickup_threshold
 										      : MFD_DEFAULT_PICKUP_THRESHOLD;
@@ -118,7 +108,7 @@ void mfd_takeover_sync_external(struct mfd_takeover *t, float new_obs_val)
 	if (!t) {
 		return;
 	}
-	float clamped = clamp01(new_obs_val);
+	float clamped = mfd_clamp01(new_obs_val);
 	if (fabsf(clamped - t->target_obs) > t->pickup_threshold) {
 		t->target_obs = clamped;
 		t->state = MFD_TAKEOVER_WAITING;
@@ -145,7 +135,7 @@ bool mfd_takeover_step(struct mfd_takeover *t, float raw_fader_norm, float *out_
 		return false;
 	}
 
-	float raw_clamped = clamp01(raw_fader_norm);
+	float raw_clamped = mfd_clamp01(raw_fader_norm);
 
 	if (t->state == MFD_TAKEOVER_PARKED) {
 		if (!t->has_last_fader && t->bidirectional_flip && !t->two_rail_mode) {
@@ -423,7 +413,7 @@ void mfd_takeover_notify_rail_completed(struct mfd_takeover *t, bool upper_rail,
 	if (!t) {
 		return;
 	}
-	float clamped = clamp01(applied_val);
+	float clamped = mfd_clamp01(applied_val);
 	t->parked_at_upper_rail = upper_rail;
 	t->parked_peak = t->has_last_fader ? t->last_raw_fader : clamped;
 	t->target_obs = clamped;
@@ -455,7 +445,7 @@ void mfd_takeover_unpark_from_api(struct mfd_takeover *t, float api_val)
 	if (!t) {
 		return;
 	}
-	float clamped = clamp01(api_val);
+	float clamped = mfd_clamp01(api_val);
 	bool was_parked = (t->state == MFD_TAKEOVER_PARKED);
 	if (was_parked && t->has_last_fader) {
 		t->midi_at_rail_deadzone = true;
@@ -503,5 +493,5 @@ void mfd_takeover_unpark_from_api(struct mfd_takeover *t, float api_val)
 
 int mfd_calibrated_percent(float calibrated_norm)
 {
-	return (int)lroundf(clamp01(calibrated_norm) * 100.0f);
+	return (int)lroundf(mfd_clamp01(calibrated_norm) * 100.0f);
 }

@@ -1094,7 +1094,10 @@ static void *shader_filter_create(obs_data_t *settings, obs_source_t *source)
 	sf->flash_threshold_param = -1;
 	sf->flash_rate_param = -1;
 
-	vs_audio_tap_init(&sf->tap, true);
+	if (!vs_audio_tap_init(&sf->tap, true)) {
+		blog(LOG_WARNING,
+		     "[visual-sidechain] Audio analysis could not start for this shader filter: it draws without audio.");
+	}
 
 	sf->in_create = true;
 	shader_filter_update(sf, settings);

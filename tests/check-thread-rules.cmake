@@ -78,6 +78,14 @@ string(FIND "${_tick}" "mfd_winmm_send_short(" _tick_send)
 if(NOT _tick_send EQUAL -1)
   set(_faults "${_faults}\n  mfd_engine_tick sends MIDI under the engine lock")
 endif()
+require_in_order(
+  "the Blackout release wake"
+  "${_tick}"
+  "if (mfd_blackout_tick(seconds)) {"
+  "mfd_engine_lock(eng);"
+  "eng->pending_ui_notify = true;"
+  "mfd_engine_unlock(eng);"
+)
 
 function_body_from("${_engine}" "static void vj_send_leds_unlocked(" _send)
 require_in_order(
@@ -153,6 +161,23 @@ require_in_order(
   "if (!vs_analyzer_init(&tap->analyzer, &cfg))"
   "tap_live_add(tap);"
 )
+require_in_order(
+  "the audio tap's ready guard"
+  "${_tap_init}"
+  "if (!vs_analyzer_init(&tap->analyzer, &cfg))"
+  "tap->analysis_ready = true;"
+  "tap_live_add(tap);"
+)
+function_body_from("${_tap}" "void vs_audio_tap_configure(" _tap_cfg)
+string(FIND "${_tap_cfg}" "if (!tap || !tap->analysis_ready)" _tap_cfg_ready)
+if(_tap_cfg_ready EQUAL -1)
+  set(_faults "${_faults}\n  the audio tap's ready guard: vs_audio_tap_configure missing ready check")
+endif()
+function_body_from("${_tap}" "static void tap_tick(" _tap_tick)
+string(FIND "${_tap_tick}" "if (!tap || !tap->analysis_ready)" _tap_tick_ready)
+if(_tap_tick_ready EQUAL -1)
+  set(_faults "${_faults}\n  the audio tap's ready guard: tap_tick missing ready check")
+endif()
 
 if(NOT "${_faults}" STREQUAL "")
   message(FATAL_ERROR "Thread rules:${_faults}")

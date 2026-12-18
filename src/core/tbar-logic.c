@@ -5,19 +5,9 @@
  */
 
 #include "core/tbar-logic.h"
+#include "core/mfd-clamp.h"
 #include <math.h>
 #include <string.h>
-
-static float clamp01(float v)
-{
-	if (!isfinite(v) || v <= 0.0f) {
-		return 0.0f;
-	}
-	if (v >= 1.0f) {
-		return 1.0f;
-	}
-	return v;
-}
 
 void mfd_calibration_init(struct mfd_control_calibration *cal, bool is_14bit)
 {
@@ -69,16 +59,16 @@ float mfd_calibration_normalize(const struct mfd_control_calibration *cal, int r
 {
 	float x = 0.0f;
 	if (!cal || cal->cal_max <= cal->cal_min) {
-		x = clamp01((float)raw_value / (float)MFD_CAL_DEFAULT_MAX_7BIT);
+		x = mfd_clamp01((float)raw_value / (float)MFD_CAL_DEFAULT_MAX_7BIT);
 	} else {
-		x = clamp01((float)(raw_value - cal->cal_min) / (float)(cal->cal_max - cal->cal_min));
+		x = mfd_clamp01((float)(raw_value - cal->cal_min) / (float)(cal->cal_max - cal->cal_min));
 	}
 	return invert ? (1.0f - x) : x;
 }
 
 bool mfd_tbar_is_in_target_rail_zone(float x_cal, bool polarity_reversed)
 {
-	float clamped = clamp01(x_cal);
+	float clamped = mfd_clamp01(x_cal);
 	if (polarity_reversed) {
 		return clamped <= (MFD_TBAR_RAIL_ZONE + 1e-6f);
 	}
@@ -87,7 +77,7 @@ bool mfd_tbar_is_in_target_rail_zone(float x_cal, bool polarity_reversed)
 
 bool mfd_tbar_is_in_origin_rail_zone(float x_cal, bool polarity_reversed)
 {
-	float clamped = clamp01(x_cal);
+	float clamped = mfd_clamp01(x_cal);
 	if (polarity_reversed) {
 		return clamped >= ((1.0f - MFD_TBAR_RAIL_ZONE) - 1e-6f);
 	}
@@ -101,7 +91,7 @@ bool mfd_tbar_is_in_rail_zone(float x_cal, bool polarity_reversed)
 
 bool mfd_tbar_is_past_start_zone(float x_cal, bool polarity_reversed)
 {
-	float clamped = clamp01(x_cal);
+	float clamped = mfd_clamp01(x_cal);
 	if (polarity_reversed) {
 		return clamped < ((1.0f - MFD_TBAR_START_ZONE) - 1e-6f);
 	}
@@ -110,20 +100,20 @@ bool mfd_tbar_is_past_start_zone(float x_cal, bool polarity_reversed)
 
 float mfd_tbar_rescale_from_start_zone(float x_cal, bool polarity_reversed)
 {
-	float clamped = clamp01(x_cal);
+	float clamped = mfd_clamp01(x_cal);
 	float span = 1.0f - MFD_TBAR_START_ZONE;
 	if (span <= 1e-6f) {
 		return 1.0f;
 	}
 	if (polarity_reversed) {
-		return clamp01(((1.0f - MFD_TBAR_START_ZONE) - clamped) / span);
+		return mfd_clamp01(((1.0f - MFD_TBAR_START_ZONE) - clamped) / span);
 	}
-	return clamp01((clamped - MFD_TBAR_START_ZONE) / span);
+	return mfd_clamp01((clamped - MFD_TBAR_START_ZONE) / span);
 }
 
 static int clamp_throwing_pos(float t_norm)
 {
-	int pos = (int)lroundf(clamp01(t_norm) * (float)MFD_TBAR_RANGE_MAX);
+	int pos = (int)lroundf(mfd_clamp01(t_norm) * (float)MFD_TBAR_RANGE_MAX);
 	if (pos < 1) {
 		pos = 1;
 	}

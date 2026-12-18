@@ -9,6 +9,7 @@
 #include "obs/mfd-layer-filter.h"
 #include "obs/mfd-vendor-api.h"
 #include "core/mixer-math.h"
+#include "core/mfd-clamp.h"
 #include "core/slot-messages.h"
 #include "core/mfd-text.h"
 #include "core/tbar-logic.h"
@@ -31,17 +32,6 @@
 #define MFD_DEFAULT_PROFILE_NAME "apc40mk2"
 
 static struct mfd_engine g_engine;
-
-static float clamp01(float v)
-{
-	if (!isfinite(v) || v <= 0.0f) {
-		return 0.0f;
-	}
-	if (v >= 1.0f) {
-		return 1.0f;
-	}
-	return v;
-}
 
 static int ascii_stricmp(const char *a, const char *b)
 {
@@ -838,7 +828,7 @@ void mfd_engine_format_slot_display_value_ex(const struct mfd_fader_slot *slot, 
 		return;
 	}
 	out[0] = '\0';
-	float val = clamp01(norm_01);
+	float val = mfd_clamp01(norm_01);
 	if (!slot) {
 		format_percent_value(translate, val, out, out_size);
 		return;
@@ -5274,7 +5264,7 @@ bool mfd_engine_set_slot_value_msg(struct mfd_engine *eng, int slot_index, float
 		return false;
 	}
 
-	float val = clamp01(value_01);
+	float val = mfd_clamp01(value_01);
 	const char *orig = (origin && *origin) ? origin : "api";
 	bool was_parked = (slot->takeover.state == MFD_TAKEOVER_PARKED) ||
 			  (slot->target_type == MFD_TARGET_TBAR && slot->tbar_state == MFD_TBAR_PARKED);
@@ -5421,7 +5411,7 @@ static void apply_tbar_slot_step(struct mfd_engine *eng, struct mfd_fader_slot *
 		return;
 	}
 
-	float driver_val = force_complete ? 1.0f : (force_abort ? 0.0f : clamp01(norm_val));
+	float driver_val = force_complete ? 1.0f : (force_abort ? 0.0f : mfd_clamp01(norm_val));
 	bool in_target = slot->tbar_midi_active ? mfd_tbar_is_in_target_rail_zone(slot->last_raw_norm,
 										  slot->takeover.polarity_reversed)
 						: mfd_tbar_is_in_target_rail_zone(driver_val, false);
@@ -5564,7 +5554,7 @@ void mfd_engine_apply_slot_output_ex(struct mfd_engine *eng, struct mfd_fader_sl
 		return;
 	}
 
-	float val = clamp01(norm_val);
+	float val = mfd_clamp01(norm_val);
 
 	switch (slot->target_type) {
 	case MFD_TARGET_UNASSIGNED:
@@ -6102,7 +6092,7 @@ static void vj_start_fade_locked(struct mfd_engine *eng, struct mfd_fader_slot *
 {
 	bool was_parked = slot->takeover.state == MFD_TAKEOVER_PARKED;
 	slot->auto_fade_from = slot->last_applied_val;
-	slot->auto_fade_to = clamp01(to_val);
+	slot->auto_fade_to = mfd_clamp01(to_val);
 	slot->auto_fade_duration_sec = seconds >= 0.0f ? seconds : (float)vj_effective_fade_ms(eng) / 1000.0f;
 	slot->auto_fade_elapsed_sec = 0.0f;
 	slot->auto_fade_active = true;
@@ -8453,9 +8443,10 @@ void mfd_engine_tick(struct mfd_engine *eng, float seconds)
 			mfd_smoother_reset(&slot->smoother, slot->last_applied_val);
 		} else if (slot->auto_fade_active) {
 			slot->auto_fade_elapsed_sec += seconds;
-			float progress = (slot->auto_fade_duration_sec > 0.0f)
-						 ? clamp01(slot->auto_fade_elapsed_sec / slot->auto_fade_duration_sec)
-						 : 1.0f;
+			float progress =
+				(slot->auto_fade_duration_sec > 0.0f)
+					? mfd_clamp01(slot->auto_fade_elapsed_sec / slot->auto_fade_duration_sec)
+					: 1.0f;
 			float v = slot->auto_fade_from + (slot->auto_fade_to - slot->auto_fade_from) * progress;
 			mfd_smoother_reset(&slot->smoother, v);
 
@@ -8609,7 +8600,11 @@ void mfd_engine_tick(struct mfd_engine *eng, float seconds)
 	for (int k = 0; k < mix_count; ++k) {
 		mfd_vendor_send_mix_set(eng, mix_slots[k], mix_revs[k], mix_dbs[k]);
 	}
-	mfd_blackout_tick(seconds); /* no engine lock: it updates its own source */
+	if (mfd_blackout_tick(seconds)) {
+		mfd_engine_lock(eng);
+		eng->pending_ui_notify = true;
+		mfd_engine_unlock(eng);
+	}
 }
 
 static void mfd_engine_video_tick(void *param, float seconds)

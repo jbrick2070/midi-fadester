@@ -10,6 +10,8 @@ Releases are built by GitHub Actions from a version tag as a draft, then publish
 - **APC40 mkII lights:** the pad lights are sent after the video frame's work, outside the engine's lock, so a slow MIDI driver no longer holds up OBS's video thread.
 - **First fader move:** the fade filter of a Layer or Two-Source strip is added when the strip is set up, on OBS's main thread, so the first move no longer loads it on the video thread, and one source can't get two of them.
 - **Visual Sidechain:** removing a shader or modulator filter while its audio source is being deleted can no longer let a late audio buffer reach the freed analyzer.
+- **Blackout:** after a fade back by hotkey or from an app, the black source is let go at once, also with the dock hidden.
+- **Visual Sidechain:** a shader filter whose audio analysis can't start says so in OBS's log, and draws without audio instead of feeding an analyzer that never started.
 
 ## 1.8.0 — 2026-12-03, the current release
 

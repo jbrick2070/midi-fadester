@@ -72,6 +72,7 @@ struct vs_audio_tap {
 	float fft_tex_staging[VS_FFT_TEX_BINS * 2u];
 	struct vs_audio_tap *live_next; /* the live list in audio-tap.c, under its lock */
 	bool live_listed;
+	bool analysis_ready; /* vs_audio_tap_init succeeded: only then is the tap configured, ticked or uploaded */
 };
 
 bool vs_audio_tap_init(struct vs_audio_tap *tap, bool upload_gpu_textures);

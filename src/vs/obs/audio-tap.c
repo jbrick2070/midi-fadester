@@ -248,6 +248,7 @@ bool vs_audio_tap_init(struct vs_audio_tap *tap, bool upload_gpu_textures)
 		tap->current_frame.waveform[i] = 0.5f;
 
 	sync_tap_status_atomics(tap);
+	tap->analysis_ready = true;
 	tap_live_add(tap);
 	return true;
 }
@@ -282,7 +283,7 @@ void vs_audio_tap_destroy(struct vs_audio_tap *tap)
 void vs_audio_tap_configure(struct vs_audio_tap *tap, obs_source_t *filter_source, enum vs_tap_mode mode,
 			    const char *source_name, bool react_when_muted, const struct vs_analyzer_config *ana_cfg)
 {
-	if (!tap)
+	if (!tap || !tap->analysis_ready)
 		return;
 
 	const char *safe_name = source_name ? source_name : "";
@@ -398,7 +399,7 @@ void vs_audio_tap_release_named_lookup(struct vs_audio_tap_named_lookup *lookup)
 static void tap_tick(struct vs_audio_tap *tap, obs_source_t *filter_source, float seconds,
 		     const struct vs_audio_tap_named_lookup *lookup)
 {
-	if (!tap)
+	if (!tap || !tap->analysis_ready)
 		return;
 
 	/* A removed source leaves only our weak reference. Clear the old attachment
@@ -465,7 +466,7 @@ void vs_audio_tap_tick(struct vs_audio_tap *tap, obs_source_t *filter_source, fl
 
 void vs_audio_tap_upload_if_stale(struct vs_audio_tap *tap)
 {
-	if (!tap || !tap->textures_stale)
+	if (!tap || !tap->analysis_ready || !tap->textures_stale)
 		return;
 	const bool paused = tap->upload_paused;
 	tap->upload_paused = false;

@@ -12,3 +12,7 @@ INFO Sprint 3 fail-first test-vendor-api failed as expected: cam->ensure_calls =
 INFO Sprint 3 check-thread-rules negative check: the fade filter lock: 'pthread_mutex_lock(&g_opacity_filter_mutex)' is missing (or out of order)
 RUNNING 2026-12-18T23:10Z
 INFO Sprint 4 fail-first check-thread-rules failed as expected: audio tap live list rules missing
+RUNNING 2026-12-18T23:14Z
+INFO Sprint 5 fail-first red: test-vendor-api (mfd_blackout_release_due), check-thread-rules (Blackout wake and audio tap ready guard), test-shader-syntax-guard-sleep-outside
+WARN Sprint 5: omitted trailing ';' from tap-ready foreach item in tests/CMakeLists.txt because string(REPLACE '|' ';') splits on ';' inside the item; removal still triggers the ready-guard rule
+INFO Sprint 5 review note left as-is: eng->scene_graph_ops is only a headless-test override (always NULL in live OBS), so live_ui is always true whenever obs_initialized() is true
