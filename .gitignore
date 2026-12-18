@@ -36,3 +36,6 @@
 # Exclude the local demo-reel production workspace (renders, browser profiles,
 # masters). It stays on disk outside git until the demos are redone.
 /docs/demo-reel/
+
+# The update-check kit (plan, run log, reviews)
+!/update-kit
