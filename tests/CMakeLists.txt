@@ -367,6 +367,7 @@ foreach(
   ITEMS
     "led-send|vj_send_leds_unlocked(eng,|the LED send after the unlock"
     "out-lock|pthread_mutex_lock(&g_midi_out_mutex)|the MIDI Out lock"
+    "tap-live|tap_live_remove_locked(tap)|the audio tap's live list"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)

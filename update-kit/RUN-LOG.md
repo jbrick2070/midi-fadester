@@ -10,3 +10,5 @@ WARN Sprint 2: midi_detach_handles_locked also bumps vj_led_gen and resets vj_le
 RUNNING 2026-12-18T23:06Z
 INFO Sprint 3 fail-first test-vendor-api failed as expected: cam->ensure_calls == 1
 INFO Sprint 3 check-thread-rules negative check: the fade filter lock: 'pthread_mutex_lock(&g_opacity_filter_mutex)' is missing (or out of order)
+RUNNING 2026-12-18T23:10Z
+INFO Sprint 4 fail-first check-thread-rules failed as expected: audio tap live list rules missing

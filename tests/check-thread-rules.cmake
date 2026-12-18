@@ -13,17 +13,24 @@ if(
   NOT DEFINED SOURCE_DIR
   OR NOT EXISTS "${SOURCE_DIR}/src/obs/mfd-engine.c"
   OR NOT EXISTS "${SOURCE_DIR}/src/obs/mfd-layer-filter.c"
+  OR NOT EXISTS "${SOURCE_DIR}/src/vs/obs/audio-tap.c"
 )
-  message(FATAL_ERROR "SOURCE_DIR is required and must contain src/obs/mfd-engine.c and src/obs/mfd-layer-filter.c")
+  message(
+    FATAL_ERROR
+    "SOURCE_DIR is required and must contain src/obs/mfd-engine.c, src/obs/mfd-layer-filter.c and src/vs/obs/audio-tap.c"
+  )
 endif()
 
 file(READ "${SOURCE_DIR}/src/obs/mfd-engine.c" _engine)
 string(REPLACE "\r\n" "\n" _engine "${_engine}")
 file(READ "${SOURCE_DIR}/src/obs/mfd-layer-filter.c" _layer_filter)
 string(REPLACE "\r\n" "\n" _layer_filter "${_layer_filter}")
+file(READ "${SOURCE_DIR}/src/vs/obs/audio-tap.c" _tap)
+string(REPLACE "\r\n" "\n" _tap "${_tap}")
 if(DEFINED REMOVE AND NOT "${REMOVE}" STREQUAL "")
   string(REPLACE "${REMOVE}" "" _engine "${_engine}")
   string(REPLACE "${REMOVE}" "" _layer_filter "${_layer_filter}")
+  string(REPLACE "${REMOVE}" "" _tap "${_tap}")
 endif()
 
 set(_faults "")
@@ -116,6 +123,35 @@ require_in_order(
   "obs_source_get_filter_by_name("
   "obs_source_filter_add(target_source, created);"
   "pthread_mutex_unlock(&g_opacity_filter_mutex);"
+)
+
+function_body_from("${_tap}" "void vs_audio_tap_destroy(struct vs_audio_tap *tap)" _tap_destroy)
+require_in_order(
+  "the audio tap's live list"
+  "${_tap_destroy}"
+  "pthread_mutex_lock(&g_tap_live_mutex);"
+  "tap_live_remove_locked(tap);"
+  "pthread_mutex_unlock(&g_tap_live_mutex);"
+  "detach_tap_callbacks(tap);"
+  "vs_analyzer_free(&tap->analyzer);"
+)
+
+function_body_from("${_tap}" "static void source_audio_capture_callback(" _tap_cb)
+require_in_order(
+  "the audio tap's live list"
+  "${_tap_cb}"
+  "pthread_mutex_lock(&g_tap_live_mutex);"
+  "tap_live_contains_locked(tap)"
+  "vs_analyzer_push_planar("
+  "pthread_mutex_unlock(&g_tap_live_mutex);"
+)
+
+function_body_from("${_tap}" "bool vs_audio_tap_init(struct vs_audio_tap *tap, bool upload_gpu_textures)" _tap_init)
+require_in_order(
+  "the audio tap's live list"
+  "${_tap_init}"
+  "if (!vs_analyzer_init(&tap->analyzer, &cfg))"
+  "tap_live_add(tap);"
 )
 
 if(NOT "${_faults}" STREQUAL "")
