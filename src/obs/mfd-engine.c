@@ -484,6 +484,10 @@ void mfd_engine_flush_pending_ui_work(struct mfd_engine *eng)
 		mfd_engine_fill_strips_from_scene(eng, NULL, false, false, NULL, NULL, 0U);
 	}
 
+	int mix_count = 0;
+	int mix_slots[MFD_MAX_FADER_SLOTS];
+	uint64_t mix_revs[MFD_MAX_FADER_SLOTS];
+	float mix_dbs[MFD_MAX_FADER_SLOTS];
 	mfd_engine_lock(eng);
 	if (eng->pending_config_save) {
 		eng->pending_config_save = false;
@@ -492,9 +496,34 @@ void mfd_engine_flush_pending_ui_work(struct mfd_engine *eng)
 	if (midi_closed_unexpectedly_locked(eng)) {
 		check_health = true;
 	}
+	if (eng->state_event_from_tick) {
+		eng->state_event_from_tick = false;
+		eng->pending_state_event = true;
+	}
+	if (eng->mix_send_due) {
+		eng->mix_send_due = false;
+		for (int i = 0; i < MFD_MAX_FADER_SLOTS; ++i) {
+			struct mfd_fader_slot *ms = &eng->fader_slots[i];
+			if (!ms->mix_pending) {
+				continue;
+			}
+			ms->mix_pending = false;
+			mix_slots[mix_count] = i;
+			mix_revs[mix_count] = ms->mix_pending_rev;
+			mix_dbs[mix_count] = ms->mix_pending_db;
+			++mix_count;
+		}
+		if (mix_count > 0) {
+			eng->mix_send_wait = 0.05f;
+		}
+	}
 	mfd_tbar_deferred_fn tbar_retry = eng->tbar_deferred_due ? eng->tbar_deferred : NULL;
 	eng->tbar_deferred_due = false;
 	mfd_engine_unlock(eng);
+
+	for (int k = 0; k < mix_count; ++k) {
+		mfd_vendor_send_mix_set(eng, mix_slots[k], mix_revs[k], mix_dbs[k]);
+	}
 
 	if (tbar_retry) {
 		(void)tbar_retry(true); /* UI thread, no engine lock: the driver may call back into the engine */
@@ -8544,24 +8573,13 @@ void mfd_engine_tick(struct mfd_engine *eng, float seconds)
 	}
 
 	eng->mix_send_wait = fmaxf(0.0f, eng->mix_send_wait - seconds);
-	int mix_count = 0;
-	int mix_slots[MFD_MAX_FADER_SLOTS];
-	uint64_t mix_revs[MFD_MAX_FADER_SLOTS];
-	float mix_dbs[MFD_MAX_FADER_SLOTS];
 	if (eng->mix_send_wait <= 0.0f) {
 		for (int i = 0; i < MFD_MAX_FADER_SLOTS; ++i) {
-			struct mfd_fader_slot *ms = &eng->fader_slots[i];
-			if (!ms->mix_pending) {
-				continue;
+			if (eng->fader_slots[i].mix_pending) {
+				eng->mix_send_due = true;
+				eng->pending_ui_notify = true;
+				break;
 			}
-			ms->mix_pending = false;
-			mix_slots[mix_count] = i;
-			mix_revs[mix_count] = ms->mix_pending_rev;
-			mix_dbs[mix_count] = ms->mix_pending_db;
-			++mix_count;
-		}
-		if (mix_count > 0) {
-			eng->mix_send_wait = 0.05f;
 		}
 	}
 	vj_tidy_locked(eng);
@@ -8595,11 +8613,13 @@ void mfd_engine_tick(struct mfd_engine *eng, float seconds)
 		eng->vj_state_dirty = false;
 		mfd_engine_notify_state_changed(eng);
 	}
+	if (eng->pending_state_event) {
+		eng->pending_state_event = false;
+		eng->state_event_from_tick = true;
+		eng->pending_ui_notify = true;
+	}
 	mfd_engine_unlock(eng);
 	vj_send_leds_unlocked(eng, leds, nleds, led_gen);
-	for (int k = 0; k < mix_count; ++k) {
-		mfd_vendor_send_mix_set(eng, mix_slots[k], mix_revs[k], mix_dbs[k]);
-	}
 	if (mfd_blackout_tick(seconds)) {
 		mfd_engine_lock(eng);
 		eng->pending_ui_notify = true;

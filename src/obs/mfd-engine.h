@@ -510,6 +510,8 @@ struct mfd_engine {
 	struct mfd_pending_fader_emit pending_fader_emits[MFD_MAX_FADER_SLOTS];
 	/* Paces mix requests; each mix-master slot keeps its own latest one. The OBS call runs outside the slot lock. */
 	float mix_send_wait;
+	bool mix_send_due;          /* the tick saw mix requests to send: the UI flush sends them */
+	bool state_event_from_tick; /* the tick changed the state: the UI flush emits state_changed */
 	char mix_provider_id[64];
 	char last_mix_sent_id[64];
 	uint64_t last_mix_sent_ns;

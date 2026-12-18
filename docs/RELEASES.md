@@ -12,6 +12,7 @@ Releases are built by GitHub Actions from a version tag as a draft, then publish
 - **Visual Sidechain:** removing a shader or modulator filter while its audio source is being deleted can no longer let a late audio buffer reach the freed analyzer.
 - **Blackout:** after a fade back by hotkey or from an app, the black source is let go at once, also with the dock hidden.
 - **Visual Sidechain:** a shader filter whose audio analysis can't start says so in OBS's log, and draws without audio instead of feeding an analyzer that never started.
+- **Apps on obs-websocket:** the Fadester mix requests, and `state_changed` for pad, device and strip changes, are sent from OBS's main thread, at most a frame later, instead of from the video thread. A scene change still sends its `state_changed` as before.
 
 ## 1.8.0 — 2026-12-03, the current release
 

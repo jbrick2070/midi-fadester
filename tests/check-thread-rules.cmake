@@ -78,6 +78,10 @@ string(FIND "${_tick}" "mfd_winmm_send_short(" _tick_send)
 if(NOT _tick_send EQUAL -1)
   set(_faults "${_faults}\n  mfd_engine_tick sends MIDI under the engine lock")
 endif()
+string(FIND "${_tick}" "mfd_vendor_send_mix_set(" _tick_mix)
+if(NOT _tick_mix EQUAL -1)
+  set(_faults "${_faults}\n  mfd_engine_tick sends a mix request")
+endif()
 require_in_order(
   "the Blackout release wake"
   "${_tick}"
@@ -85,6 +89,15 @@ require_in_order(
   "mfd_engine_lock(eng);"
   "eng->pending_ui_notify = true;"
   "mfd_engine_unlock(eng);"
+)
+
+function_body_from("${_engine}" "void mfd_engine_flush_pending_ui_work(struct mfd_engine *eng)" _flush)
+require_in_order(
+  "the mix requests on the UI thread"
+  "${_flush}"
+  "if (eng->mix_send_due) {"
+  "mfd_engine_unlock(eng);"
+  "mfd_vendor_send_mix_set(eng,"
 )
 
 function_body_from("${_engine}" "static void vj_send_leds_unlocked(" _send)

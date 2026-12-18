@@ -16,3 +16,5 @@ RUNNING 2026-12-18T23:14Z
 INFO Sprint 5 fail-first red: test-vendor-api (mfd_blackout_release_due), check-thread-rules (Blackout wake and audio tap ready guard), test-shader-syntax-guard-sleep-outside
 WARN Sprint 5: omitted trailing ';' from tap-ready foreach item in tests/CMakeLists.txt because string(REPLACE '|' ';') splits on ';' inside the item; removal still triggers the ready-guard rule
 INFO Sprint 5 review note left as-is: eng->scene_graph_ops is only a headless-test override (always NULL in live OBS), so live_ui is always true whenever obs_initialized() is true
+RUNNING 2026-12-18T23:20Z
+INFO Sprint 6 fail-first red: test-vendor-api (ws_log.mix_requests == 0), check-thread-rules (mfd_engine_tick sends a mix request and mix_send_due missing)

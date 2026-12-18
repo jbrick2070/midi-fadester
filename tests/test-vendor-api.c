@@ -5090,6 +5090,8 @@ int main(void)
 	push_midi_cc(&eng, 0, 23, 64);
 	push_midi_cc(&eng, 0, 23, 127);
 	mfd_engine_tick(&eng, 0.06f);
+	REQUIRE(ws_log.mix_requests == 0);
+	mfd_engine_flush_pending_ui_work(&eng);
 	REQUIRE(ws_log.mix_requests == 1 && ws_log.mix_db == 0.0 && strlen(ws_log.mix_id) == 36U);
 	REQUIRE(mix->mix_delivery == MFD_MIX_WAITING && mix->output_write_count == 0);
 	obs_data_t *mix_reply = obs_data_create();
@@ -5110,6 +5112,7 @@ int main(void)
 	REQUIRE(mix->mix_delivery == MFD_MIX_CONFIRMED && mix->output_write_count == 1);
 	push_midi_cc(&eng, 0, 23, 0);
 	mfd_engine_tick(&eng, 0.06f);
+	mfd_engine_flush_pending_ui_work(&eng);
 	REQUIRE(ws_log.mix_requests == 2 && ws_log.mix_db == -100.0 && fake_sg.total_volume_writes == 0);
 	obs_data_set_string(mix_reply, "id", ws_log.mix_id);
 	obs_data_set_bool(mix_reply, "ok", false);
@@ -5134,6 +5137,7 @@ int main(void)
 	push_midi_cc(&eng, 0, 23, 64);
 	push_midi_cc(&eng, 0, 24, 127);
 	mfd_engine_tick(&eng, 0.06f);
+	mfd_engine_flush_pending_ui_work(&eng);
 	REQUIRE(ws_log.mix_requests == mix_before + 2);
 	REQUIRE(mix->mix_delivery == MFD_MIX_WAITING && mix2->mix_delivery == MFD_MIX_WAITING);
 	REQUIRE(mix->mix_request_id[0] != '\0' && mix2->mix_request_id[0] != '\0');
@@ -5148,6 +5152,7 @@ int main(void)
 	mfd_calibration_set(&mix->cal, false, 0, 127);
 	push_midi_cc(&eng, 0, 23, 100);
 	mfd_engine_tick(&eng, 0.06f);
+	mfd_engine_flush_pending_ui_work(&eng);
 	REQUIRE(mix->mix_delivery == MFD_MIX_WAITING);
 	obs_data_t *prov_a = obs_data_create();
 	obs_data_set_string(prov_a, "id", "11111111-1111-4111-8111-111111111111");
@@ -5187,24 +5192,28 @@ int main(void)
 	const int reqs_before_conflict_move = ws_log.mix_requests;
 	push_midi_cc(&eng, 0, 23, 30);
 	mfd_engine_tick(&eng, 0.06f);
+	mfd_engine_flush_pending_ui_work(&eng);
 	REQUIRE(ws_log.mix_requests == reqs_before_conflict_move && mix->mix_delivery == MFD_MIX_CONFLICT);
 	/* Resetting the Master slot clears the latched conflict; a silent-provider timeout also drops the pin so a restarted provider re-pins cleanly. */
 	mfd_engine_reset_slot_mode_state(&eng, mix, MFD_TARGET_MIX_MASTER);
 	REQUIRE(!eng.mix_provider_conflict && eng.mix_provider_id[0] == '\0');
 	push_midi_cc(&eng, 0, 23, 90);
 	mfd_engine_tick(&eng, 0.06f);
+	mfd_engine_flush_pending_ui_work(&eng);
 	obs_data_set_string(prov_reply, "id", ws_log.mix_id);
 	obs_data_set_obj(prov_reply, "provider", prov_a);
 	mfd_vendor_handle_mix_reply(prov_reply, prov_receipt, &eng);
 	REQUIRE(strcmp(eng.mix_provider_id, "11111111-1111-4111-8111-111111111111") == 0);
 	push_midi_cc(&eng, 0, 23, 60);
 	mfd_engine_tick(&eng, 0.06f);
+	mfd_engine_flush_pending_ui_work(&eng);
 	REQUIRE(mix->mix_delivery == MFD_MIX_WAITING);
 	mix->mix_sent_ns = (os_gettime_ns() > 11000000000ULL) ? (os_gettime_ns() - 11000000000ULL) : 1ULL;
 	mfd_engine_tick(&eng, 0.06f);
 	REQUIRE(mix->mix_delivery == MFD_MIX_NO_REPLY && eng.mix_provider_id[0] == '\0' && !eng.mix_provider_conflict);
 	push_midi_cc(&eng, 0, 23, 80);
 	mfd_engine_tick(&eng, 0.06f);
+	mfd_engine_flush_pending_ui_work(&eng);
 	obs_data_set_string(prov_reply, "id", ws_log.mix_id);
 	obs_data_set_obj(prov_reply, "provider", prov_b);
 	mfd_vendor_handle_mix_reply(prov_reply, prov_receipt, &eng);
@@ -5258,6 +5267,13 @@ int main(void)
 	REQUIRE(eng.fader_slots[8].enabled && eng.fader_slots[8].addr.number == 7U);
 	obs_data_release(req);
 	obs_data_release(res);
+
+	const int st_tick = ws_log.state_changed_count;
+	eng.vj_state_dirty = true;
+	mfd_engine_tick(&eng, 0.016f);
+	REQUIRE(ws_log.state_changed_count == st_tick);
+	mfd_engine_flush_pending_ui_work(&eng);
+	REQUIRE(ws_log.state_changed_count == st_tick + 1);
 
 	ws_log.state_changed_count = 0;
 
