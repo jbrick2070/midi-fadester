@@ -334,6 +334,7 @@ foreach(
     "find-drivable|mfd_tbar_slider_drivable(g_job_slider.data())|the slider rule in a job"
     "find-shape|mfd_tbar_slider_shape_passes(g_job_slider.data(), main_win)|the slider rule in a job"
     "still-drivable|mfd_tbar_slider_drivable(slider)|the slider rule in a job"
+    "after-exit|g_tbar_after_exit.store(true, std::memory_order_release)|the T-bar's exit guard"
 )
   string(REPLACE "|" ";" _parts "${_case}")
   list(GET _parts 0 _name)
@@ -347,6 +348,13 @@ foreach(
       "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
   )
 endforeach()
+add_test(
+  NAME check-tbar-wiring-catches-main-win-on-tick
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/check-tbar-wiring.cmake"
+    "-DSCRIPT_ARGS=-DSOURCE=${CMAKE_SOURCE_DIR}/src/obs/mfd-tbar.cpp|||-DSWAP_FROM=QThread::currentThread() == app->thread()|||-DSWAP_TO=QThread::currentThread() == g_main_win.data()->thread()"
+    "-DEXPECT=reads g_main_win off OBS's thread" -P "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
+)
 
 # Every source file of the plugin, by pattern, so that a new file is covered without anyone adding it here (H-11): the
 # hand-kept list had left out mfd-tbar.cpp, the one file that used a timer, and nearly all of src/vs. The live

@@ -4,6 +4,10 @@ Every release, newest first. [Back to the README](../README.md).
 
 Releases are built by GitHub Actions from a version tag as a draft, then published on the [Releases](https://github.com/jbrick2070/midi-fadester/releases) page with checksums.
 
+## Unreleased
+
+- **Closing OBS:** a crossfader move that arrives while OBS closes no longer reaches OBS's main window after it is gone.
+
 ## 1.8.0 — 2026-12-03, the current release
 
 Every product of the Fadester suite moves to 1.8.0 together, adding VJster clip looping across every controller surface.
