@@ -6,6 +6,7 @@ Releases are built by GitHub Actions from a version tag as a draft, then publish
 
 ## Unreleased
 
+- **Update check:** once a day Midi Fadester asks GitHub for the number of its newest version and, when a newer one is out, shows "Midi Fadester x.y.z is out." with a **Download** button in **Tools → Midi Fadester** and on the Fadester Desk dock. Nothing else is sent; GitHub sees your IP address. Turn it off with **Check for updates once a day** on the **Advanced** tab.
 - **Closing OBS:** a crossfader move that arrives while OBS closes no longer reaches OBS's main window after it is gone.
 - **APC40 mkII lights:** the pad lights are sent after the video frame's work, outside the engine's lock, so a slow MIDI driver no longer holds up OBS's video thread.
 - **First fader move:** the fade filter of a Layer or Two-Source strip is added when the strip is set up, on OBS's main thread, so the first move no longer loads it on the video thread, and one source can't get two of them.
