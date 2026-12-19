@@ -32,16 +32,23 @@ target_link_libraries(
 if(OS_WINDOWS)
   set(_midi_backend "${CMAKE_CURRENT_SOURCE_DIR}/src/midi/winmm-device.c")
   set(_midi_libraries winmm)
+  set(_update_fetch_backend "${CMAKE_CURRENT_SOURCE_DIR}/src/obs/mfd-fetch-winhttp.c")
+  set(_update_fetch_libraries winhttp)
 elseif(OS_MACOS)
   set(_midi_backend "${CMAKE_CURRENT_SOURCE_DIR}/src/midi/coremidi-device.c")
   find_library(COREMIDI_FRAMEWORK CoreMIDI REQUIRED)
   find_library(COREFOUNDATION_FRAMEWORK CoreFoundation REQUIRED)
   set(_midi_libraries "${COREMIDI_FRAMEWORK}" "${COREFOUNDATION_FRAMEWORK}")
+  find_package(CURL REQUIRED)
+  set(_update_fetch_backend "${CMAKE_CURRENT_SOURCE_DIR}/src/obs/mfd-fetch-curl.c")
+  set(_update_fetch_libraries CURL::libcurl)
 else()
   message(FATAL_ERROR "Midi Fadester requires Windows or macOS.")
 endif()
 target_sources(${CMAKE_PROJECT_NAME} PRIVATE "${_midi_backend}")
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${_midi_libraries})
+target_sources(${CMAKE_PROJECT_NAME} PRIVATE "${_update_fetch_backend}")
+target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${_update_fetch_libraries})
 # dlopen and dladdr for obs/mfd-module-pin.c outside Windows (empty where the C library has them)
 target_link_libraries(${CMAKE_PROJECT_NAME} PRIVATE ${CMAKE_DL_LIBS})
 
@@ -96,7 +103,12 @@ target_sources(
     src/core/help-url.c
     src/core/desk-hotkeys.h
     src/core/desk-hotkeys.c
+    src/core/version.h
+    src/core/version.c
     src/midi/winmm-device.h
+    src/obs/mfd-fetch.h
+    src/obs/mfd-update-check.h
+    src/obs/mfd-update-check.c
     src/obs/mfd-layer-filter.h
     src/obs/mfd-layer-filter.c
     src/obs/mfd-help-open.h

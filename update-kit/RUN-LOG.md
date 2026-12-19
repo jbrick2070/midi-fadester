@@ -24,3 +24,10 @@ INFO Round 1 summary: Sprints 1 to 6 committed on fix/fable-review (BUG-1 T-bar 
 INFO Round 1 reviews: Claude Sonnet 5.5 passed all 6 staged diffs with zero real bugs (Sprint 5 noted scene_graph_ops in live_ui; verified test-only override, left as-is).
 INFO Round 1 deviations: Sprint 1 added !g_tbar_after_exit guard to mfd_tbar_is_studio_mode_active; Sprint 2 also bumped vj_led_gen and reset vj_led_sent in midi_detach_handles_locked for stale-batch safety; Sprint 5 omitted trailing ';' in tap-ready foreach item in tests/CMakeLists.txt so string(REPLACE '|' ';') does not split the item.
 INFO Round 1 blocked: none.
+INFO PR #48 (fix/fable-review) merged into main at ed75206; Playlister 1.10.0 released and src/obs/updater.c is on obs-playlister main.
+INFO Owner override: working directly on main (no branches/PRs).
+RUNNING 2026-12-19T01:35Z
+Baseline Round 2: all pass (168/168 ctest, 0 CRLF).
+INFO Round 2 start commit ed752060687988731adb98f88c33155c6644e50b
+RUNNING 2026-12-19T01:35Z
+INFO Sprint 7: 171/171 ctest pass (121 non-vs), test-shader-syntax pass, review PASS (no real bugs).

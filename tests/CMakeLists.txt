@@ -98,6 +98,23 @@ midi_fadester_add_test(test-tbar-logic test-tbar-logic.c "${_core}/tbar-logic.c"
 midi_fadester_add_test(test-vj-pads test-vj-pads.c "${_core}/vj-pads.c")
 midi_fadester_add_test(test-presence test-presence.c "${_core}/presence.c" "${_core}/help-url.c")
 midi_fadester_add_test(test-call-gate test-call-gate.c "${CMAKE_SOURCE_DIR}/src/obs/mfd-call-gate.c")
+# The update check's pure parts and loopback fetch test (R-ID-5)
+midi_fadester_add_test(test-version test-version.c "${_core}/version.c")
+midi_fadester_add_test(
+  test-update-check
+  test-update-check.c
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-update-check.c"
+  "${_core}/version.c"
+)
+target_compile_definitions(
+  test-update-check
+  PRIVATE "MFD_TEST_STORE_DIR=\"${CMAKE_CURRENT_BINARY_DIR}/update-check-store\""
+)
+midi_fadester_add_test(test-fetch test-fetch.c "${_update_fetch_backend}")
+target_link_libraries(test-fetch PRIVATE ${_update_fetch_libraries})
+if(OS_WINDOWS)
+  target_link_libraries(test-fetch PRIVATE ws2_32)
+endif()
 # OBS's T-bar for Fadester's apps (T-bar design v7): the parameters and the fence, the work on OBS's thread against a
 # stand-in, the door and its jobs, and the slider rule against Qt widgets of the test's own
 midi_fadester_add_test(test-tbar-client test-tbar-client.c "${_core}/tbar-client.c")
