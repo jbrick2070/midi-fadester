@@ -14,6 +14,8 @@
 #include "obs/mfd-help-open.h"
 #include "obs/mfd-hotkeys.h"
 #include "obs/mfd-module-pin.h"
+#include "obs/mfd-update-check.h"
+#include "obs/mfd-updater.h"
 #include "core/desk-hotkeys.h"
 #include "core/help-url.h"
 #include "core/mixer-math.h"
@@ -1099,6 +1101,29 @@ static void capture_and_verify_png(QWidget *w, const QString &out_dir, const QSt
 
 } // namespace
 
+static long g_ui_updater_calls = 0;
+
+static int64_t ui_updater_clock(void)
+{
+	return 1800000000;
+}
+
+static enum mfd_fetch_result ui_updater_get(const struct mfd_fetch_request *req, char **body, size_t *size,
+					    long *http_status)
+{
+	(void)req;
+	++g_ui_updater_calls;
+	if (body)
+		*body = nullptr;
+	if (size)
+		*size = 0;
+	if (http_status)
+		*http_status = 0;
+	return MFD_FETCH_NETWORK_ERROR;
+}
+
+static const struct mfd_update_fetch_api k_ui_updater_api = {ui_updater_get};
+
 int main(int argc, char **argv)
 {
 	QApplication app(argc, argv);
@@ -1107,6 +1132,24 @@ int main(int argc, char **argv)
 #else
 	REQUIRE(QGuiApplication::platformName() == QStringLiteral("windows"));
 #endif
+
+	const QString upd_store_dir = QString::fromUtf8(MFD_TEST_STORE_DIR);
+	const QString upd_store_file = QDir(upd_store_dir).filePath(QString::fromUtf8(MFD_UPDATE_STORE_FILE));
+	QFile::remove(upd_store_file);
+	QFile::remove(upd_store_file + QStringLiteral(".bak"));
+	QFile::remove(upd_store_file + QStringLiteral(".tmp"));
+	QDir().rmdir(upd_store_dir);
+	REQUIRE(QDir().mkpath(upd_store_dir));
+	{
+		QFile f(upd_store_file);
+		REQUIRE(f.open(QIODevice::WriteOnly | QIODevice::Truncate));
+		const QByteArray json = QByteArrayLiteral("{\"enabled\": true, \"last_check\": 1800000000}");
+		REQUIRE(f.write(json) == json.size());
+		f.close();
+	}
+	mfd_updater_set_clock_for_test(ui_updater_clock);
+	mfd_updater_use_fetch_api(&k_ui_updater_api);
+	REQUIRE(mfd_updater_open(upd_store_file.toUtf8().constData(), "1.0.0", nullptr, nullptr));
 
 	obs_module_lookup = text_lookup_create(MFD_TEST_LOCALE_FILE);
 	REQUIRE(obs_module_lookup != nullptr);
@@ -1315,6 +1358,57 @@ int main(int argc, char **argv)
 	REQUIRE(z1_reconnect->isHidden());
 
 	capture_and_verify_png(dlg.get(), screenshot_dir, QStringLiteral("01-first-run-offer.png"));
+
+	/* Update row in Settings window: outside one-bar chain, Download link, own-version hides, Advanced switch */
+	{
+		auto *upd_row = must_find<QWidget>(dlg.get(), QStringLiteral("mfdUpdateRow"));
+		auto *upd_text = must_find<QLabel>(dlg.get(), QStringLiteral("mfdUpdateText"));
+		auto *upd_btn = must_find<QPushButton>(dlg.get(), QStringLiteral("mfdUpdateDownloadBtn"));
+		auto *upd_chk = must_find<QCheckBox>(dlg.get(), QStringLiteral("mfdAdvUpdateCheck"));
+		auto mark_dirty = [&eng]() {
+			mfd_engine_lock(&eng);
+			mfd_engine_mark_ui_dirty(&eng, false);
+			mfd_engine_unlock(&eng);
+			pump_ui();
+		};
+		mfd_updater_set_latest_for_test("99.0.0");
+		mark_dirty();
+		REQUIRE(!upd_row->isHidden() && !fr_banner->isHidden());
+		REQUIRE(upd_text->text() == QStringLiteral("Midi Fadester 99.0.0 is out."));
+		REQUIRE(upd_btn->text() == QStringLiteral("Download"));
+		static QStringList upd_urls;
+		upd_urls.clear();
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, [](const char *url) {
+			upd_urls << QString::fromUtf8(url);
+			return true;
+		});
+		upd_btn->click();
+		pump_ui();
+		mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+		REQUIRE(upd_urls ==
+			QStringList{QStringLiteral("https://github.com/jbrick2070/midi-fadester/releases/latest")});
+
+		mfd_updater_set_latest_for_test("1.0.0");
+		mark_dirty();
+		REQUIRE(upd_row->isHidden());
+
+		mfd_updater_set_latest_for_test("99.0.0");
+		mark_dirty();
+		REQUIRE(!upd_row->isHidden());
+		REQUIRE(upd_chk->isChecked());
+		upd_chk->setChecked(false);
+		pump_ui();
+		REQUIRE(!mfd_updater_enabled());
+		REQUIRE(upd_row->isHidden());
+		upd_chk->setChecked(true);
+		pump_ui();
+		REQUIRE(mfd_updater_enabled());
+		REQUIRE(!upd_row->isHidden());
+
+		mfd_updater_set_latest_for_test(nullptr);
+		mark_dirty();
+		REQUIRE(upd_row->isHidden());
+	}
 
 	/* [Start empty] asks first, names 18 strips, and Cancel keeps everything */
 	g_confirm_seen = 0;
@@ -3657,6 +3751,8 @@ int main(int argc, char **argv)
 		 * purpose); German and Russian are saved for a look */
 		const QDir desk_locale_dir = QFileInfo(QString::fromUtf8(MFD_TEST_LOCALE_FILE)).dir();
 		QStringList desk_cut;
+		mfd_updater_set_latest_for_test("99.0.0");
+		bool dock_upd_clicked = false;
 		for (const QString &file :
 		     desk_locale_dir.entryList({QStringLiteral("*.ini")}, QDir::Files, QDir::Name)) {
 			g_lang_lookup = text_lookup_create(desk_locale_dir.filePath(file).toUtf8().constData());
@@ -3724,6 +3820,30 @@ int main(int argc, char **argv)
 								  QStringLiteral(".png")),
 						"PNG"));
 				}
+				auto *upd_lbl = ld->findChild<QLabel *>(QStringLiteral("mfdDeskUpdate"));
+				auto *upd_dl = ld->findChild<QPushButton *>(QStringLiteral("mfdDeskUpdateBtn"));
+				REQUIRE(upd_lbl && upd_lbl->isVisible() && !upd_lbl->text().isEmpty());
+				REQUIRE(upd_dl && upd_dl->isVisible() && upd_dl->height() >= 28);
+				if (upd_lbl->heightForWidth(upd_lbl->width()) > upd_lbl->height()) {
+					desk_cut << QStringLiteral("%1: wrapped label \"%2\" (%3 px)")
+							    .arg(file, upd_lbl->text())
+							    .arg(upd_lbl->width());
+				}
+				if (!dock_upd_clicked && file == QStringLiteral("en-US.ini") && look == 0) {
+					static QStringList dock_upd_urls;
+					dock_upd_urls.clear();
+					mfd_desk_dock_set_help_hooks_for_test(nullptr, [](const char *url) {
+						dock_upd_urls << QString::fromUtf8(url);
+						return true;
+					});
+					upd_dl->click();
+					pump_ui();
+					mfd_desk_dock_set_help_hooks_for_test(nullptr, nullptr);
+					REQUIRE(dock_upd_urls ==
+						QStringList{QStringLiteral(
+							"https://github.com/jbrick2070/midi-fadester/releases/latest")});
+					dock_upd_clicked = true;
+				}
 				if (gone) {
 					auto *gone_reconnect =
 						ld->findChild<QPushButton *>(QStringLiteral("mfdDeskReconnect"));
@@ -3760,6 +3880,8 @@ int main(int argc, char **argv)
 			text_lookup_destroy(g_lang_lookup);
 			g_lang_lookup = nullptr;
 		}
+		REQUIRE(dock_upd_clicked);
+		mfd_updater_set_latest_for_test(nullptr);
 		for (const QString &c : desk_cut) {
 			std::fprintf(stderr, "desk text cut off: %s\n", c.toUtf8().constData());
 		}
@@ -3912,6 +4034,12 @@ int main(int argc, char **argv)
 		cdlg.reset();
 	}
 	mfd_engine_destroy_mutex(&eng);
+	REQUIRE(g_ui_updater_calls == 0);
+	mfd_updater_close();
+	QFile::remove(upd_store_file);
+	QFile::remove(upd_store_file + QStringLiteral(".bak"));
+	QFile::remove(upd_store_file + QStringLiteral(".tmp"));
+	QDir().rmdir(upd_store_dir);
 	mfd_text_set_lookup(nullptr);
 	text_lookup_destroy(obs_module_lookup);
 	obs_module_lookup = nullptr;

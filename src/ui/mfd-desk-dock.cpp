@@ -15,6 +15,8 @@
 #include "obs/mfd-blackout.h"
 #include "obs/mfd-engine.h"
 #include "obs/mfd-help-open.h"
+#include "obs/mfd-update-check.h"
+#include "obs/mfd-updater.h"
 #include "ui/mfd-text-qt.hpp"
 #include "vs/vs-module.h"
 
@@ -494,6 +496,8 @@ private:
 	QPushButton *turn_on_ = nullptr; /* the pads, when they are switched off in the settings */
 	QLabel *status_ = nullptr;
 	QLabel *presence_ = nullptr; /* "Stream Deck connected": the controller apps that said hello */
+	QLabel *update_line_ = nullptr;
+	QPushButton *update_btn_ = nullptr;
 	QLabel *studio_note_ = nullptr;
 	QPushButton *studio_btn_ = nullptr;
 	QWidget *grid_box_ = nullptr; /* the pad grid: hidden while the pads cannot work for a lasting reason */
@@ -657,6 +661,27 @@ MfdDeskDock::MfdDeskDock(struct mfd_engine *eng, QWidget *parent) : QWidget(pare
 	presence_->setStyleSheet(QStringLiteral("color: #94a3b8;"));
 	presence_->hide();
 	root->addWidget(presence_);
+
+	auto *update_row = new QHBoxLayout();
+	update_line_ = new QLabel(this);
+	update_line_->setObjectName(QStringLiteral("mfdDeskUpdate"));
+	update_line_->setWordWrap(true);
+	update_line_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+	update_line_->setStyleSheet(QStringLiteral("color: #94a3b8;"));
+	update_line_->hide();
+	update_row->addWidget(update_line_, 1);
+	const QString update_dl = mfdText("Update.Download", "Download");
+	update_btn_ = makeButton(update_dl, 80, kButtonHeight);
+	update_btn_->setObjectName(QStringLiteral("mfdDeskUpdateBtn"));
+	update_btn_->setText(update_dl);
+	update_btn_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
+	update_btn_->setStyleSheet(QStringLiteral("QPushButton { padding: 2px 8px; }"));
+	paintButton(update_btn_, 0x64748BU, true);
+	update_btn_->hide();
+	connect(update_btn_, &QPushButton::clicked, this,
+		[this]() { mfd_help_open_page_qt(this, MFD_UPDATE_PAGE_URL); });
+	update_row->addWidget(update_btn_);
+	root->addLayout(update_row);
 
 	/* Studio Mode off: said in words, with the button that turns it on (U1-07). Its own row: the status line above
 	 * is shared with messages that stand for a few seconds. */
@@ -1174,6 +1199,7 @@ void MfdDeskDock::showEvent(QShowEvent *e)
 	applyFontSizes();
 	mfd_engine_set_desk_visible(eng_, true); /* the engine's frame tick asks for repaints now */
 	refresh();
+	mfd_updater_moment();
 }
 
 void MfdDeskDock::hideEvent(QHideEvent *e)
@@ -1384,6 +1410,20 @@ void MfdDeskDock::refresh()
 		setLabel(presence_, present.join(QString::fromUtf8(" \xC2\xB7 ")));
 		if (presence_->isHidden() == !present.isEmpty()) {
 			presence_->setVisible(!present.isEmpty());
+		}
+	}
+	if (update_line_ && update_btn_) {
+		char v[MFD_VERSION_TEXT_SIZE] = {0};
+		const bool newer = mfd_updater_newer(v, sizeof(v));
+		if (newer) {
+			setLabel(update_line_, mfdFill(mfdText("Update.Available", "%1 %2 is out."),
+						       {QStringLiteral(MFD_UPDATE_PRODUCT), QString::fromUtf8(v)}));
+		}
+		if (update_line_->isHidden() == newer) {
+			update_line_->setVisible(newer);
+		}
+		if (update_btn_->isHidden() == newer) {
+			update_btn_->setVisible(newer);
 		}
 	}
 

@@ -21,6 +21,8 @@
 #include "ui/mfd-setup-sheet.hpp"
 #include "ui/mfd-text-qt.hpp"
 #include "obs/mfd-engine.h"
+#include "obs/mfd-update-check.h"
+#include "obs/mfd-updater.h"
 #include "core/apc40-profile.h"
 #include "core/filter-math.h"
 #include "core/ui-sentences.h"
@@ -544,6 +546,30 @@ public:
 			refresh_from_engine();
 		});
 
+		update_row_ = new QWidget(this);
+		update_row_->setObjectName(QStringLiteral("mfdUpdateRow"));
+		auto *upd_lay = new QHBoxLayout(update_row_);
+		upd_lay->setContentsMargins(12, 4, 12, 4);
+		upd_lay->setSpacing(10);
+		update_text_ = new QLabel(update_row_);
+		update_text_->setObjectName(QStringLiteral("mfdUpdateText"));
+		update_text_->setWordWrap(true);
+		update_text_->setStyleSheet(QStringLiteral("color: #94a3b8;"));
+		upd_lay->addWidget(update_text_, 1);
+		auto *btn_upd = new QPushButton(mfdText("Update.Download", "Download"), update_row_);
+		btn_upd->setObjectName(QStringLiteral("mfdUpdateDownloadBtn"));
+		btn_upd->setCursor(Qt::PointingHandCursor);
+		btn_upd->setStyleSheet(QStringLiteral(
+			"QPushButton { background-color: #1e293b; color: #e2e8f0; border: 1px solid #475569; border-radius: 5px; "
+			"padding: 5px 12px; margin: 0px 2px 4px 2px; font-weight: bold; } "
+			"QPushButton:hover { border-color: #93c5fd; color: #ffffff; }"));
+		btn_upd->setProperty("destinationUrl", QStringLiteral(MFD_UPDATE_PAGE_URL));
+		connect(btn_upd, &QPushButton::clicked, this,
+			[this]() { open_help_page(this, QStringLiteral(MFD_UPDATE_PAGE_URL)); });
+		upd_lay->addWidget(btn_upd);
+		update_row_->hide();
+		root->addWidget(update_row_);
+
 		/* --- Main Tab Widget (Strips | Advanced) --- */
 		main_tabs_ = new QTabWidget(this);
 		main_tabs_->setObjectName(QStringLiteral("mfdMainTabs"));
@@ -593,6 +619,7 @@ public:
 		populate_device_combos();
 		mfdPlainLabels(this); /* names from OBS are shown as plain text (F-10); the help text stays rich */
 		refresh_from_engine();
+		mfd_updater_moment();
 	}
 
 	~MfdSettingsDialog() override
@@ -686,6 +713,7 @@ public:
 		const bool deck_connected = (snap_.presence_mask & deck_apps) != 0U;
 		stream_deck_companion_card_->setVisible(!snap_.stream_deck_companion_dismissed && !notice_showing &&
 							!studio_note && !deck_connected);
+		refresh_update_row();
 
 		refresh_strips_tab();
 		refresh_advanced_tab();
@@ -1204,6 +1232,10 @@ private:
 		desk_video_check_->setObjectName(QStringLiteral("mfdAdvDeskVideoCheck"));
 		desk_video_check_->setStyleSheet(QStringLiteral("color: #e2e8f0;"));
 		root->addWidget(desk_video_check_);
+		update_check_ = new QCheckBox(mfdText("Update.CheckDaily", "Check for updates once a day"), adv_tab);
+		update_check_->setObjectName(QStringLiteral("mfdAdvUpdateCheck"));
+		update_check_->setStyleSheet(QStringLiteral("color: #e2e8f0;"));
+		root->addWidget(update_check_);
 		/* what each pad row does is one click away on the dock itself (its "?" button, U1-09): three paragraphs here left the
 		 * strip table three rows */
 		auto *vj_fill_bar = new QHBoxLayout();
@@ -1368,6 +1400,13 @@ private:
 			if (!rebuilding_adv_table_) {
 				mfd_engine_set_desk_video_controls(eng_, checked);
 				mfd_engine_save_global_config(eng_);
+				mfd_desk_dock_refresh();
+			}
+		});
+		connect(update_check_, &QCheckBox::toggled, this, [this](bool checked) {
+			if (!rebuilding_adv_table_) {
+				mfd_updater_set_enabled(checked);
+				refresh_update_row();
 				mfd_desk_dock_refresh();
 			}
 		});
@@ -1898,6 +1937,11 @@ private:
 				desk_video_check_->setChecked(mfd_engine_desk_video_controls(eng_));
 				desk_video_check_->blockSignals(false);
 			}
+			if (update_check_) {
+				update_check_->blockSignals(true);
+				update_check_->setChecked(mfd_updater_enabled());
+				update_check_->blockSignals(false);
+			}
 			if (!vj_fade_spin_->hasFocus()) {
 				vj_fade_spin_->blockSignals(true);
 				vj_fade_spin_->setValue(mfd_engine_vj_fade_ms(eng_));
@@ -2065,6 +2109,11 @@ private:
 		if (snap_.config_topology_rev != last_adv_topology_rev_ &&
 		    (adv_shown || last_adv_topology_rev_ == ~0ULL)) {
 			rebuild_table_rows();
+		}
+		if (update_check_) {
+			update_check_->blockSignals(true);
+			update_check_->setChecked(mfd_updater_enabled());
+			update_check_->blockSignals(false);
 		}
 
 		const struct mfd_controller_profile_def *pdef = mfd_profile_get_def(snap_.active_profile);
@@ -2315,7 +2364,26 @@ private:
 	QString no_layout_dismissed_for_;
 	QWidget *studio_note_widget_ = nullptr;
 	QWidget *stream_deck_companion_card_ = nullptr;
+	QWidget *update_row_ = nullptr;
+	QLabel *update_text_ = nullptr;
 	QTabWidget *main_tabs_ = nullptr;
+
+	void refresh_update_row()
+	{
+		if (!update_row_ || !update_text_) {
+			return;
+		}
+		char v[MFD_VERSION_TEXT_SIZE] = {0};
+		const bool newer = mfd_updater_newer(v, sizeof(v));
+		if (newer) {
+			const QString txt = mfdFill(mfdText("Update.Available", "%1 %2 is out."),
+						    {QStringLiteral(MFD_UPDATE_PRODUCT), QString::fromUtf8(v)});
+			if (update_text_->text() != txt) {
+				update_text_->setText(txt);
+			}
+		}
+		update_row_->setVisible(newer);
+	}
 
 	/* Strips tab widgets */
 	QLabel *z1_name_label_ = nullptr;
@@ -2365,6 +2433,7 @@ private:
 	QCheckBox *flip_check_ = nullptr;
 	QCheckBox *vj_check_ = nullptr;
 	QCheckBox *desk_video_check_ = nullptr;
+	QCheckBox *update_check_ = nullptr;
 	QSpinBox *vj_fade_spin_ = nullptr;
 	QLabel *vj_fill_result_ = nullptr;
 

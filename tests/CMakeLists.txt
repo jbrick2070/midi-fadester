@@ -290,6 +290,10 @@ add_executable(
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-module-pin.c"
   "${CMAKE_SOURCE_DIR}/src/obs/mfd-hotkeys.cpp"
   "${_core}/desk-hotkeys.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-updater.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-update-check.c"
+  "${_core}/version.c"
+  "${_update_fetch_backend}"
 )
 set_target_properties(test-ui-dialog PROPERTIES AUTOMOC ON)
 target_compile_definitions(
@@ -297,11 +301,23 @@ target_compile_definitions(
   PRIVATE QT_NO_KEYWORDS "MFD_TEST_LOCALE_FILE=\"${CMAKE_SOURCE_DIR}/data/locale/en-US.ini\""
 )
 # the dock's and the engine's *_for_test hooks (the "?" button's locale and browser), never in the plugin
-target_compile_definitions(test-ui-dialog PRIVATE MFD_ENGINE_TEST_HOOKS)
+target_compile_definitions(
+  test-ui-dialog
+  PRIVATE MFD_ENGINE_TEST_HOOKS "MFD_TEST_STORE_DIR=\"${CMAKE_CURRENT_BINARY_DIR}/ui-updater-store\""
+)
 target_include_directories(test-ui-dialog PRIVATE "${CMAKE_SOURCE_DIR}/src")
 target_link_libraries(
   test-ui-dialog
-  PRIVATE OBS::libobs OBS::obs-frontend-api Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Svg plugin-support ${_midi_libraries}
+  PRIVATE
+    OBS::libobs
+    OBS::obs-frontend-api
+    Qt6::Core
+    Qt6::Gui
+    Qt6::Widgets
+    Qt6::Svg
+    plugin-support
+    ${_midi_libraries}
+    ${_update_fetch_libraries}
 )
 add_test(NAME test-ui-dialog COMMAND test-ui-dialog)
 set_tests_properties(test-ui-dialog PROPERTIES ENVIRONMENT_MODIFICATION "${_ui_test_environment}")
