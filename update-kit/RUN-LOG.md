@@ -31,3 +31,7 @@ Baseline Round 2: all pass (168/168 ctest, 0 CRLF).
 INFO Round 2 start commit ed752060687988731adb98f88c33155c6644e50b
 RUNNING 2026-12-19T01:35Z
 INFO Sprint 7: 171/171 ctest pass (121 non-vs), test-shader-syntax pass, review PASS (no real bugs).
+RUNNING 2026-12-19T01:41Z
+Sprint 8 fail-first: check-update-wiring failed before src/plugin-main.c wiring ("update wiring: src/plugin-main.c has no OBS_FRONTEND_EVENT_FINISHED_LOADING").
+Sprint 8: PASS (fbefc7c; test-updater 10/10 + check-update-wiring + 173/173 ctest; 123 non-vs; Sonnet 5.5 PASS; fixed Windows os_sleep_ms(1) zero-sleep spin in test-updater hang loop).
+Round 2: 2026-12-19T01:52:47Z — Sprints 7-8 complete (74c1df9, fbefc7c); clean build + 173/173 ctest (123 non-vs) + clang-format 17.0.3 + gersemi 0.21.0 + CRLF=0 + BAD_BYTES=0; Sonnet 5.5 PASS on Sprints 7 and 8; pushing directly to main per owner rule.
