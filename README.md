@@ -60,7 +60,7 @@ No account or other software is needed. Only Fadester Help and the update check 
 
 ## Install
 
-> **Which version is this page about?** Version 1.8.0 (see [Releases](#releases); downloads are on the [latest published release](https://github.com/jbrick2070/midi-fadester/releases/latest)).
+> **Which version is this page about?** Version 1.9.0 (see [Releases](#releases); downloads are on the [latest published release](https://github.com/jbrick2070/midi-fadester/releases/latest)).
 
 Download one file from the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest):
 
@@ -204,7 +204,12 @@ These are planned phases 2 to 5 in [PLAN.md](PLAN.md).
 
 ## Releases
 
-**1.8.0** (2026-12-03) is the current release: adds VJster clip looping across the APC40 mkII and Fadester Desk dock, moving to 1.8.0 together with the rest of the Fadester suite.
+**1.9.0** (2026-12-19) is the current release: Midi Fadester tells you when a newer version is out, and six fixes from a code review make OBS close and run more cleanly.
+
+- **Update check:** once a day Midi Fadester asks GitHub for the number of its newest version and, when a newer one is out, shows a line with a **Download** button in **Tools → Midi Fadester** and on the Fadester Desk dock. Nothing else is sent. Turn it off with **Check for updates once a day** on the **Advanced** tab.
+- **Fixes:** OBS closes cleanly while the crossfader moves; pad lights and mix requests no longer hold up OBS's video thread; the first fader move no longer loads a filter on it; a Visual Sidechain filter can no longer crash on a late audio buffer; Blackout lets its black source go at once.
+
+**1.8.0** (2026-12-03): adds VJster clip looping across the APC40 mkII and Fadester Desk dock, moving to 1.8.0 together with the rest of the Fadester suite.
 
 - **APC40 mkII and Fadester Desk dock:** **Shift + Play** on the APC40 mkII and the **Loop** button on the dock's **Video speed** row loop or unloop the current VJster clip through Fadester Companion 1.8.0 (`vjster.loop.video`), with ordered delivery for rapid toggles and all 13 languages updated. Visual Sidechain's Tape Deck is unchanged.
 

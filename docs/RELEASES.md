@@ -4,7 +4,9 @@ Every release, newest first. [Back to the README](../README.md).
 
 Releases are built by GitHub Actions from a version tag as a draft, then published on the [Releases](https://github.com/jbrick2070/midi-fadester/releases) page with checksums.
 
-## Unreleased
+## 1.9.0 — 2026-12-19, the current release
+
+Midi Fadester tells you when a newer version is out, and six fixes from a code review make OBS close and run more cleanly.
 
 - **Update check:** once a day Midi Fadester asks GitHub for the number of its newest version and, when a newer one is out, shows "Midi Fadester x.y.z is out." with a **Download** button in **Tools → Midi Fadester** and on the Fadester Desk dock. Nothing else is sent; GitHub sees your IP address. Turn it off with **Check for updates once a day** on the **Advanced** tab.
 - **Closing OBS:** a crossfader move that arrives while OBS closes no longer reaches OBS's main window after it is gone.
@@ -15,7 +17,7 @@ Releases are built by GitHub Actions from a version tag as a draft, then publish
 - **Visual Sidechain:** a shader filter whose audio analysis can't start says so in OBS's log, and draws without audio instead of feeding an analyzer that never started.
 - **Apps on obs-websocket:** the Fadester mix requests, and `state_changed` for pad, device and strip changes, are sent from OBS's main thread, at most a frame later, instead of from the video thread. A scene change still sends its `state_changed` as before.
 
-## 1.8.0 — 2026-12-03, the current release
+## 1.8.0 — 2026-12-03
 
 Every product of the Fadester suite moves to 1.8.0 together, adding VJster clip looping across every controller surface.
 
