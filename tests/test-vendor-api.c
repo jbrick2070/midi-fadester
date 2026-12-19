@@ -5309,6 +5309,31 @@ int main(void)
 	obs_data_release(build_obj);
 	REQUIRE(obs_data_get_int(res, "api_version") == 1);
 	REQUIRE(!obs_data_get_bool(res, "studio_mode"));
+	/* No controller app has said hello yet: every app is reported, none present. */
+	obs_data_t *apps_obj = obs_data_get_obj(res, "apps");
+	REQUIRE(apps_obj != NULL);
+	REQUIRE(obs_data_has_user_value(apps_obj, "streamdeck") && !obs_data_get_bool(apps_obj, "streamdeck"));
+	REQUIRE(obs_data_has_user_value(apps_obj, "opendeck") && !obs_data_get_bool(apps_obj, "opendeck"));
+	REQUIRE(obs_data_has_user_value(apps_obj, "companion") && !obs_data_get_bool(apps_obj, "companion"));
+	obs_data_release(apps_obj);
+	{
+		/* Fadester for OBS on a Stream Deck says hello: get_state reports it, and only it. */
+		obs_data_t *hello = obs_data_create_from_json("{\"app\":\"streamdeck\",\"ttlMs\":10000}");
+		obs_data_t *hres = obs_data_create();
+		mfd_vendor_handle_presence(hello, hres, &eng);
+		REQUIRE(obs_data_get_bool(hres, "ok"));
+		obs_data_release(hello);
+		obs_data_release(hres);
+		obs_data_t *sreq = obs_data_create();
+		obs_data_t *sres = obs_data_create();
+		mfd_vendor_handle_get_state(sreq, sres, &eng);
+		obs_data_t *sapps = obs_data_get_obj(sres, "apps");
+		REQUIRE(sapps != NULL && obs_data_get_bool(sapps, "streamdeck") &&
+			!obs_data_get_bool(sapps, "opendeck") && !obs_data_get_bool(sapps, "companion"));
+		obs_data_release(sapps);
+		obs_data_release(sreq);
+		obs_data_release(sres);
+	}
 	obs_data_array_t *arr = obs_data_get_array(res, "slots");
 	REQUIRE(arr != NULL);
 	REQUIRE(obs_data_array_count(arr) == MFD_MAX_FADER_SLOTS);

@@ -932,6 +932,16 @@ void mfd_vendor_handle_get_state(obs_data_t *request_data, obs_data_t *response_
 	obs_data_set_obj(response_data, "device", dev);
 	obs_data_release(dev);
 
+	/* The controller apps that said hello ("presence") and have not run out: {"streamdeck", "opendeck", "companion"}.
+	 * Fadester Companion's Controller light reads it (a plugin running and talking to OBS, not hardware plugged in). */
+	const unsigned apps_mask = mfd_presence_mask(&eng->presence, os_gettime_ns());
+	obs_data_t *apps = obs_data_create();
+	for (int a = 0; a < MFD_PRESENCE_APP_COUNT; a++) {
+		obs_data_set_bool(apps, mfd_presence_app_id((enum mfd_presence_app)a), (apps_mask & (1u << a)) != 0);
+	}
+	obs_data_set_obj(response_data, "apps", apps);
+	obs_data_release(apps);
+
 	obs_data_array_t *arr = obs_data_array_create();
 	for (int i = 0; i < MFD_MAX_FADER_SLOTS; ++i) {
 		obs_data_t *item = obs_data_create();
