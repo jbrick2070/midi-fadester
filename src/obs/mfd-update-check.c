@@ -114,7 +114,9 @@ bool mfd_update_parse_reply(const char *body, size_t size, char *version, size_t
 	if (nesting_too_deep(body, size))
 		return false;
 
-	char *text = bstrdup_n(body, size);
+	char *text = bmalloc(size + 1);
+	memcpy(text, body, size);
+	text[size] = '\0';
 	obs_data_t *data = obs_data_create_from_json(text);
 	bfree(text);
 	if (!data)
