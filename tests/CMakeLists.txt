@@ -115,6 +115,19 @@ target_link_libraries(test-fetch PRIVATE ${_update_fetch_libraries})
 if(OS_WINDOWS)
   target_link_libraries(test-fetch PRIVATE ws2_32)
 endif()
+midi_fadester_add_test(
+  test-updater
+  test-updater.c
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-updater.c"
+  "${CMAKE_SOURCE_DIR}/src/obs/mfd-update-check.c"
+  "${_core}/version.c"
+  "${_update_fetch_backend}"
+)
+target_compile_definitions(
+  test-updater
+  PRIVATE MFD_ENGINE_TEST_HOOKS "MFD_TEST_STORE_DIR=\"${CMAKE_CURRENT_BINARY_DIR}/updater-store\""
+)
+target_link_libraries(test-updater PRIVATE plugin-support ${_update_fetch_libraries})
 # OBS's T-bar for Fadester's apps (T-bar design v7): the parameters and the fence, the work on OBS's thread against a
 # stand-in, the door and its jobs, and the slider rule against Qt widgets of the test's own
 midi_fadester_add_test(test-tbar-client test-tbar-client.c "${_core}/tbar-client.c")
@@ -400,6 +413,12 @@ foreach(
       "${CMAKE_CURRENT_SOURCE_DIR}/expect-failure.cmake"
   )
 endforeach()
+
+add_test(
+  NAME check-update-wiring
+  COMMAND
+    "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_SOURCE_DIR}" -P "${CMAKE_CURRENT_SOURCE_DIR}/check-update-wiring.cmake"
+)
 
 # Every source file of the plugin, by pattern, so that a new file is covered without anyone adding it here (H-11): the
 # hand-kept list had left out mfd-tbar.cpp, the one file that used a timer, and nearly all of src/vs. The live

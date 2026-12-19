@@ -109,6 +109,8 @@ target_sources(
     src/obs/mfd-fetch.h
     src/obs/mfd-update-check.h
     src/obs/mfd-update-check.c
+    src/obs/mfd-updater.h
+    src/obs/mfd-updater.c
     src/obs/mfd-layer-filter.h
     src/obs/mfd-layer-filter.c
     src/obs/mfd-help-open.h

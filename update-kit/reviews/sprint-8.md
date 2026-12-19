@@ -1,0 +1,14 @@
+I found no real bugs in the staged diff for Sprint 8. I read it only; I did not build it or run ctest.
+
+- **Locking:** `save_lock` is always taken before `state_lock`, in both `save_store` and `mfd_updater_close`. Nothing takes them the other way round. The fetch, the file write and `on_change` all run outside `state_lock`.
+- **Shutdown:** `mfd_updater_close` clears `g_open`, sets the stop, then calls `os_task_queue_destroy`, which joins the running task. The path, the stop and the store are freed only after that, so the task never reads freed state.
+- **Engine lock:** `on_change` takes the engine lock. It runs on the task thread, and close never runs under the engine lock. `obs_module_unload` calls `mfd_updater_close` before `mfd_engine_shutdown`, so the engine is still alive while the task runs.
+- **Retry rules:** `MFD_FETCH_CANCELLED` with status 0 gives the one-hour retry and logs nothing. `MFD_FETCH_CANCELLED` with status 200 keeps the full day and logs nothing. Any other failure with no HTTP status gives the one-hour retry. Any failure with a status keeps the full day. The body is parsed only on a successful fetch. `latest_seen` is stored only when the switch is on and the stop is not set.
+- **Queue lifecycle:** The task queue is created only when a check is first due, and `mfd_updater_moment` undoes `last_check` and `checking` if the task can't be queued. The early return in `check_task` when the stop is already set leaves `checking` true, but only close can set the stop, and close resets that state.
+- **Wiring:** `plugin-main.c` opens the updater after `mfd_hotkeys_register`. It runs `mfd_updater_moment` on `OBS_FRONTEND_EVENT_FINISHED_LOADING`. `OBS_FRONTEND_EVENT_EXIT` closes the updater and removes the callback. `obs_module_unload` also removes the callback and closes the updater, and a second close does nothing. `PLUGIN_VERSION` comes from `CMAKE_PROJECT_VERSION`, which is plain x.y.z, so `mfd_version_parse` accepts it.
+- **R-ID-5:** The only network call is the one GitHub request, behind the https check. The sprint card waives the row for this change.
+- **R-THR-1:** The WinMM callback and the video tick thread are untouched. The updater has its own queue thread, as the plan says.
+- **R-STD-1:** The staged files have no BOM, no 0-byte file and no banned word. Formatting is untested because I did not run clang-format or gersemi. `update-kit/RUN-LOG.md` is modified but not staged, which is fine for a log.
+- **Test coverage:** `test-updater.c` follows the card's 13 cases in order. `check-update-wiring.cmake` has the required checks and forbids `os_sleep`, `Sleep(`, `pthread_create(`, `mfd_text(` and `obs_module_text(`. `TESTING.md` goes from 121 to 123 tests.
+
+VERDICT: PASS. No bugs found, and nothing blocks the step's claims of R-ID-5, R-THR-1 and R-STD-1.
