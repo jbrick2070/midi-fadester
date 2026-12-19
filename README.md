@@ -56,7 +56,11 @@ There are 18 slots: a crossfader, eight channel faders, a master and eight FX kn
 - **Studio Mode**, for scene switching only.
 - **The obs-websocket server** (it ships with OBS), only if you also use Fadester for OBS or scripts.
 
-No account or other software is needed. Only Fadester Help and the update check need the internet. Once a day Midi Fadester asks GitHub for the number of its newest version. Nothing else is sent; GitHub sees your IP address, as with any web page. Turn it off with **Check for updates once a day** in **Tools → Midi Fadester → Advanced**. The **?** at the top right of the Fadester Desk dock opens the dock's built-in guide, *What the pads do*, which works offline. These open Fadester Help in your browser: **More help on the web** at the top of that guide, the **Help** button at the top right of **Tools → Midi Fadester**, and the **Help** button at the bottom of every Midi Fadester filter's Properties (right-click a source → **Filters**, choose the filter).
+No account or other software is needed. Only Fadester Help and the update check need the internet.
+
+Midi Fadester checks GitHub for a newer version when OBS starts or you open the settings window or dock. It normally waits 24 hours between checks. If GitHub gives no response, it can try again after an hour. GitHub sees your IP address and the plugin name and version. The plugin sends no device identifier or OBS settings. To turn checks off, clear **Check for updates once a day** in **Tools → Midi Fadester → Advanced**.
+
+The **?** at the top right of the Fadester Desk dock opens the dock's built-in guide, *What the pads do*, which works offline. **More help on the web** in that guide and the **Help** buttons in **Tools → Midi Fadester** and each filter's Properties open Fadester Help in your browser.
 
 ## Install
 
@@ -206,8 +210,8 @@ These are planned phases 2 to 5 in [PLAN.md](PLAN.md).
 
 **1.9.0** (2026-12-19) is the current release: Midi Fadester tells you when a newer version is out, and six fixes from a code review make OBS close and run more cleanly.
 
-- **Update check:** once a day Midi Fadester asks GitHub for the number of its newest version and, when a newer one is out, shows a line with a **Download** button in **Tools → Midi Fadester** and on the Fadester Desk dock. Nothing else is sent. Turn it off with **Check for updates once a day** on the **Advanced** tab.
-- **Fixes:** OBS closes cleanly while the crossfader moves; pad lights and mix requests no longer hold up OBS's video thread; the first fader move no longer loads a filter on it; a Visual Sidechain filter can no longer crash on a late audio buffer; Blackout lets its black source go at once.
+- When a newer version is available on GitHub, a **Download** button appears in **Tools → Midi Fadester** and on the Fadester Desk dock. You can turn off **Check for updates once a day** on the **Advanced** tab.
+- The crossfader ignores late moves as OBS closes. Midi Fadester releases the engine lock before sending pad light updates and sends mix requests on OBS's main thread. It prepares fade filters when you set up a strip. Visual Sidechain ignores late audio buffers after filter removal, and Blackout releases its black source after the fade back.
 
 **1.8.0** (2026-12-03): adds VJster clip looping across the APC40 mkII and Fadester Desk dock, moving to 1.8.0 together with the rest of the Fadester suite.
 

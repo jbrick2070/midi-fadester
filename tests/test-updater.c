@@ -166,6 +166,11 @@ static enum mfd_fetch_result stub_get(const struct mfd_fetch_request *req, char 
 
 static const struct mfd_update_fetch_api stub_api = {stub_get};
 
+static void disable_before_fetch(void)
+{
+	mfd_updater_set_enabled(false);
+}
+
 static void write_file(const char *path, const char *text)
 {
 	FILE *f = fopen(path, "wb");
@@ -436,7 +441,28 @@ int main(void)
 	mfd_updater_close();
 	assert(get_calls() == expected_calls);
 
-	/* 13. Clean up temp files/folder and check allocations */
+	/* 13. Opting out while queued cancels the check without using up the day's request. */
+	write_file(store_path, "{\"enabled\":true,\"last_check\":1234,\"latest_seen\":\"1.10.0\"}");
+	set_stub(MFD_FETCH_OK, 200, "{\"tag_name\":\"1.11.0\"}", false);
+	assert(mfd_updater_open(store_path, "1.9.0", on_change_count, NULL));
+	mfd_updater_set_before_fetch_for_test(disable_before_fetch);
+	mfd_updater_moment();
+	mfd_updater_wait_for_test();
+	mfd_updater_set_before_fetch_for_test(NULL);
+	assert(get_calls() == expected_calls);
+	assert(!mfd_updater_enabled());
+	mfd_update_store_load(store_path, &loaded);
+	assert(!loaded.enabled && loaded.last_check == 1234);
+	assert(strcmp(loaded.latest_seen, "1.10.0") == 0);
+	mfd_updater_set_enabled(true);
+	mfd_updater_moment();
+	mfd_updater_wait_for_test();
+	assert(get_calls() == expected_calls + 1);
+	assert(mfd_updater_newer(ver, sizeof(ver)));
+	assert(strcmp(ver, "1.11.0") == 0);
+	mfd_updater_close();
+
+	/* 14. Clean up temp files/folder and check allocations */
 	base_set_log_handler(NULL, NULL);
 	remove_store_files(store_path);
 	os_rmdir(MFD_TEST_STORE_DIR);

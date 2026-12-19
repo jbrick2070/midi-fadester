@@ -33,6 +33,9 @@ static os_task_queue_t *g_queue;
 static struct mfd_fetch_stop *g_stop;
 static struct mfd_update_fetch_api g_fetch_api = {mfd_fetch_get};
 static int64_t (*g_clock)(void);
+#ifdef MFD_ENGINE_TEST_HOOKS
+static void (*g_before_fetch)(void);
+#endif
 static void (*g_on_change)(void *data);
 static void *g_on_change_data;
 
@@ -67,18 +70,40 @@ static void check_task(void *unused)
 
 	pthread_mutex_lock(&state_lock);
 	struct mfd_fetch_stop *stop = g_stop;
+	if (!g_open || !g_store.enabled || !stop || mfd_fetch_stop_is_set(stop)) {
+		g_checking = false;
+		pthread_mutex_unlock(&state_lock);
+		return;
+	}
+	int64_t previous = g_store.last_check;
 	int64_t started = g_check_start;
+	g_store.last_check = started;
 	char agent[sizeof(g_agent)];
 	memcpy(agent, g_agent, sizeof(agent));
 	struct mfd_update_fetch_api api = g_fetch_api;
+#ifdef MFD_ENGINE_TEST_HOOKS
+	void (*before_fetch)(void) = g_before_fetch;
+#endif
 	void (*on_change)(void *data) = g_on_change;
 	void *on_change_data = g_on_change_data;
 	pthread_mutex_unlock(&state_lock);
 
-	if (!stop || mfd_fetch_stop_is_set(stop))
-		return;
-
 	save_store();
+
+#ifdef MFD_ENGINE_TEST_HOOKS
+	if (before_fetch)
+		before_fetch();
+#endif
+	/* If the user opted out during the save, the unsent check must stay due. */
+	pthread_mutex_lock(&state_lock);
+	if (!g_open || !g_store.enabled) {
+		g_store.last_check = previous;
+		g_checking = false;
+		pthread_mutex_unlock(&state_lock);
+		save_store();
+		return;
+	}
+	pthread_mutex_unlock(&state_lock);
 
 	if (!mfd_update_url_allowed(MFD_UPDATE_API_URL)) {
 		obs_log(LOG_WARNING, "update check: refused a URL that is not https");
@@ -227,12 +252,9 @@ void mfd_updater_moment(void)
 			return;
 		}
 	}
-	int64_t prev_check = g_store.last_check;
 	g_checking = true;
-	g_store.last_check = now;
 	g_check_start = now;
 	if (!os_task_queue_queue_task(g_queue, check_task, NULL)) {
-		g_store.last_check = prev_check;
 		g_checking = false;
 		pthread_mutex_unlock(&state_lock);
 		obs_log(LOG_WARNING, "update check: could not queue the check");
@@ -325,6 +347,13 @@ void mfd_updater_set_clock_for_test(int64_t (*clock)(void))
 {
 	pthread_mutex_lock(&state_lock);
 	g_clock = clock;
+	pthread_mutex_unlock(&state_lock);
+}
+
+void mfd_updater_set_before_fetch_for_test(void (*callback)(void))
+{
+	pthread_mutex_lock(&state_lock);
+	g_before_fetch = callback;
 	pthread_mutex_unlock(&state_lock);
 }
 

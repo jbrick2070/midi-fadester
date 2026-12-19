@@ -52,6 +52,9 @@ void mfd_updater_use_fetch_api(const struct mfd_update_fetch_api *api);
 /* Replaces the wall clock (Unix seconds) for tests; NULL restores time(NULL) */
 void mfd_updater_set_clock_for_test(int64_t (*clock)(void));
 
+/* Runs on the worker after saving the check time and before deciding whether to send. */
+void mfd_updater_set_before_fetch_for_test(void (*callback)(void));
+
 /* Waits until every task currently queued has finished; returns at once when no queue exists */
 void mfd_updater_wait_for_test(void);
 

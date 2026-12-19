@@ -8,14 +8,14 @@ Releases are built by GitHub Actions from a version tag as a draft, then publish
 
 Midi Fadester tells you when a newer version is out, and six fixes from a code review make OBS close and run more cleanly.
 
-- **Update check:** once a day Midi Fadester asks GitHub for the number of its newest version and, when a newer one is out, shows "Midi Fadester x.y.z is out." with a **Download** button in **Tools → Midi Fadester** and on the Fadester Desk dock. Nothing else is sent; GitHub sees your IP address. Turn it off with **Check for updates once a day** on the **Advanced** tab.
+- Midi Fadester checks GitHub for a newer version once a day and can retry after an hour if there was no response. GitHub sees your IP address and the plugin name and version. When an update is available, a **Download** button appears in **Tools → Midi Fadester** and on the Fadester Desk dock. You can turn off **Check for updates once a day** on the **Advanced** tab.
 - **Closing OBS:** a crossfader move that arrives while OBS closes no longer reaches OBS's main window after it is gone.
-- **APC40 mkII lights:** the pad lights are sent after the video frame's work, outside the engine's lock, so a slow MIDI driver no longer holds up OBS's video thread.
+- The video thread releases the engine lock before sending **APC40 mkII pad light updates**, so other controls can use the engine while the MIDI driver responds.
 - **First fader move:** the fade filter of a Layer or Two-Source strip is added when the strip is set up, on OBS's main thread, so the first move no longer loads it on the video thread, and one source can't get two of them.
 - **Visual Sidechain:** removing a shader or modulator filter while its audio source is being deleted can no longer let a late audio buffer reach the freed analyzer.
 - **Blackout:** after a fade back by hotkey or from an app, the black source is let go at once, also with the dock hidden.
 - **Visual Sidechain:** a shader filter whose audio analysis can't start says so in OBS's log, and draws without audio instead of feeding an analyzer that never started.
-- **Apps on obs-websocket:** the Fadester mix requests, and `state_changed` for pad, device and strip changes, are sent from OBS's main thread, at most a frame later, instead of from the video thread. A scene change still sends its `state_changed` as before.
+- OBS's main thread now sends Fadester mix requests and `state_changed` events for pad, device and strip changes. Scene changes still send `state_changed` as before.
 
 ## 1.8.0 — 2026-12-03
 
