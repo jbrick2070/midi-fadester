@@ -36,3 +36,10 @@ Sprint 8 fail-first: check-update-wiring failed before src/plugin-main.c wiring 
 Sprint 8: PASS (fbefc7c; test-updater 10/10 + check-update-wiring + 173/173 ctest; 123 non-vs; Sonnet 5.5 PASS; fixed Windows os_sleep_ms(1) zero-sleep spin in test-updater hang loop).
 Round 2: 2026-12-19T01:52:47Z — Sprints 7-8 complete (74c1df9, fbefc7c); clean build + 173/173 ctest (123 non-vs) + clang-format 17.0.3 + gersemi 0.21.0 + CRLF=0 + BAD_BYTES=0; Sonnet 5.5 PASS on Sprints 7 and 8; pushing directly to main per owner rule.
 CI red 1: 50428066939 macOS AddressSanitizer stack-buffer-overflow in mfd_update_parse_reply via bstrdup_n(body, size) reading size+1 bytes on non-NUL buffer.
+Round 2 CI green: run 50428778881 (Windows, macOS, macOS ASan 174/174 incl. libcurl test-fetch & test-updater, clang-format, gersemi).
+INFO Round 3 start commit cb6d8bceb1c3f04c7dd13a64e78806caddbd9737
+RUNNING 2026-12-19T02:05:06Z
+Sprint 9: PASS (9ed3ef3; all 13 locales + Settings update row + Advanced switch + Dock update row; 173/173 ctest; de-DE & ru-RU screenshots inspected; Sonnet 5.5 PASS).
+Sprint 10: PASS (5a88103; REQUIREMENTS.md R-ID-5/R-PLAT-4/R-THR-1/R-MIDI-2/R-I18N-3, README.md, docs/RELEASES.md updated; 173/173 ctest; 123 non-vs; Sonnet 5.5 PASS).
+Sprint 11: PASS (8a665b6; buildspec.json/README.md/docs/RELEASES.md raised to 1.9.0 + update-kit/release-1.9.0/notes.md; check-manifest 10/10 at 1.9.0 + 173/173 ctest; Sonnet 5.5 PASS).
+Round 3: 2026-12-19T02:19:53Z — Sprints 9-11 complete (9ed3ef3, 5a88103, 8a665b6); clean build at 1.9.0 + 173/173 ctest (123 non-vs, check-manifest 10/10 at 1.9.0, check-locale-keys & check-locale-files across 13 languages) + exact formatters + CRLF=0 + BAD_BYTES=0; Sonnet 5.5 PASS on Sprints 9, 10, 11; pushing directly to main per owner rule.
