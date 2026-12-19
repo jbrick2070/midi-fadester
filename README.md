@@ -64,7 +64,7 @@ The **?** at the top right of the Fadester Desk dock opens the dock's built-in g
 
 ## Install
 
-> **Which version is this page about?** Version 1.9.0 (see [Releases](#releases); downloads are on the [latest published release](https://github.com/jbrick2070/midi-fadester/releases/latest)).
+> **Which version is this page about?** Version 1.9.1 (see [Releases](#releases); downloads are on the [latest published release](https://github.com/jbrick2070/midi-fadester/releases/latest)).
 
 Download one file from the [latest release](https://github.com/jbrick2070/midi-fadester/releases/latest):
 
@@ -208,7 +208,7 @@ These are planned phases 2 to 5 in [PLAN.md](PLAN.md).
 
 ## Releases
 
-**1.9.0** (2026-12-19) is the current release: Midi Fadester tells you when a newer version is out, and six fixes from a code review make OBS close and run more cleanly.
+**1.9.1** (2026-12-19) is the current release: Fadester Companion's Controller light can show your MIDI controller by name, and Stream Deck or OpenDeck when they are connected. 1.9.0 (2026-12-19) added the update check and six fixes from a code review that make OBS close and run more cleanly.
 
 - When a newer version is available on GitHub, a **Download** button appears in **Tools → Midi Fadester** and on the Fadester Desk dock. You can turn off **Check for updates once a day** on the **Advanced** tab.
 - The crossfader ignores late moves as OBS closes. Midi Fadester releases the engine lock before sending pad light updates and sends mix requests on OBS's main thread. It prepares fade filters when you set up a strip. Visual Sidechain ignores late audio buffers after filter removal, and Blackout releases its black source after the fade back.

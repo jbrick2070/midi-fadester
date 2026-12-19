@@ -6,9 +6,13 @@ Releases are built by GitHub Actions from a version tag as a draft, then publish
 
 ## Unreleased
 
+## 1.9.1 — 2026-12-19, the current release
+
+Fadester Companion can show which controller is working: Midi Fadester now tells the suite's apps which MIDI controller is open and whether Stream Deck or OpenDeck is talking to it.
+
 - **For the suite's apps:** `get_state` now lists the controller apps that are connected (`apps`: Stream Deck, OpenDeck, Fadester Companion), and the `presence` reply carries the same `apps` plus the MIDI controller (`midi`: name, connected), so Fadester Companion can show them in its Controller light. See [Presence](SCRIPTING.md#presence).
 
-## 1.9.0 — 2026-12-19, the current release
+## 1.9.0 — 2026-12-19
 
 Midi Fadester tells you when a newer version is out, and six fixes from a code review make OBS close and run more cleanly.
 
