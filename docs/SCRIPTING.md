@@ -6,7 +6,7 @@ Midi Fadester registers an obs-websocket 5 vendor API. Call it with `CallVendorR
 
 | Request | Does |
 |---|---|
-| `get_state` | Returns everything: version, Studio Mode, the active layout, the MIDI device and all 18 slots with their job, value, readout and availability. |
+| `get_state` | Returns everything: version, Studio Mode, the active layout, the MIDI device, the controller apps present (`apps`) and all 18 slots with their job, value, readout and availability. |
 | `set_fader_value` | Moves a slot to a value. On a T-bar, `release: true` finishes the throw; `release: false` with `value: 0` cancels it. |
 | `nudge_fader` | Adds a delta, for endless encoders and dials. |
 | `auto_fade` | Fades a slot to a value over 50 to 20 000 ms. |
@@ -58,7 +58,7 @@ Fadester for OBS (in the Stream Deck app or OpenDeck) and Fadester Companion tel
 - `version` (optional): the sender's version, a string (checked, not stored).
 - `ttlMs` (optional): how long this hello counts, in milliseconds. Clamped to 3000–30000; 10000 when left out.
 - The sender calls it **at least every `ttlMs / 2`** while it is connected to OBS (Fadester's own apps send every 5 s with `ttlMs` 20000, so one or two late hellos do not make them lapse), starting right after it connects. Nothing is needed when it disconnects: the app counts as present until `ttlMs` after its last hello, so the dock may keep showing an app for up to `ttlMs` after it quits.
-- The reply is `{ "ok": true, "app": "...", "ttlMs": <as clamped>, "version": "<Midi Fadester's version>", "instance": "<one id per OBS run>" }`, plus `"tbar": 1` when the T-bar requests are registered (see [The T-bar](#the-t-bar)); the sender needs nothing else from it. A bad request gets `"ok": false` with `error`, `comment` (the same sentence) and `error_code`: `invalid_app`, `invalid_version` or `invalid_parameter` (a `ttlMs` that is not a number).
+- The reply is `{ "ok": true, "app": "...", "ttlMs": <as clamped>, "version": "<Midi Fadester's version>", "instance": "<one id per OBS run>" }`, plus `"tbar": 1` when the T-bar requests are registered (see [The T-bar](#the-t-bar)), and from 1.9.1 on `midi` and `apps` (below). A bad request gets `"ok": false` with `error`, `comment` (the same sentence) and `error_code`: `invalid_app`, `invalid_version` or `invalid_parameter` (a `ttlMs` that is not a number).
 - From 1.9.1 on the reply also has `midi` (`{ "name": "APC40 mkII", "connected": true }`, the controller chosen or open) and `apps`, the same as `get_state`'s, so a sender's status light needs no second request.
 - `get_state` reports who is present now under `apps`: `{ "streamdeck": true, "opendeck": false, "companion": true }` (from 1.9.1 on). Fadester Companion's Controller light reads it.
 - Presence is about the app, not hardware: a Stream Deck app with no device plugged in still says hello. Midi Fadester 1.5.1 and older do not know the request, so obs-websocket answers it with a failed status; senders ignore that.
