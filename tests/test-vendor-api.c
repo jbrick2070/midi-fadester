@@ -4556,6 +4556,16 @@ static int test_presence_request(void)
 	REQUIRE(presence_call(eng, "{\"app\":\"streamdeck\",\"version\":\"1.5.1\",\"ttlMs\":8000}", &r) == 0);
 	REQUIRE(obs_data_get_bool(r, "ok") && !obs_data_has_user_value(r, "error"));
 	REQUIRE(strcmp(obs_data_get_string(r, "app"), "streamdeck") == 0 && obs_data_get_int(r, "ttlMs") == 8000);
+	{
+		/* the reply carries the Controller light's facts: no MIDI controller here, the Stream Deck app present */
+		obs_data_t *midi = obs_data_get_obj(r, "midi");
+		obs_data_t *apps = obs_data_get_obj(r, "apps");
+		REQUIRE(midi != NULL && apps != NULL);
+		REQUIRE(!obs_data_get_bool(midi, "connected") && strcmp(obs_data_get_string(midi, "name"), "") == 0);
+		REQUIRE(obs_data_get_bool(apps, "streamdeck") && !obs_data_get_bool(apps, "opendeck"));
+		obs_data_release(midi);
+		obs_data_release(apps);
+	}
 	obs_data_release(r);
 	REQUIRE(mfd_engine_presence_mask(eng) == (1U << MFD_PRESENCE_STREAMDECK));
 

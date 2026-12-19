@@ -1922,10 +1922,19 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 		struct mfd_presence_request req;
 		const enum mfd_presence_error err = mfd_presence_validate(&in, &req);
 		if (err == MFD_PRESENCE_OK) {
+			/* The reply also says what the sender's Controller light shows: the MIDI controller (configured or
+			 * open) and the controller apps present, this hello included. Read under the same lock. */
+			char midi_name[sizeof(eng->midi_dev.opened_name)] = "";
+			bool midi_open = false;
+			unsigned apps_mask = 0U;
 			mfd_engine_lock(eng);
 			const bool live = !os_atomic_load_bool(&g_vendor_shutting_down);
 			if (live) {
 				mfd_engine_note_presence_locked(eng, &req);
+				midi_open = eng->midi_dev.is_open;
+				snprintf(midi_name, sizeof(midi_name), "%s",
+					 midi_open ? eng->midi_dev.opened_name : eng->configured_device_name);
+				apps_mask = mfd_presence_mask(&eng->presence, os_gettime_ns());
 			}
 			mfd_engine_unlock(eng);
 			unlocked_call_end();
@@ -1944,6 +1953,18 @@ void mfd_vendor_handle_presence(obs_data_t *request_data, obs_data_t *response_d
 			if (g_instance[0]) {
 				obs_data_set_string(response_data, "instance", g_instance);
 			}
+			obs_data_t *midi = obs_data_create();
+			obs_data_set_string(midi, "name", midi_name);
+			obs_data_set_bool(midi, "connected", midi_open);
+			obs_data_set_obj(response_data, "midi", midi);
+			obs_data_release(midi);
+			obs_data_t *apps = obs_data_create();
+			for (int a = 0; a < MFD_PRESENCE_APP_COUNT; a++) {
+				obs_data_set_bool(apps, mfd_presence_app_id((enum mfd_presence_app)a),
+						  (apps_mask & (1u << a)) != 0);
+			}
+			obs_data_set_obj(response_data, "apps", apps);
+			obs_data_release(apps);
 			return;
 		}
 		unlocked_call_end();
